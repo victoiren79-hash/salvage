@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "label": "Example data",
+  "notes": "Placeholder buyers. These are not real businesses and the prices are not real offers. Replace them with offers recorded from buyers in Kigali. Pickup lag falls back to the default in assumptions.json when a buyer does not set one.",
+  "buyers": [
+    {
+      "id": "processor_example",
+      "type": "processor",
+      "name": "Example juice and sauce processor",
+      "area": "Kigali (example)",
+      "price_rwf_per_kg": 640,
+      "min_kg": 20,
+      "accepted_stages": ["fresh", "deteriorating"],
+      "transport_rwf": 1500
+    },
+    {
+      "id": "feed_example",
+      "type": "feed",
+      "name": "Example livestock feed buyer",
+      "area": "Kigali (example)",
+      "price_rwf_per_kg": 160,
+      "min_kg": 10,
+      "accepted_stages": ["deteriorating"],
+      "transport_rwf": 1000
+    },
+    {
+      "id": "compost_example",
+      "type": "compost",
+      "name": "Example composting site",
+      "area": "Kigali (example)",
+      "price_rwf_per_kg": 0,
+      "min_kg": 0,
+      "accepted_stages": ["fresh", "deteriorating", "severe"],
+      "transport_rwf": 0
+    }
+  ]
+}

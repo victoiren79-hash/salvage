@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.hypothesis/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+build/
+
+# Dataset files and model checkpoints: too large for git, and the dataset is
+# downloaded from its source (see README, "Data credit"), never vendored here.
+data/
+ml/runs/
+*.pt
+*.pth
+*.ckpt
+
+# Node
+node_modules/
+web/dist/
+web/coverage/
+
+# Local environment and secrets (there should be none)
+.env
+.env.*
+
+# OS and editor noise
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log
