@@ -1,0 +1,1362 @@
+{
+  "components": {
+    "schemas": {
+      "ActIn": {
+        "properties": {
+          "strategy": {
+            "enum": [
+              "full_price",
+              "discount_10",
+              "discount_20",
+              "discount_30",
+              "processor",
+              "feed",
+              "compost"
+            ],
+            "title": "Strategy",
+            "type": "string"
+          }
+        },
+        "required": [
+          "strategy"
+        ],
+        "title": "ActIn",
+        "type": "object"
+      },
+      "ActOut": {
+        "properties": {
+          "batch_id": {
+            "title": "Batch Id",
+            "type": "string"
+          },
+          "handled_at": {
+            "format": "date-time",
+            "title": "Handled At",
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "net_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Expected net value of the chosen option in RWF.",
+            "title": "Net Value"
+          },
+          "strategy": {
+            "enum": [
+              "full_price",
+              "discount_10",
+              "discount_20",
+              "discount_30",
+              "processor",
+              "feed",
+              "compost"
+            ],
+            "title": "Strategy",
+            "type": "string"
+          }
+        },
+        "required": [
+          "batch_id",
+          "strategy",
+          "handled_at"
+        ],
+        "title": "ActOut",
+        "type": "object"
+      },
+      "BatchIn": {
+        "description": "Add a batch to stock from a scan result, or from the vendor's own stage choice.",
+        "properties": {
+          "mold_flag": {
+            "default": false,
+            "description": "Visible mold on any fruit.",
+            "title": "Mold Flag",
+            "type": "boolean"
+          },
+          "photo_thumb": {
+            "anyOf": [
+              {
+                "maxLength": 200000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional small JPEG data URL shown next to the batch in Stock.",
+            "title": "Photo Thumb"
+          },
+          "qty_kg": {
+            "description": "Quantity in kilograms.",
+            "exclusiveMinimum": 0.0,
+            "maximum": 10000.0,
+            "title": "Qty Kg",
+            "type": "number"
+          },
+          "stage_override": {
+            "anyOf": [
+              {
+                "enum": [
+                  "fresh",
+                  "deteriorating",
+                  "severe"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The vendor's manual choice; the belief becomes one-hot on it.",
+            "title": "Stage Override"
+          },
+          "stage_probs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StageProbs"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The scan result. Omit when using stage_override."
+          }
+        },
+        "required": [
+          "qty_kg"
+        ],
+        "title": "BatchIn",
+        "type": "object"
+      },
+      "BatchListOut": {
+        "description": "Batches sorted by urgency, most urgent first.",
+        "properties": {
+          "batches": {
+            "items": {
+              "$ref": "#/components/schemas/BatchOut"
+            },
+            "title": "Batches",
+            "type": "array"
+          },
+          "money_at_risk_tomorrow_rwf": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sum over unhandled batches of what waiting one day loses.",
+            "title": "Money At Risk Tomorrow Rwf"
+          },
+          "sort": {
+            "description": "What the order means, shown to the vendor as-is.",
+            "title": "Sort",
+            "type": "string"
+          }
+        },
+        "required": [
+          "batches",
+          "sort"
+        ],
+        "title": "BatchListOut",
+        "type": "object"
+      },
+      "BatchOut": {
+        "properties": {
+          "batch_id": {
+            "title": "Batch Id",
+            "type": "string"
+          },
+          "best_move": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OptionOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The engine's recommendation. Null until the engine is wired to the API."
+          },
+          "days_since_scan": {
+            "title": "Days Since Scan",
+            "type": "integer"
+          },
+          "handled": {
+            "title": "Handled",
+            "type": "boolean"
+          },
+          "handled_strategy": {
+            "anyOf": [
+              {
+                "enum": [
+                  "full_price",
+                  "discount_10",
+                  "discount_20",
+                  "discount_30",
+                  "processor",
+                  "feed",
+                  "compost"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handled Strategy"
+          },
+          "loss_if_wait_1d_rwf": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Expected value lost by waiting one day. Null until the engine is wired.",
+            "title": "Loss If Wait 1D Rwf"
+          },
+          "mold_flag": {
+            "title": "Mold Flag",
+            "type": "boolean"
+          },
+          "photo_thumb": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Thumb"
+          },
+          "qty_kg": {
+            "title": "Qty Kg",
+            "type": "number"
+          },
+          "stage_probs": {
+            "$ref": "#/components/schemas/StageProbs"
+          },
+          "top_stage": {
+            "enum": [
+              "fresh",
+              "deteriorating",
+              "severe"
+            ],
+            "title": "Top Stage",
+            "type": "string"
+          }
+        },
+        "required": [
+          "batch_id",
+          "qty_kg",
+          "stage_probs",
+          "top_stage",
+          "mold_flag",
+          "days_since_scan",
+          "handled"
+        ],
+        "title": "BatchOut",
+        "type": "object"
+      },
+      "Body_scan_photo": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "description": "Photo of one batch: JPEG, PNG or WebP, up to 5 MB.",
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_scan_photo",
+        "type": "object"
+      },
+      "BreakevenOut": {
+        "properties": {
+          "current": {
+            "title": "Current",
+            "type": "number"
+          },
+          "flip_at": {
+            "title": "Flip At",
+            "type": "number"
+          },
+          "parameter": {
+            "title": "Parameter",
+            "type": "string"
+          },
+          "sentence": {
+            "title": "Sentence",
+            "type": "string"
+          }
+        },
+        "required": [
+          "parameter",
+          "current",
+          "flip_at",
+          "sentence"
+        ],
+        "title": "BreakevenOut",
+        "type": "object"
+      },
+      "ConfigOut": {
+        "description": "The exact config files the engine uses, unmodified.",
+        "properties": {
+          "assumptions": {
+            "additionalProperties": true,
+            "title": "Assumptions",
+            "type": "object"
+          },
+          "buyers": {
+            "additionalProperties": true,
+            "title": "Buyers",
+            "type": "object"
+          },
+          "prices": {
+            "additionalProperties": true,
+            "title": "Prices",
+            "type": "object"
+          }
+        },
+        "required": [
+          "assumptions",
+          "buyers",
+          "prices"
+        ],
+        "title": "ConfigOut",
+        "type": "object"
+      },
+      "CostOfWaitingOut": {
+        "properties": {
+          "best_strategy": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "enum": [
+                    "full_price",
+                    "discount_10",
+                    "discount_20",
+                    "discount_30",
+                    "processor",
+                    "feed",
+                    "compost"
+                  ],
+                  "type": "string"
+                },
+                "propertyNames": {
+                  "enum": [
+                    "today",
+                    "wait_1d",
+                    "wait_2d"
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best Strategy"
+          },
+          "today": {
+            "title": "Today",
+            "type": "number"
+          },
+          "wait_1d": {
+            "title": "Wait 1D",
+            "type": "number"
+          },
+          "wait_2d": {
+            "title": "Wait 2D",
+            "type": "number"
+          }
+        },
+        "required": [
+          "today",
+          "wait_1d",
+          "wait_2d"
+        ],
+        "title": "CostOfWaitingOut",
+        "type": "object"
+      },
+      "DemoResetOut": {
+        "properties": {
+          "batches": {
+            "description": "Number of seeded batches after the reset.",
+            "title": "Batches",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "batches"
+        ],
+        "title": "DemoResetOut",
+        "type": "object"
+      },
+      "ErrorDetail": {
+        "properties": {
+          "code": {
+            "description": "Machine-readable code: not_implemented, batch_not_found, batch_already_handled, invalid_request, model_unavailable, photo_unreadable, photo_too_large, unsupported_image_type.",
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ErrorDetail",
+        "type": "object"
+      },
+      "ErrorOut": {
+        "properties": {
+          "detail": {
+            "$ref": "#/components/schemas/ErrorDetail"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "ErrorOut",
+        "type": "object"
+      },
+      "HealthOut": {
+        "properties": {
+          "model_loaded": {
+            "title": "Model Loaded",
+            "type": "boolean"
+          },
+          "status": {
+            "const": "ok",
+            "default": "ok",
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "model_loaded"
+        ],
+        "title": "HealthOut",
+        "type": "object"
+      },
+      "ImpactOut": {
+        "properties": {
+          "headline": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The committed simulation headline (sim/out). Null until the simulation lands.",
+            "title": "Headline"
+          },
+          "session_ledger": {
+            "items": {
+              "$ref": "#/components/schemas/ActOut"
+            },
+            "title": "Session Ledger",
+            "type": "array"
+          },
+          "simulated": {
+            "const": true,
+            "default": true,
+            "title": "Simulated",
+            "type": "boolean"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/ImpactTotals"
+          }
+        },
+        "required": [
+          "totals",
+          "session_ledger"
+        ],
+        "title": "ImpactOut",
+        "type": "object"
+      },
+      "ImpactTotals": {
+        "properties": {
+          "batches_handled": {
+            "title": "Batches Handled",
+            "type": "integer"
+          },
+          "expected_recovered_rwf": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sum of the chosen options' expected net values.",
+            "title": "Expected Recovered Rwf"
+          },
+          "kg_handled": {
+            "title": "Kg Handled",
+            "type": "number"
+          }
+        },
+        "required": [
+          "batches_handled",
+          "kg_handled"
+        ],
+        "title": "ImpactTotals",
+        "type": "object"
+      },
+      "OptionOut": {
+        "properties": {
+          "allowed": {
+            "title": "Allowed",
+            "type": "boolean"
+          },
+          "buyer_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buyer Id"
+          },
+          "label": {
+            "description": "Display name, e.g. 'Discount 20% and sell'.",
+            "title": "Label",
+            "type": "string"
+          },
+          "net_value": {
+            "description": "Expected net value in RWF. May be 0 for compost.",
+            "title": "Net Value",
+            "type": "number"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the option is not allowed, or a caveat worth showing when it is.",
+            "title": "Reason"
+          },
+          "strategy": {
+            "enum": [
+              "full_price",
+              "discount_10",
+              "discount_20",
+              "discount_30",
+              "processor",
+              "feed",
+              "compost"
+            ],
+            "title": "Strategy",
+            "type": "string"
+          }
+        },
+        "required": [
+          "strategy",
+          "label",
+          "net_value",
+          "allowed"
+        ],
+        "title": "OptionOut",
+        "type": "object"
+      },
+      "RecommendationOut": {
+        "properties": {
+          "assumptions_used": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Assumptions Used",
+            "type": "object"
+          },
+          "batch_id": {
+            "title": "Batch Id",
+            "type": "string"
+          },
+          "breakeven": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BreakevenOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cost_of_waiting": {
+            "$ref": "#/components/schemas/CostOfWaitingOut"
+          },
+          "explanation": {
+            "title": "Explanation",
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/OptionOut"
+            },
+            "title": "Options",
+            "type": "array"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
+          "top": {
+            "$ref": "#/components/schemas/OptionOut"
+          }
+        },
+        "required": [
+          "batch_id",
+          "top",
+          "explanation",
+          "options",
+          "cost_of_waiting",
+          "breakeven",
+          "assumptions_used",
+          "tags"
+        ],
+        "title": "RecommendationOut",
+        "type": "object"
+      },
+      "ScanOut": {
+        "description": "What the photo check saw. A belief over stages, not just a label.",
+        "properties": {
+          "confidence": {
+            "description": "Probability of the top stage, 0 to 1.",
+            "title": "Confidence",
+            "type": "number"
+          },
+          "model_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Version"
+          },
+          "needs_human_check": {
+            "description": "True when confidence is below the configured threshold. Never a guess.",
+            "title": "Needs Human Check",
+            "type": "boolean"
+          },
+          "note": {
+            "description": "One-line observation from a fixed lookup per stage.",
+            "title": "Note",
+            "type": "string"
+          },
+          "stage_probs": {
+            "$ref": "#/components/schemas/StageProbs"
+          },
+          "top_stage": {
+            "enum": [
+              "fresh",
+              "deteriorating",
+              "severe"
+            ],
+            "title": "Top Stage",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stage_probs",
+          "top_stage",
+          "confidence",
+          "needs_human_check",
+          "note"
+        ],
+        "title": "ScanOut",
+        "type": "object"
+      },
+      "SimulateIn": {
+        "description": "What-if overrides for the simulation. Defaults are the committed assumptions.",
+        "properties": {
+          "discount_boost": {
+            "default": 1.0,
+            "description": "Multiplies the sell-through boost of every discount.",
+            "exclusiveMinimum": 0.0,
+            "maximum": 5.0,
+            "title": "Discount Boost",
+            "type": "number"
+          },
+          "n_runs": {
+            "default": 200,
+            "maximum": 1000.0,
+            "minimum": 1.0,
+            "title": "N Runs",
+            "type": "integer"
+          },
+          "processor_price_rwf_per_kg": {
+            "anyOf": [
+              {
+                "maximum": 100000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Processor Price Rwf Per Kg"
+          },
+          "shelf_life_speed": {
+            "default": 1.0,
+            "description": "Multiplies the daily chance of moving a stage.",
+            "exclusiveMinimum": 0.0,
+            "maximum": 5.0,
+            "title": "Shelf Life Speed",
+            "type": "number"
+          }
+        },
+        "title": "SimulateIn",
+        "type": "object"
+      },
+      "SimulateOut": {
+        "description": "Simulation result. The summary and timeline shapes are finalised with the simulation.",
+        "properties": {
+          "n_runs": {
+            "title": "N Runs",
+            "type": "integer"
+          },
+          "simulated": {
+            "const": true,
+            "default": true,
+            "title": "Simulated",
+            "type": "boolean"
+          },
+          "summary": {
+            "additionalProperties": true,
+            "title": "Summary",
+            "type": "object"
+          },
+          "timeline": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Timeline",
+            "type": "array"
+          }
+        },
+        "required": [
+          "n_runs",
+          "summary",
+          "timeline"
+        ],
+        "title": "SimulateOut",
+        "type": "object"
+      },
+      "StageProbs": {
+        "description": "Probability that a batch is in each stage. Sums to 1 (within 0.01).",
+        "properties": {
+          "deteriorating": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Deteriorating",
+            "type": "number"
+          },
+          "fresh": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Fresh",
+            "type": "number"
+          },
+          "severe": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Severe",
+            "type": "number"
+          }
+        },
+        "required": [
+          "fresh",
+          "deteriorating",
+          "severe"
+        ],
+        "title": "StageProbs",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "\nSalvage looks at a vendor's produce photo, tells them how fresh it is, and\nrecommends the most profitable move before the produce loses its value.\n\nNumbers to know before reading any response:\n\n* Every aggregate saving comes from a **simulation** and is tagged `simulated`.\n  It is never presented as a measured result from real vendors.\n* Prices and buyers in `/config` are **example data**.\n* The photo check is a **visual assessment**, not a food-safety test.\n* Every failure has one body: `{\"detail\": {\"code\": ..., \"message\": ...}}`.\n",
+    "title": "Salvage API",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/batches": {
+      "get": {
+        "operationId": "list_batches",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Stock, most urgent first.",
+        "tags": [
+          "batches"
+        ]
+      },
+      "post": {
+        "operationId": "create_batch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Error 422: {code, message}"
+          }
+        },
+        "summary": "Add a scanned batch to stock.",
+        "tags": [
+          "batches"
+        ]
+      }
+    },
+    "/batches/{batch_id}": {
+      "get": {
+        "operationId": "get_batch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "title": "Batch Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Error 404: {code, message}"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Error 422: {code, message}"
+          }
+        },
+        "summary": "Get Batch",
+        "tags": [
+          "batches"
+        ]
+      }
+    },
+    "/batches/{batch_id}/act": {
+      "post": {
+        "operationId": "act_on_batch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "title": "Batch Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Error 404: {code, message}"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Error 409: {code, message}"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Error 422: {code, message}"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Error 501: {code, message}"
+          }
+        },
+        "summary": "Record what the vendor did. Marks the batch handled and updates the session ledger.",
+        "tags": [
+          "batches"
+        ]
+      }
+    },
+    "/batches/{batch_id}/recommendation": {
+      "get": {
+        "operationId": "get_recommendation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "title": "Batch Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "What-if: override the price of every processor buyer.",
+            "in": "query",
+            "name": "processor_price_rwf_per_kg",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 100000,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "What-if: override the price of every processor buyer.",
+              "title": "Processor Price Rwf Per Kg"
+            }
+          },
+          {
+            "description": "What-if: multiply the sell-through boost of every discount.",
+            "in": "query",
+            "name": "sell_through_boost",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "maximum": 5,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "What-if: multiply the sell-through boost of every discount.",
+              "title": "Sell Through Boost"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecommendationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Error 404: {code, message}"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Error 422: {code, message}"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Error 501: {code, message}"
+          }
+        },
+        "summary": "Ranked options, the recommended one, why, what waiting costs, and where the answer flips.",
+        "tags": [
+          "batches"
+        ]
+      }
+    },
+    "/config": {
+      "get": {
+        "operationId": "get_config",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "The assumptions, buyers and prices the engine uses, exactly as configured.",
+        "tags": [
+          "config"
+        ]
+      }
+    },
+    "/demo/reset": {
+      "post": {
+        "operationId": "reset_demo",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoResetOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Reload the seeded demo vendor and clear the session ledger.",
+        "tags": [
+          "demo"
+        ]
+      }
+    },
+    "/health": {
+      "get": {
+        "operationId": "health",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Warm-up ping. Call on app load so a sleeping free-tier backend wakes early.",
+        "tags": [
+          "health"
+        ]
+      }
+    },
+    "/impact": {
+      "get": {
+        "operationId": "get_impact",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImpactOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Simulated headline plus what the vendor actually acted on this session.",
+        "tags": [
+          "impact"
+        ]
+      }
+    },
+    "/scan": {
+      "post": {
+        "operationId": "scan_photo",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_scan_photo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Error 413: {code, message}"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Error 415: {code, message}"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Error 422: {code, message}"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Error 501: {code, message}"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Error 503: {code, message}"
+          }
+        },
+        "summary": "Photo check: a belief over three freshness stages, or 'needs a human check'.",
+        "tags": [
+          "scan"
+        ]
+      }
+    },
+    "/simulate": {
+      "post": {
+        "operationId": "run_simulation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimulateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimulateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Error 422: {code, message}"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Error 501: {code, message}"
+          }
+        },
+        "summary": "Run the vendor simulation with what-if overrides. The committed full-size results are the fallback.",
+        "tags": [
+          "simulate"
+        ]
+      }
+    }
+  }
+}

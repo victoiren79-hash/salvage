@@ -1,0 +1,28 @@
+{
+  "label": "Example data",
+  "vendor": {
+    "vendor_id": "demo_vendor",
+    "name": "Example market stall",
+    "area": "Kigali (example)"
+  },
+  "batches": [
+    {
+      "batch_id": "b_001",
+      "qty_kg": 30.0,
+      "stage_probs": { "fresh": 0.92, "deteriorating": 0.06, "severe": 0.02 },
+      "mold_flag": false
+    },
+    {
+      "batch_id": "b_002",
+      "qty_kg": 20.0,
+      "stage_probs": { "fresh": 0.10, "deteriorating": 0.72, "severe": 0.18 },
+      "mold_flag": false
+    },
+    {
+      "batch_id": "b_003",
+      "qty_kg": 8.0,
+      "stage_probs": { "fresh": 0.02, "deteriorating": 0.13, "severe": 0.85 },
+      "mold_flag": false
+    }
+  ]
+}

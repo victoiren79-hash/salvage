@@ -1,0 +1,208 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.main import create_app
+from app.openapi_export import render_openapi
+
+API_DIR = Path(__file__).resolve().parents[1]
+REPO_ROOT = API_DIR.parent
+FRONTEND_ORIGIN = "http://localhost:5173"
+
+
+@pytest.fixture()
+def client() -> TestClient:
+    return TestClient(create_app())
+
+
+def error_code(response) -> str:
+    return response.json()["detail"]["code"]
+
+
+class TestHealthAndConfig:
+    def test_health_reports_version_and_model_state(self, client):
+        body = client.get("/health").json()
+        assert body["status"] == "ok"
+        assert body["model_loaded"] is False
+        assert body["version"]
+
+    def test_config_is_exactly_the_config_files(self, client):
+        body = client.get("/config").json()
+        for name in ("assumptions", "buyers", "prices"):
+            on_disk = json.loads((REPO_ROOT / "config" / f"{name}.json").read_text(encoding="utf-8"))
+            assert body[name] == on_disk
+
+    def test_frontend_origin_is_allowed(self, client):
+        response = client.get("/health", headers={"Origin": FRONTEND_ORIGIN})
+        assert response.headers["access-control-allow-origin"] == FRONTEND_ORIGIN
+
+    def test_unknown_origin_is_not_allowed(self, client):
+        response = client.get("/health", headers={"Origin": "https://example.com"})
+        assert "access-control-allow-origin" not in response.headers
+
+
+class TestBatches:
+    def test_seeded_demo_stock_is_sorted_most_spoiled_first(self, client):
+        body = client.get("/batches").json()
+        assert [b["batch_id"] for b in body["batches"]] == ["b_003", "b_002", "b_001"]
+        assert body["sort"]
+        assert body["money_at_risk_tomorrow_rwf"] is None
+
+    def test_create_from_scan_probabilities(self, client):
+        response = client.post(
+            "/batches",
+            json={"stage_probs": {"fresh": 0.7, "deteriorating": 0.2, "severe": 0.1}, "qty_kg": 12.5},
+        )
+        assert response.status_code == 201
+        body = response.json()
+        assert body["batch_id"] == "b_004"
+        assert body["top_stage"] == "fresh"
+        assert body["handled"] is False
+
+    def test_tie_goes_to_the_worse_stage(self, client):
+        response = client.post(
+            "/batches",
+            json={"stage_probs": {"fresh": 0.5, "deteriorating": 0.5, "severe": 0.0}, "qty_kg": 5},
+        )
+        assert response.json()["top_stage"] == "deteriorating"
+
+    def test_create_from_manual_override_is_one_hot(self, client):
+        response = client.post("/batches", json={"stage_override": "severe", "qty_kg": 5, "mold_flag": True})
+        assert response.status_code == 201
+        body = response.json()
+        assert body["stage_probs"] == {"fresh": 0.0, "deteriorating": 0.0, "severe": 1.0}
+        assert body["mold_flag"] is True
+
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            {"qty_kg": 5},
+            {
+                "stage_probs": {"fresh": 1.0, "deteriorating": 0.0, "severe": 0.0},
+                "stage_override": "fresh",
+                "qty_kg": 5,
+            },
+            {"stage_override": "fresh", "qty_kg": 0},
+            {"stage_override": "fresh", "qty_kg": -3},
+            {"stage_probs": {"fresh": 0.9, "deteriorating": 0.9, "severe": 0.0}, "qty_kg": 5},
+            {"stage_probs": {"fresh": 1.5, "deteriorating": 0.0, "severe": 0.0}, "qty_kg": 5},
+            {"stage_override": "bruised", "qty_kg": 5},
+        ],
+    )
+    def test_invalid_batch_is_rejected_with_one_error_shape(self, client, payload):
+        response = client.post("/batches", json=payload)
+        assert response.status_code == 422
+        detail = response.json()["detail"]
+        assert detail["code"] == "invalid_request"
+        assert detail["message"]
+
+    def test_unknown_batch_is_404(self, client):
+        response = client.get("/batches/b_999")
+        assert response.status_code == 404
+        assert error_code(response) == "batch_not_found"
+
+    def test_unknown_route_keeps_the_error_shape(self, client):
+        response = client.get("/nope")
+        assert response.status_code == 404
+        assert set(response.json()["detail"]) == {"code", "message"}
+
+
+class TestActAndImpact:
+    def test_act_marks_handled_and_appends_to_the_ledger(self, client):
+        response = client.post("/batches/b_003/act", json={"strategy": "compost"})
+        assert response.status_code == 200
+        entry = response.json()
+        assert entry["batch_id"] == "b_003"
+        assert entry["strategy"] == "compost"
+        assert entry["handled_at"]
+
+        batches = {b["batch_id"]: b for b in client.get("/batches").json()["batches"]}
+        assert batches["b_003"]["handled"] is True
+        assert batches["b_003"]["handled_strategy"] == "compost"
+        # handled batches sort after the open ones
+        assert [b["batch_id"] for b in client.get("/batches").json()["batches"]][-1] == "b_003"
+
+        impact = client.get("/impact").json()
+        assert impact["simulated"] is True
+        assert impact["session_ledger"] == [entry]
+        assert impact["totals"] == {
+            "batches_handled": 1,
+            "kg_handled": 8.0,
+            "expected_recovered_rwf": None,
+        }
+
+    def test_acting_twice_is_a_conflict(self, client):
+        assert client.post("/batches/b_003/act", json={"strategy": "compost"}).status_code == 200
+        again = client.post("/batches/b_003/act", json={"strategy": "compost"})
+        assert again.status_code == 409
+        assert error_code(again) == "batch_already_handled"
+
+    def test_acting_on_an_unknown_batch_is_404(self, client):
+        response = client.post("/batches/b_999/act", json={"strategy": "compost"})
+        assert response.status_code == 404
+        assert error_code(response) == "batch_not_found"
+
+    def test_unknown_strategy_is_rejected(self, client):
+        response = client.post("/batches/b_003/act", json={"strategy": "donate"})
+        assert response.status_code == 422
+        assert error_code(response) == "invalid_request"
+
+    def test_each_app_starts_with_a_fresh_ledger(self, client):
+        assert client.get("/impact").json()["session_ledger"] == []
+
+    def test_demo_reset_restores_the_seed(self, client):
+        client.post("/batches/b_003/act", json={"strategy": "compost"})
+        client.post("/batches", json={"stage_override": "fresh", "qty_kg": 4})
+        body = client.post("/demo/reset").json()
+        assert body["batches"] == 3
+        assert client.get("/impact").json()["session_ledger"] == []
+        assert all(not b["handled"] for b in client.get("/batches").json()["batches"])
+
+
+class TestStubs:
+    """Endpoints whose engines land later return 501 with the contract already fixed."""
+
+    def test_scan_is_not_implemented_yet(self, client):
+        response = client.post("/scan", files={"file": ("batch.jpg", b"\xff\xd8\xff\xe0fake", "image/jpeg")})
+        assert response.status_code == 501
+        assert error_code(response) == "not_implemented"
+
+    def test_scan_rejects_non_images(self, client):
+        response = client.post("/scan", files={"file": ("notes.txt", b"hello", "text/plain")})
+        assert response.status_code == 415
+        assert error_code(response) == "unsupported_image_type"
+
+    def test_scan_rejects_files_over_5_mb(self, client):
+        big = b"\xff\xd8" + b"\x00" * (5 * 1024 * 1024)
+        response = client.post("/scan", files={"file": ("big.jpg", big, "image/jpeg")})
+        assert response.status_code == 413
+        assert error_code(response) == "photo_too_large"
+
+    def test_recommendation_is_not_implemented_yet_but_validates_the_batch(self, client):
+        response = client.get("/batches/b_001/recommendation")
+        assert response.status_code == 501
+        assert error_code(response) == "not_implemented"
+        assert client.get("/batches/b_999/recommendation").status_code == 404
+
+    def test_recommendation_what_if_parameters_are_validated(self, client):
+        response = client.get("/batches/b_001/recommendation", params={"sell_through_boost": -1})
+        assert response.status_code == 422
+        assert error_code(response) == "invalid_request"
+
+    def test_simulate_is_not_implemented_yet_but_validates_overrides(self, client):
+        assert client.post("/simulate", json={}).status_code == 501
+        bad = client.post("/simulate", json={"n_runs": 0})
+        assert bad.status_code == 422
+        assert error_code(bad) == "invalid_request"
+
+
+class TestOpenApiContract:
+    def test_committed_openapi_matches_the_app(self):
+        committed = (API_DIR / "openapi.json").read_text(encoding="utf-8")
+        assert render_openapi().replace("\r\n", "\n") == committed.replace("\r\n", "\n"), (
+            "api/openapi.json is out of date. Run `python -m app.openapi_export` from api/ and commit it."
+        )
