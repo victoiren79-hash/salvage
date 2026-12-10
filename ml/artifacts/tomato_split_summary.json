@@ -1,0 +1,177 @@
+{
+  "dataset": {
+    "name": "AgriFreshNET Freshness and Shelf-Life Image Dataset (tomato subset)",
+    "doi": "10.17632/42m5tb7yv9.1",
+    "citation": "Risdin, F.; Salauddin, H.; Tufa, T. A.; Hossain, M. J. (2026), AgriFreshNET Freshness and Shelf-Life Image Dataset, Mendeley Data, V1, doi: 10.17632/42m5tb7yv9.1. Licence: CC BY 4.0.",
+    "zip_sha256": "6607a48bf2817f9dfc8d4a1c32ce663c1d8308b4b1251e9bf65f074fcac53f11"
+  },
+  "grouping": {
+    "unit": "batch (a set of tomatoes photographed over consecutive days)",
+    "why": "Longitudinal dataset: the same tomatoes recur across days and across classes (fresh on one day, deteriorating later). Holding out by image, filename family or day would put the same tomatoes in train and test.",
+    "blocks": [
+      {
+        "block": "nov_batch_early",
+        "split": "train",
+        "first_day": "2025-11-02",
+        "last_day": "2025-11-17"
+      },
+      {
+        "block": "nov_batch_train",
+        "split": "train",
+        "first_day": "2025-11-18",
+        "last_day": "2025-11-25"
+      },
+      {
+        "block": "nov_batch_val",
+        "split": "val",
+        "first_day": "2025-11-26",
+        "last_day": "2025-12-04"
+      },
+      {
+        "block": "jan_batch_test",
+        "split": "test",
+        "first_day": "2026-01-20",
+        "last_day": "2026-01-28"
+      },
+      {
+        "block": "whatsapp_<day>",
+        "split": "train",
+        "note": "WhatsApp photos, severe only"
+      },
+      {
+        "block": "undated",
+        "split": "train",
+        "note": "no capture date in the filename; never evaluated on"
+      }
+    ],
+    "aug_copies": "aug_N_<name> copies inherit their original's block and split (a copy in a different split would train on a perturbed test photo). Downstream, copies are used for training only: val/test copies are excluded from both training and evaluation via the role column, so evaluation is original-only (fresh has no copies at all)"
+  },
+  "images_total": 1770,
+  "known_quirks": [
+    "One val original (IMG_20251201_184323919, a Dec-1 evening re-shoot) is a perceptual duplicate of a Nov-19 train original; val is used for calibration and thresholds, never for headline claims. The test batch has no pair within 4 bits of any train original (nearest 6).",
+    "The test batch is severe-heavy (100 of 154 originals) with 21 fresh originals: report per-class metrics, do not quote a single accuracy number."
+  ],
+  "originals": {
+    "images": 1130,
+    "per_split": {
+      "train": {
+        "images": 732,
+        "by_stage": {
+          "fresh": 426,
+          "deteriorating": 209,
+          "severe": 97
+        },
+        "blocks": {
+          "nov_batch_early": 230,
+          "nov_batch_train": 406,
+          "undated": 14,
+          "whatsapp_2026-02-07": 35,
+          "whatsapp_2026-02-10": 23,
+          "whatsapp_2026-02-19": 24
+        }
+      },
+      "val": {
+        "images": 244,
+        "by_stage": {
+          "fresh": 143,
+          "deteriorating": 50,
+          "severe": 51
+        },
+        "blocks": {
+          "nov_batch_val": 244
+        }
+      },
+      "test": {
+        "images": 154,
+        "by_stage": {
+          "fresh": 21,
+          "deteriorating": 33,
+          "severe": 100
+        },
+        "blocks": {
+          "jan_batch_test": 154
+        }
+      }
+    }
+  },
+  "aug_copies": {
+    "images": 640,
+    "per_split": {
+      "train": {
+        "images": 353,
+        "by_stage": {
+          "fresh": 0,
+          "deteriorating": 220,
+          "severe": 133
+        },
+        "blocks": {
+          "nov_batch_early": 109,
+          "nov_batch_train": 125,
+          "whatsapp_2026-02-07": 49,
+          "whatsapp_2026-02-10": 41,
+          "whatsapp_2026-02-19": 29
+        }
+      },
+      "val": {
+        "images": 122,
+        "by_stage": {
+          "fresh": 0,
+          "deteriorating": 48,
+          "severe": 74
+        },
+        "blocks": {
+          "nov_batch_val": 122
+        }
+      },
+      "test": {
+        "images": 165,
+        "by_stage": {
+          "fresh": 0,
+          "deteriorating": 30,
+          "severe": 135
+        },
+        "blocks": {
+          "jan_batch_test": 165
+        }
+      }
+    }
+  },
+  "leakage_audit": {
+    "val_originals_against_train_originals": {
+      "pairs_compared": 178608,
+      "pairs_within_0_bits": 1,
+      "pairs_within_2_bits": 13,
+      "pairs_within_4_bits": 70,
+      "pairs_within_6_bits": 290,
+      "nearest_distance_percentiles": {
+        "p0": 0.0,
+        "p5": 6.0,
+        "p25": 10.0,
+        "p50": 12.0,
+        "p75": 14.0,
+        "p100": 18.0
+      }
+    },
+    "test_originals_against_train_originals": {
+      "pairs_compared": 112728,
+      "pairs_within_0_bits": 0,
+      "pairs_within_2_bits": 0,
+      "pairs_within_4_bits": 0,
+      "pairs_within_6_bits": 7,
+      "nearest_distance_percentiles": {
+        "p0": 6.0,
+        "p5": 9.3,
+        "p25": 12.0,
+        "p50": 14.0,
+        "p75": 16.0,
+        "p100": 22.0
+      }
+    }
+  },
+  "library_versions": {
+    "python": "3.11.9",
+    "pillow": "13.0.0",
+    "imagehash": "4.3.2",
+    "numpy": "2.4.6"
+  }
+}
