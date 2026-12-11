@@ -35,7 +35,12 @@ blocked, and what is next, plus the decisions worth knowing.
 - **End-to-end verified in a browser** at 390×844: scan a real dataset photo →
   89.6% deteriorating → the batch lands first in Stock with its best move →
   "Do this" → "Marked as handled, 15,357 RWF" → the session ledger on Impact
-  updates.
+  updates. Also verified: "Act on all 2 urgent (18,412 RWF)" marks both batches
+  and drops money at risk to zero.
+- **Polish and deploy prep.** All six routes audited in the running app at
+  390×844: no tap target under 44px, no horizontal overflow. Dockerfile,
+  render.yaml, vercel.json, CORS env, /health warm-up ping and `docs/deploy.md`.
+- **Demo script** with every number checked against the live app.
 
 ## Decisions worth knowing
 
@@ -57,12 +62,15 @@ blocked, and what is next, plus the decisions worth knowing.
 
 ## Blocked / not done
 
-- **Deployment** is not done: no public URL yet. Everything runs locally
-  (`uvicorn` on :8000, Vite on :5173). The Impact screen already works from static
-  JSON, so it survives a cold backend.
-- **Real-photo sanity check**: the model was tested on dataset photos, not on
-  photos taken in a live market. Noted as a limitation in the README.
-- **Demo video** is not recorded.
+- **Deployment** is configured, not published (your choice): `Dockerfile`,
+  `render.yaml`, `web/vercel.json` and `docs/deploy.md` are ready; no public URL
+  exists yet. Everything runs locally (`uvicorn` on :8000, Vite on :5173).
+- **Real-photo sanity check**: blocked on real photos. There are none on this
+  machine; a *degraded-conditions* proxy is done instead
+  (`ml/stress_test.py`, results in `docs/eval-report.md`) and is labelled as a
+  proxy, not a substitute. This needs 15-30 photos taken at a market.
+- **Demo video** is not recorded. The script is ready and rehearsable
+  (`docs/demo-script.md`, all numbers verified against the live app).
 - No accounts, marketplace, multi-produce, Kinyarwanda/French, or offline mode
   (deliberate non-goals from the plan).
 
