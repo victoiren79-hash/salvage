@@ -69,6 +69,34 @@
     outline-offset: 2px;
   }
 
+  /* Links that are cards: the whole surface is the target, so the ring must
+     read on the card, not just on the text node. */
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  summary:focus-visible,
+  [role="button"]:focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+    border-radius: var(--radius-card);
+  }
+
+  /* Range inputs: the native thumb is small on touch; keep a visible track
+     and a 24px thumb without breaking the platform accessibility. */
+  input[type="range"] {
+    height: 24px;
+    accent-color: var(--color-brand);
+  }
+
+  /* Tap targets: every interactive element is at least 48px tall on touch. */
+  @media (pointer: coarse) {
+    button,
+    a,
+    summary {
+      min-height: var(--spacing-tap);
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,

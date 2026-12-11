@@ -163,7 +163,7 @@ export function StockPage() {
 
       {handled.length > 0 ? (
         <details className="rounded-card bg-card p-4">
-          <summary className="cursor-pointer text-sm font-semibold text-ink">
+          <summary className="flex min-h-tap cursor-pointer items-center text-sm font-semibold text-ink">
             Handled this session ({handled.length})
           </summary>
           <ul className="mt-2 flex flex-col gap-2">

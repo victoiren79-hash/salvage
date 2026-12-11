@@ -109,7 +109,10 @@ export function RecommendationPage() {
   return (
     <section aria-labelledby="rec-heading" className="flex flex-col gap-4">
       <header className="flex flex-col gap-2">
-        <Link to="/stock" className="text-xs font-semibold text-brand-deep underline-offset-2 hover:underline">
+        <Link
+          to="/stock"
+          className="inline-flex min-h-tap items-center text-xs font-semibold text-brand-deep underline-offset-2 hover:underline"
+        >
           ← Stock
         </Link>
         <div className="flex items-center justify-between gap-2">

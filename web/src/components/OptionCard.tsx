@@ -5,7 +5,7 @@ export function OptionCard({ option, onChoose }: { option: Option; onChoose?: (s
   if (!option.allowed) {
     return (
       <details className="rounded-card border border-line bg-paper px-4 py-3">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm">
+        <summary className="flex min-h-tap cursor-pointer list-none items-center justify-between gap-3 text-sm">
           <span className="font-medium text-ink-muted">{option.label}</span>
           <span className="text-xs text-ink-muted">Why not?</span>
         </summary>

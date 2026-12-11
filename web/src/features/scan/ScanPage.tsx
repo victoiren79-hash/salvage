@@ -93,6 +93,7 @@ export function ScanPage() {
         capture="environment"
         className="sr-only"
         aria-label="Photo of the tomato batch"
+        style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}
         onChange={(event) => pick(event.target.files?.[0] ?? null)}
       />
 
