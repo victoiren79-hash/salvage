@@ -1,0 +1,13 @@
+{
+  "simulated": true,
+  "n_runs": 60,
+  "cases": {
+    "nominal": 36.52,
+    "world_25pct_faster": 34.69,
+    "world_25pct_slower": 35.04,
+    "processor_pays_25pct_less": 19.76,
+    "processor_pays_25pct_more": 53.28
+  },
+  "worst_case_gain_pct": 19.76,
+  "headline": "Even when the engine's assumptions are wrong by 25%, Salvage still recovered 20% more than selling and binning."
+}

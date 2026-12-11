@@ -7,23 +7,37 @@
   "stage_dynamics": {
     "label": "Assumption",
     "description": "Chance that a batch moves one stage further by the next day. A share of a fresh batch becomes deteriorating each day, and a share of a deteriorating batch becomes severe. Severe never recovers.",
-    "p_fresh_to_det": 0.30,
-    "p_det_to_severe": 0.40,
+    "p_fresh_to_det": 0.3,
+    "p_det_to_severe": 0.4,
     "source": "Placeholder from the build plan. Replace with tomato shelf-life figures that can be cited."
   },
   "sell_through": {
     "label": "Assumption",
-    "description": "Share of the remaining kilograms that sells in one day, by stage and by discount, and the share of the normal price buyers will still pay at each stage.",
+    "description": "Share of the remaining kilograms that sells in one day, by stage and by discount, and the share of the normal price buyers will still pay at each stage. The discount boost is per stage: a discount moves little extra volume when the produce is already fresh, and a lot when it is soft. This is what makes freshness drive the decision.",
     "base_rate": {
-      "fresh": 0.30,
+      "fresh": 0.3,
       "deteriorating": 0.12,
       "severe": 0.0
     },
     "disc_boost": {
-      "0": 1.0,
-      "10": 1.25,
-      "20": 1.6,
-      "30": 2.0
+      "fresh": {
+        "0": 1.0,
+        "10": 1.06,
+        "20": 1.15,
+        "30": 1.22
+      },
+      "deteriorating": {
+        "0": 1.0,
+        "10": 1.3,
+        "20": 1.7,
+        "30": 1.9
+      },
+      "severe": {
+        "0": 1.0,
+        "10": 1.0,
+        "20": 1.0,
+        "30": 1.0
+      }
     },
     "rate_cap": 0.9,
     "price_factor": {
@@ -31,20 +45,24 @@
       "deteriorating": 0.85,
       "severe": 0.0
     },
-    "source": "Placeholder from the build plan. Replace with observed sell-through once a pilot exists."
+    "source": "Placeholder, calibrated so that the engine's advice follows the plan's worked example (fresh: keep full price; deteriorating: discount about 20%). Replace with observed sell-through once a pilot exists."
   },
   "retail": {
     "label": "Assumption",
     "description": "Selling at the stall is valued over a fixed window at one constant discount. Whatever is left at the end of the window is valued at zero.",
     "horizon_days": 3,
-    "discounts_pct": [10, 20, 30],
+    "discounts_pct": [
+      10,
+      20,
+      30
+    ],
     "source": "Build plan."
   },
   "gates": {
     "label": "Assumption",
     "description": "Safety thresholds on the probability that a batch is severely spoiled. They are design choices, not food-safety standards.",
     "processor_max_p_severe": 0.15,
-    "feed_max_p_severe": 0.10,
+    "feed_max_p_severe": 0.1,
     "severe_only_compost_p_severe": 0.5,
     "source": "Build plan."
   },

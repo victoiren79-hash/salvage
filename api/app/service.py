@@ -101,17 +101,23 @@ def price_what_if(config: Config, processor_price: float | None, sell_through_bo
         )
     assumptions: Assumptions = config.assumptions
     if sell_through_boost is not None:
-        boosts = {
-            discount: boost * sell_through_boost
-            for discount, boost in assumptions.sell_through.discount_boost.items()
-        }
-        boosts[0] = 1.0
         from types import MappingProxyType
 
+        # Scale every stage's boost for every discount; a 0% discount stays 1.0.
+        boosts = {
+            stage_name: {
+                level: (1.0 if level == 0 else value * sell_through_boost)
+                for level, value in per_stage.items()
+            }
+            for stage_name, per_stage in assumptions.sell_through.discount_boost.items()
+        }
         assumptions = replace(
             assumptions,
             sell_through=replace(
-                assumptions.sell_through, discount_boost=MappingProxyType(dict(sorted(boosts.items())))
+                assumptions.sell_through,
+                discount_boost=MappingProxyType(
+                    {stage_name: MappingProxyType(values) for stage_name, values in boosts.items()}
+                ),
             ),
         )
     return context_for(config, buyers=buyers, assumptions=assumptions)

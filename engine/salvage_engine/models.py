@@ -222,7 +222,8 @@ class Option:
     reason: str | None = None
     """Why the option is not allowed, or a caveat worth showing when it is."""
     buyer_id: str | None = None
-    assumptions_used: Mapping[str, float | int | str] | None = None
+    assumptions_used: Mapping[str, object] | None = None
+    """The exact config values behind this option's number, for the assumptions sheet."""
 
 
 @dataclass(frozen=True, slots=True)

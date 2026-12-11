@@ -16,7 +16,11 @@ BASE_ASSUMPTIONS = {
     "stage_dynamics": {"p_fresh_to_det": 0.3, "p_det_to_severe": 0.4},
     "sell_through": {
         "base_rate": {"fresh": 0.3, "deteriorating": 0.12, "severe": 0.0},
-        "disc_boost": {"0": 1.0, "10": 1.25, "20": 1.6, "30": 2.0},
+        "disc_boost": {
+            "fresh": {"0": 1.0, "10": 1.06, "20": 1.15, "30": 1.22},
+            "deteriorating": {"0": 1.0, "10": 1.30, "20": 1.70, "30": 1.90},
+            "severe": {"0": 1.0, "10": 1.0, "20": 1.0, "30": 1.0},
+        },
         "rate_cap": 0.9,
         "price_factor": {"fresh": 1.0, "deteriorating": 0.85, "severe": 0.0},
     },
@@ -70,7 +74,7 @@ def mutate(base, **path_values):
 def test_parse_assumptions_accepts_the_real_shape():
     parsed = parse_assumptions(BASE_ASSUMPTIONS)
     assert parsed.retail.discounts_pct == (10, 20, 30)
-    assert parsed.sell_through.discount_boost[20] == 1.6
+    assert parsed.sell_through.discount_boost["deteriorating"][20] == 1.70
 
 
 @pytest.mark.parametrize(
@@ -83,13 +87,11 @@ def test_parse_assumptions_accepts_the_real_shape():
         ({"sell_through.base_rate.fresh": 1.5}, "between 0 and 1"),
         ({"sell_through.base_rate.severe": 0.05}, "severe"),
         ({"sell_through.price_factor.fresh": 0.8, "sell_through.price_factor.deteriorating": 0.9}, "not pay more"),
-        ({"sell_through.disc_boost": {"0": 1.0, "10": 1.5, "20": 1.2, "30": 2.0}}, "more slowly"),
-        (
-            {"sell_through.disc_boost": {"0": 1.0, "10": 1.25, "20": 1.6, "30": 2.0}, "retail.discounts_pct": [10, 15]},
-            "no sell-through boost",
-        ),
-        ({"sell_through.disc_boost": {"0": 0.8, "10": 1.25, "20": 1.6, "30": 2.0}}, "exactly 1"),
-        ({"sell_through.disc_boost": {"0": 1.0, "10": -1.25, "20": 1.6, "30": 2.0}}, "above 0"),
+        ({"sell_through.disc_boost.fresh": {"0": 1.0, "10": 1.5, "20": 1.2, "30": 1.3}}, "more slowly"),
+        ({"retail.discounts_pct": [10, 15]}, "no sell-through boost"),
+        ({"sell_through.disc_boost.fresh": {"0": 0.8, "10": 1.06, "20": 1.15, "30": 1.22}}, "exactly 1"),
+        ({"sell_through.disc_boost.fresh": {"0": 1.0, "10": -1.06, "20": 1.15, "30": 1.22}}, "above 0"),
+        ({"sell_through.disc_boost.severe": {"0": 1.0, "10": 1.0}}, "no sell-through boost"),
         ({"sell_through.rate_cap": 1.2}, "above 0"),
         ({"retail.horizon_days": 0}, None),  # 0-day window is legal: nothing can sell
         ({"retail.horizon_days": -1}, "must not be negative"),

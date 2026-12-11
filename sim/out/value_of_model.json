@@ -1,0 +1,21 @@
+{
+  "simulated": true,
+  "n_runs": 60,
+  "no_model": {
+    "revenue_mean": 68603.74,
+    "binned_mean": 199.4,
+    "gain_vs_baseline_pct": -3.05
+  },
+  "real_model": {
+    "revenue_mean": 95442.17,
+    "binned_mean": 158.85,
+    "gain_vs_baseline_pct": 34.88
+  },
+  "oracle": {
+    "revenue_mean": 107638.37,
+    "binned_mean": 130.73,
+    "gain_vs_baseline_pct": 52.11
+  },
+  "model_worth_rwf_vs_no_model": 26838.43,
+  "headline": "Across 60 simulated vendor-weeks the classifier is worth 26,838 RWF per vendor-week over assuming every batch is deteriorating, and a perfect model would be worth 12,196 RWF more."
+}

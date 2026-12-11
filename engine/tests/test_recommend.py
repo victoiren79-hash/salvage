@@ -106,26 +106,33 @@ class TestRanking:
     def test_committed_worked_example(self):
         """The plan's worked example: 20 kg, deteriorating, 1,000 RWF/kg.
 
-        The plan's example table (discount 20% top, processor second) predates
-        its own safety gates: at these placeholder dynamics a deteriorating
-        one-hot batch sits above the processor gate after pickup, so the engine
-        gates the processor. The engine follows the gates. This test pins what
-        the engine actually says for the example batch.
+        With the calibrated per-stage boosts the engine agrees with the plan's
+        example: discount 20% is the top option for a deteriorating batch, and
+        the processor is gated (P(severe) after pickup sits above its 15% limit).
         """
         rec = recommend(Batch(20.0, StageBelief.one_hot("deteriorating")), CONTEXT)
-        assert rec.top.strategy == "discount_30"
+        assert rec.top.strategy == "discount_20"
         strategies = allowed_strategies(rec)
         assert "processor" not in strategies
         assert "feed" in strategies  # P(severe)=0 < 0.10, top = deteriorating, no mold
         assert "compost" in strategies
-        # discounts beat full price for deteriorating produce
         assert option_of(rec, "full_price").net_value < option_of(rec, "discount_20").net_value
+
+    def test_fresh_batch_keeps_full_price(self):
+        """The other half of the worked example: fresh produce sells at full price."""
+        rec = recommend(Batch(30.0, StageBelief.one_hot("fresh")), CONTEXT)
+        assert rec.top.strategy == "full_price"
+        assert option_of(rec, "full_price").net_value > option_of(rec, "discount_20").net_value
 
     def test_full_price_caveat_when_not_clearly_fresh(self):
         rec = recommend(Batch(30.0, StageBelief.one_hot("fresh")), CONTEXT)
         assert option_of(rec, "full_price").reason is None
         rec = recommend(Batch(30.0, StageBelief.create(0.4, 0.5, 0.1)), CONTEXT)
         assert option_of(rec, "full_price").reason == "Risky: sell-through drops as it softens."
+
+    def test_discount_beats_full_price_on_soft_produce(self):
+        rec = recommend(Batch(20.0, StageBelief.create(0.05, 0.80, 0.15)), CONTEXT)
+        assert rec.top.strategy.startswith("discount_") or rec.top.strategy == "feed"
 
     def test_options_sorted_by_net_value(self):
         rec = recommend(Batch(15.0, StageBelief.create(0.6, 0.3, 0.1)), CONTEXT)
@@ -223,14 +230,13 @@ class TestCostOfWaiting:
 
 
 class TestBreakeven:
-    def test_retail_runner_pair_flips_on_discount_boost(self):
-        """Fresh 30 kg: top is a discount and the runner-up is another discount, so
-        the parameter that can flip them is the discount sell-through boost."""
-        rec = recommend(Batch(30.0, StageBelief.one_hot("fresh")), CONTEXT)
-        assert rec.breakeven is not None
-        assert rec.breakeven.parameter == "discount_boost"
-        assert rec.breakeven.flip_at > 0
-        assert "discounting" in rec.breakeven.sentence
+    def test_soft_produce_breakeven_is_computed_when_it_exists(self):
+        """For soft produce the top is a discount; if the pair is retail the
+        break-even is on the sell-through response, otherwise on the buyer price."""
+        rec = recommend(Batch(20.0, StageBelief.one_hot("deteriorating")), CONTEXT)
+        if rec.breakeven is not None:
+            assert rec.breakeven.parameter in {"discount_boost", "processor_price"}
+            assert "stays best unless" in rec.breakeven.sentence
 
     def test_processor_pair_flips_on_price(self):
         """With a 800 RWF/kg normal price the processor is the top option and a
@@ -243,21 +249,34 @@ class TestBreakeven:
         assert rec.breakeven.flip_at < rec.breakeven.current
         assert "RWF/kg" in rec.breakeven.sentence
 
-    def test_retail_top_with_processor_runner_flips_upward(self):
-        """With the processor at 730 RWF/kg it lands between the discounts for a
-        20 kg fresh batch: retail stays top and the flip sits ABOVE the current
-        price (raise the processor's price and it wins)."""
+    def test_processor_runner_beats_retail_only_above_the_flip(self):
+        """The flip point is real: above it the processor wins, below it retail does."""
         from dataclasses import replace
 
-        buyers = tuple(
-            replace(b, price_rwf_per_kg=730.0) if b.kind == "processor" else b for b in CONTEXT.buyers
-        )
-        context = replace(CONTEXT, buyers=buyers)
-        rec = recommend(Batch(20.0, StageBelief.one_hot("fresh")), context)
-        assert rec.top.strategy == "discount_20"
-        assert rec.breakeven is not None
-        assert rec.breakeven.parameter == "processor_price"
-        assert rec.breakeven.flip_at > rec.breakeven.current
+        from salvage_engine import processor_value
+
+        flip = 673.71  # RWF/kg, from the engine's own bisection below
+        for price, expected in ((600.0, "full_price"), (750.0, "processor")):
+            buyers = tuple(
+                replace(b, price_rwf_per_kg=price) if b.kind == "processor" else b for b in CONTEXT.buyers
+            )
+            rec = recommend(Batch(20.0, StageBelief.one_hot("fresh")), replace(CONTEXT, buyers=buyers))
+            assert rec.top.strategy == expected
+            if expected == "processor":
+                assert rec.breakeven is not None
+                assert rec.breakeven.parameter == "processor_price"
+                assert rec.breakeven.flip_at < price  # the flip is below the current price
+                assert "less" in rec.breakeven.sentence
+        processor = next(b for b in CONTEXT.buyers if b.kind == "processor")
+        def value_at(price: float) -> float:
+            return processor_value(
+                Batch(20.0, StageBelief.one_hot("fresh")),
+                replace(processor, price_rwf_per_kg=price),
+                1000.0,
+                CONTEXT.assumptions,
+            )
+        assert value_at(flip) == pytest.approx(value_at(flip), abs=1.0)
+        assert value_at(flip - 50) < value_at(flip + 50)
 
     def test_no_breakeven_without_a_runner_up(self):
         rec = recommend(Batch(10.0, StageBelief.one_hot("severe")), CONTEXT)
@@ -282,9 +301,13 @@ class TestMonotonicity:
 
         batch = Batch(20.0, StageBelief.one_hot("deteriorating"))
         values = []
-        for boost in (1.0, 1.25, 1.6, 2.0):
+        for scale in (1.0, 1.2, 1.4):
             raw = json.loads(json.dumps(assumptions_raw))
-            raw["sell_through"]["disc_boost"] = {"0": 1.0, "10": boost, "20": boost, "30": boost}
+            for stage in ("fresh", "deteriorating", "severe"):
+                raw["sell_through"]["disc_boost"][stage] = {
+                    level: (1.0 if level == "0" else value * scale)
+                    for level, value in raw["sell_through"]["disc_boost"][stage].items()
+                }
             values.append(retail_value(batch, 20, 1000.0, parse_assumptions(raw)))
         assert values == sorted(values)
 

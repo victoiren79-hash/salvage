@@ -10,9 +10,10 @@ def daily_rate(stage: str, discount_pct: int, sell_through: SellThrough) -> floa
     """Share of the remaining kilograms that sells in one day, for a batch known to be in `stage`."""
     if stage not in sell_through.base_rate:
         raise ValueError(f"unknown stage {stage!r}")
-    if discount_pct not in sell_through.discount_boost:
-        raise ValueError(f"no sell-through boost is configured for a {discount_pct}% discount")
-    return min(sell_through.rate_cap, sell_through.base_rate[stage] * sell_through.discount_boost[discount_pct])
+    boosts = sell_through.discount_boost.get(stage)
+    if boosts is None or discount_pct not in boosts:
+        raise ValueError(f"no sell-through boost is configured for a {discount_pct}% discount on {stage}")
+    return min(sell_through.rate_cap, sell_through.base_rate[stage] * boosts[discount_pct])
 
 
 def expected_rate(belief: StageBelief, discount_pct: int, sell_through: SellThrough) -> float:

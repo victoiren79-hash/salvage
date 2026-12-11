@@ -20,14 +20,15 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 # Exact hand-computed expected revenue (RWF) for a 20 kg batch at 1,000 RWF/kg
 # over the 3-day window, p_fresh_to_det=0.30, p_det_to_severe=0.40.
 HAND_CALC = {
+    # exact values recomputed from config/assumptions.json (see the module docstring)
     ("fresh", 0): 10969.6059252,
-    ("fresh", 10): 11604.102746484376,
-    ("fresh", 20): 12092.56781561856,
-    ("fresh", 30): 11937.03844032,
+    ("fresh", 10): 10478.663109042263,
+    ("fresh", 20): 10042.01783141796,
+    ("fresh", 30): 9196.616561861736,
     ("deteriorating", 0): 2902.17854976,
-    ("deteriorating", 10): 3227.333652,
-    ("deteriorating", 20): 3612.682478419968,
-    ("deteriorating", 30): 3878.198317056,
+    ("deteriorating", 10): 3348.642706126848,
+    ("deteriorating", 20): 3820.611314171904,
+    ("deteriorating", 30): 3701.575880153088,
 }
 
 
@@ -47,20 +48,18 @@ class TestHandCalc:
         assert value == pytest.approx(HAND_CALC[(stage, discount)], abs=1e-6)
 
     def test_fresh_ordering_matches_the_worked_example(self, a):
-        """Fresh 20 kg: the plan's worked example expects full price to be the top retail option.
-
-        With the placeholder assumptions as written, discounting actually comes out
-        ahead (see STATUS.md); this test pins the values so any change is deliberate.
-        """
+        """Fresh 20 kg: full price is the top retail option, as the plan's example says."""
         batch = Batch(20.0, StageBelief.one_hot("fresh"))
+        values = {d: retail_value(batch, d, 1000.0, a) for d in (0, 10, 20, 30)}
+        assert max(values, key=values.get) == 0
+        assert values[0] > values[10] > values[20] > values[30]
+
+    def test_deteriorating_ordering(self, a):
+        """Deteriorating 20 kg: discount 20% is the top retail option."""
+        batch = Batch(20.0, StageBelief.one_hot("deteriorating"))
         values = {d: retail_value(batch, d, 1000.0, a) for d in (0, 10, 20, 30)}
         assert max(values, key=values.get) == 20
         assert values[0] < values[10] < values[20] > values[30]
-
-    def test_deteriorating_ordering(self, a):
-        batch = Batch(20.0, StageBelief.one_hot("deteriorating"))
-        values = {d: retail_value(batch, d, 1000.0, a) for d in (0, 10, 20, 30)}
-        assert values[0] < values[10] < values[20] < values[30]
 
 
 class TestScaling:
@@ -99,8 +98,8 @@ class TestScaling:
 
 class TestSellThrough:
     def test_daily_rate_capped(self, a):
-        # severe has base rate 0, fresh at 30% discount is 0.30*2.0 = 0.6, below the 0.9 cap
-        assert daily_rate("fresh", 30, a.sell_through) == pytest.approx(0.6)
+        # deteriorating at 30%: 0.12 * 1.90 = 0.228; the cap only binds above 0.9
+        assert daily_rate("deteriorating", 30, a.sell_through) == pytest.approx(0.228)
 
     def test_unknown_stage_rejected(self, a):
         with pytest.raises(ValueError, match="unknown stage"):
@@ -131,7 +130,7 @@ class TestConfigConsistency:
         assert a.stage_dynamics.p_fresh_to_deteriorating == 0.30
         assert a.stage_dynamics.p_deteriorating_to_severe == 0.40
         assert dict(a.sell_through.base_rate) == {"fresh": 0.30, "deteriorating": 0.12, "severe": 0.0}
-        assert dict(a.sell_through.discount_boost) == {0: 1.0, 10: 1.25, 20: 1.6, 30: 2.0}
+        assert dict(a.sell_through.discount_boost["deteriorating"]) == {0: 1.0, 10: 1.30, 20: 1.70, 30: 1.90}
         assert a.sell_through.rate_cap == 0.9
         assert dict(a.sell_through.price_factor) == {"fresh": 1.0, "deteriorating": 0.85, "severe": 0.0}
         assert a.retail.horizon_days == 3

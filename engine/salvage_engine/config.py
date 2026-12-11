@@ -27,12 +27,20 @@ class StageDynamics:
 
 @dataclass(frozen=True, slots=True)
 class SellThrough:
-    """Share of the remaining stock that sells per day, and the price it sells at."""
+    """Share of the remaining stock that sells per day, and the price it sells at.
+
+    `discount_boost[stage][discount]` is the multiplier a discount applies to
+    that stage's base rate: a discount moves little extra volume on fresh
+    produce and a lot on soft produce, which is what makes stage matter.
+    """
 
     base_rate: Mapping[str, float]
-    discount_boost: Mapping[int, float]
+    discount_boost: Mapping[str, Mapping[int, float]]
     rate_cap: float
     price_factor: Mapping[str, float]
+
+    def boost(self, stage: str, discount_pct: int) -> float:
+        return self.discount_boost[stage][discount_pct]
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,29 +149,41 @@ def _stage_table(where: str, raw: Mapping[str, Any], key: str) -> dict[str, floa
     return {name: _probability(f"{where}.{key}", table, name) for name in STAGES}
 
 
-def _boost_table(where: str, raw: Mapping[str, Any], key: str) -> dict[int, float]:
+def _boost_table(where: str, raw: Mapping[str, Any], key: str) -> dict[str, dict[int, float]]:
+    """Per-stage discount multipliers: {"fresh": {"0": 1.0, "10": 1.06, ...}, ...}."""
     table = _mapping(where, raw, key)
-    boosts: dict[int, float] = {}
-    for discount, boost in table.items():
-        if not (isinstance(discount, str) and discount.isdigit()):
-            raise ConfigError(f"{where}.{key}: keys must be discount percentages as text, got {discount!r}")
-        # A boost is a multiplier, not a probability: it may exceed 1 (that is its point).
-        boost_value = number(f"{where}.{key}.{discount}", boost)
-        if boost_value <= 0.0:
-            raise ConfigError(f"{where}.{key}.{discount} must be above 0, got {boost_value!r}")
-        boosts[int(discount)] = boost_value
-    if boosts.get(0) != 1.0:
-        raise ConfigError(f"{where}.{key}: a 0% discount must have a boost of exactly 1")
-    ordered = sorted(boosts.items())
-    for discount_pct, boost in ordered:
-        if boost < 1.0:
-            raise ConfigError(
-                f"{where}.{key}: a discount must not sell through more slowly, got {boost!r} at {discount_pct}%"
-            )
-    for (_, lower), (_, higher) in zip(ordered, ordered[1:], strict=False):
-        if higher < lower:
-            raise ConfigError(f"{where}.{key}: a bigger discount must not sell through more slowly")
-    return dict(ordered)
+    if set(table) != set(STAGES):
+        raise ConfigError(f"{where}.{key}: keys must be the stages {', '.join(STAGES)}")
+    parsed: dict[str, dict[int, float]] = {}
+    for stage_name in STAGES:
+        per_stage = _mapping(f"{where}.{key}", table, stage_name)
+        boosts: dict[int, float] = {}
+        for discount, boost in per_stage.items():
+            if not (isinstance(discount, str) and discount.isdigit()):
+                raise ConfigError(
+                    f"{where}.{key}.{stage_name}: keys must be discount percentages as text, got {discount!r}"
+                )
+            # A boost is a multiplier, not a probability: it may exceed 1.
+            value = number(f"{where}.{key}.{stage_name}.{discount}", boost)
+            if value <= 0.0:
+                raise ConfigError(f"{where}.{key}.{stage_name}.{discount} must be above 0, got {value!r}")
+            boosts[int(discount)] = value
+        if boosts.get(0) != 1.0:
+            raise ConfigError(f"{where}.{key}.{stage_name}: a 0% discount must have a boost of exactly 1")
+        ordered = sorted(boosts.items())
+        for discount_pct, boost in ordered:
+            if boost < 1.0:
+                raise ConfigError(
+                    f"{where}.{key}.{stage_name}: a discount must not sell through more slowly, "
+                    f"got {boost!r} at {discount_pct}%"
+                )
+        for (_, lower), (_, higher) in zip(ordered, ordered[1:], strict=False):
+            if higher < lower:
+                raise ConfigError(
+                    f"{where}.{key}.{stage_name}: a bigger discount must not sell through more slowly"
+                )
+        parsed[stage_name] = dict(ordered)
+    return parsed
 
 
 def _sell_through(raw: Mapping[str, Any]) -> SellThrough:
@@ -194,8 +214,12 @@ def _retail(raw: Mapping[str, Any], sell_through: SellThrough) -> Retail:
             raise ConfigError(
                 f"{where}.discounts_pct: each discount must be a whole percent under 100, got {discount!r}"
             )
-        if discount not in sell_through.discount_boost:
-            raise ConfigError(f"{where}.discounts_pct: no sell-through boost is configured for {discount}%")
+        for stage_name in STAGES:
+            if discount not in sell_through.discount_boost[stage_name]:
+                raise ConfigError(
+                    f"{where}.discounts_pct: no sell-through boost is configured for "
+                    f"{discount}% on {stage_name}"
+                )
     if discounts != sorted(set(discounts)):
         raise ConfigError(f"{where}.discounts_pct: discounts must be unique and increasing")
     return Retail(horizon_days=_count_value(where, raw, "horizon_days"), discounts_pct=tuple(discounts))

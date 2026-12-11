@@ -77,11 +77,13 @@ def _gate_reasons(
     return True, None
 
 
-def _retail_assumptions(discount: int, a: Assumptions) -> dict[str, float | int | str]:
+def _retail_assumptions(discount: int, a: Assumptions) -> dict[str, object]:
     return {
         "discount_pct": discount,
         "horizon_days": a.retail.horizon_days,
-        "sell_through_boost": a.sell_through.discount_boost.get(discount, 1.0),
+        "sell_through_boost": {
+            stage: a.sell_through.boost(stage, discount) for stage in ("fresh", "deteriorating", "severe")
+        },
     }
 
 
@@ -207,7 +209,7 @@ def recommend(batch: Batch, context: Context) -> Recommendation:
         raise AssertionError("every batch has at least one allowed option")
     waiting = cost_of_waiting(batch, context)
     explanation = recommendation_sentence(ranked.top, ranked.runner_up, severe_only=ranked.severe_only)
-    assumptions_used: dict[str, float | int | str] = {
+    assumptions_used: dict[str, object] = {
         "normal_price_rwf_per_kg": context.normal_price_rwf_per_kg,
         "retail_horizon_days": context.assumptions.retail.horizon_days,
         "processor_pickup_lag_days": context.assumptions.processor_pickup_lag_days,
@@ -222,7 +224,7 @@ def recommend(batch: Batch, context: Context) -> Recommendation:
         explanation=explanation,
         cost_of_waiting=waiting,
         breakeven=breakeven(batch, context, ranked),
-        assumptions_used=MappingProxyType(assumptions_used),
+        assumptions_used=MappingProxyType(assumptions_used),  # type: ignore[arg-type]
     )
 
 
@@ -276,11 +278,11 @@ def breakeven(batch: Batch, context: Context, ranked: _Ranked) -> Breakeven | No
 
 
 def _retail_breakeven(batch: Batch, context: Context, top: Option, runner_up: Option) -> Breakeven | None:
-    """Flip point of the sell-through boost behind whichever option is discounted.
+    """Flip point of the sell-through "softness response" behind whichever option is discounted.
 
-    - Top is a discount: the question is how small its boost can fall before the
-      runner-up takes over ("unless discounting moves LESS than flip").
-    - Top is full price: how large the runner-up's boost must grow ("MORE than").
+    The boost is a multiplier on every stage's boost for that discount. The
+    question: how much less responsive can soft produce get before the other
+    option takes over?
     """
     a = context.assumptions
     top_discount = Strategy.discount_pct(top.strategy) or 0
@@ -290,15 +292,16 @@ def _retail_breakeven(batch: Batch, context: Context, top: Option, runner_up: Op
         return None
     discount = top_discount if top_is_discount else runner_discount
 
-    boost_cap = min(
-        a.sell_through.rate_cap / rate
-        for rate in a.sell_through.base_rate.values()
-        if rate > 0
-    )
-    hi = min(8.0, boost_cap)
+    cap = a.sell_through.rate_cap
 
-    def margin(boost: float) -> float:
-        warmed = _with_boost(a, discount, boost)
+    def boost_cap(stage: str) -> float:
+        rate = a.sell_through.base_rate[stage]
+        return cap / rate if rate > 0 else 8.0
+
+    hi = min(8.0, max(boost_cap(stage) for stage in ("fresh", "deteriorating")))
+
+    def margin(scale: float) -> float:
+        warmed = _with_boost(a, discount, scale)
         top_value = (
             retail_value(batch, top_discount, context.normal_price_rwf_per_kg, warmed)
             if top_is_discount
@@ -306,18 +309,18 @@ def _retail_breakeven(batch: Batch, context: Context, top: Option, runner_up: Op
         )
         runner_value = (
             retail_value(batch, runner_discount, context.normal_price_rwf_per_kg, warmed)
-            if (not top_is_discount or runner_discount)
+            if runner_discount
             else _option_value(runner_up, batch, context)
         )
         return top_value - runner_value
 
-    flip = _find_flip(margin, lo=1.0, hi=hi)
+    flip = _find_flip(margin, lo=1.0 / 2.0, hi=hi)
     if flip is None:
         return None
     direction = "MORE" if not top_is_discount else "LESS"
     return Breakeven(
         parameter="discount_boost",
-        current=a.sell_through.discount_boost.get(discount, 1.0),
+        current=1.0,
         flip_at=round(flip, 4),
         sentence=_boost_sentence(top, flip, direction),
     )
@@ -333,13 +336,22 @@ def _lead(option: Option) -> str:
     return option.label.split(" and ")[0] if option.label else option.strategy
 
 
-def _with_boost(a: Assumptions, discount: int, boost: float) -> Assumptions:
+def _with_boost(a: Assumptions, discount: int, scale: float) -> Assumptions:
+    """Assumptions with every stage's boost for this discount multiplied by `scale`."""
     from dataclasses import replace
 
-    boosts = dict(a.sell_through.discount_boost)
-    boosts[discount] = boost
+    boosts = {
+        stage: {
+            level: (1.0 if level == 0 else value * scale) for level, value in per_stage.items()
+        }
+        for stage, per_stage in a.sell_through.discount_boost.items()
+    }
     return replace(
-        a, sell_through=replace(a.sell_through, discount_boost=MappingProxyType(dict(sorted(boosts.items()))))
+        a,
+        sell_through=replace(
+            a.sell_through,
+            discount_boost=MappingProxyType({stage: MappingProxyType(values) for stage, values in boosts.items()}),
+        ),
     )
 
 
