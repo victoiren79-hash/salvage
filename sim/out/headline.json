@@ -49,12 +49,17 @@
         "mean": 24.94,
         "p05": 2.14,
         "p95": 50.67
-      },
-      "recovery_rate": {
-        "mean": 4.72,
-        "p05": 0.0,
-        "p95": 10.72
       }
+    },
+    "at_risk_recovered_pct": {
+      "mean": 24.94,
+      "p05": 2.14,
+      "p95": 50.67
+    },
+    "share_sold_at_discount_pct": {
+      "mean": 4.72,
+      "p05": 0.0,
+      "p95": 10.72
     },
     "gain_vs_rule_of_thumb": {
       "revenue_pct": {

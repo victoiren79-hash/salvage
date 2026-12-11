@@ -28,8 +28,10 @@ def summarise(results: dict[str, list[RunResult]]) -> dict:
         "gain_vs_baseline": {
             "revenue_pct": _stats(vs_baseline),
             "binned_reduction_pct": _stats(binned_reduction_pct(baseline)),
-            "recovery_rate": _stats(salvage[:, 2]),
         },
+        # Share of the kg the baseline would have binned that Salvage kept in the food chain.
+        "at_risk_recovered_pct": _stats(100.0 * (baseline[:, 1] - salvage[:, 1]) / np.maximum(baseline[:, 1], 1.0)),
+        "share_sold_at_discount_pct": _stats(100.0 * salvage[:, 2] / np.maximum(salvage[:, 3], 1.0)),
     }
     if "rule_of_thumb" in by_arm:
         summary["gain_vs_rule_of_thumb"] = {
@@ -57,16 +59,13 @@ def timeline(results: dict[str, list[RunResult]], run_index: int = 0) -> dict:
 
 
 def _array(runs: list[RunResult]) -> np.ndarray:
-    """(total_value, binned_kg, recovery_rate) per run."""
-    recovery = []
-    for run in runs:
-        at_risk = run.starting_kg - 0.0
-        recovery.append(100.0 * run.recovered_kg / at_risk if at_risk > 0 else 0.0)
+    """(total_value, binned_kg, recovered_kg, starting_kg) per run."""
     return np.column_stack(
         [
             np.array([run.total_value for run in runs]),
             np.array([run.binned_kg for run in runs]),
-            np.array(recovery),
+            np.array([run.recovered_kg for run in runs]),
+            np.array([run.starting_kg for run in runs]),
         ]
     )
 

@@ -209,8 +209,10 @@ def recommend(batch: Batch, context: Context) -> Recommendation:
         raise AssertionError("every batch has at least one allowed option")
     waiting = cost_of_waiting(batch, context)
     explanation = recommendation_sentence(ranked.top, ranked.runner_up, severe_only=ranked.severe_only)
+    processor = _buyer_of(context, "processor")
     assumptions_used: dict[str, object] = {
         "normal_price_rwf_per_kg": context.normal_price_rwf_per_kg,
+        "processor_price_rwf_per_kg": processor.price_rwf_per_kg if processor else None,
         "retail_horizon_days": context.assumptions.retail.horizon_days,
         "processor_pickup_lag_days": context.assumptions.processor_pickup_lag_days,
         "handling_rwf_per_kg": context.assumptions.costs.handling_rwf_per_kg,
