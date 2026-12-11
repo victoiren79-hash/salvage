@@ -26,8 +26,9 @@ changed, update the script rather than the app.
 | 1:40–1:55 | **Recommendation** | Scroll to the break-even line | "The decision is transparent: the processor stays best *unless* it pays under about 630 RWF per kilo." |
 | 1:55–2:10 | **Recommendation** | Drag the processor-price slider down to ~500 | "Drag it down and the decision flips live, because it is recomputed, not written." |
 | 2:10–2:25 | **Recommendation** | Tap **Do this** → **Confirm** | "One tap. Marked as handled, 15,357 RWF expected." |
-| 2:25–2:50 | **Impact** | Open Impact, scroll slowly | "Across 1,000 simulated vendor-weeks: 34% more revenue, 25% less produce binned, and 28% more than a vendor who just discounts by feel. The gain survives even when our own assumptions are 25% wrong. All simulated, from stated assumptions." |
-| 2:50–3:00 | Logo + tagline | — | "The AI here is worth about 27,000 RWF a week to one vendor. Turn tomorrow's waste into today's income." |
+| 2:25–2:40 | **Impact** | Open Impact, top half | "Across 1,000 simulated runs, each one vendor for 14 days: about 10% more income and 32% less produce binned than selling and binning. Against a vendor who just discounts soft produce, about 3% more income and 22% less binned. This is simulated from stated assumptions, not measured." |
+| 2:40–2:50 | **Impact** | Scroll to *Does it hold up?* and *What the AI is worth* | "We show where it breaks. If the processor paid a quarter less than assumed, Salvage would lose 5% against selling and binning. And a perfect model did not out-earn ours here, which tells us the decision rules are the next thing to fix." |
+| 2:50–3:00 | Logo + tagline | — | "In the simulation the model is worth about 13,600 RWF per vendor over 14 days. Turn tomorrow's waste into today's income." |
 
 ## Numbers to have ready (from the committed data)
 
@@ -38,11 +39,13 @@ changed, update the script rather than the app.
 | Fresh 30 kg: full price | 15,076 RWF |
 | Fresh 30 kg: waiting 1 day | 11,156 RWF |
 | Break-even, processor | 630 RWF/kg (current 640) |
-| Gain vs sell-and-bin | +34.4% (5–95%: +1.5% to +78.2%) |
-| Binned reduction | 24.9% (152 vs 203 kg) |
-| vs discount-by-feel | +28.0% |
-| Model worth vs no model | 26,838 RWF per vendor-week |
-| Misspecification worst case | +19.8% |
+| Gain vs sell-and-bin | +9.6% on average (5th–95th percentile: −18.15% to +43.28%) |
+| Same gain, between the two averages | +6.9% (what the bars give) |
+| Binned reduction | 31.8% (110 vs 161 kg) |
+| vs discount-by-feel | +2.8% income, 21.7% less binned |
+| Model worth vs no model | 13,569 RWF per vendor over 14 days (60 runs) |
+| Perfect model vs this model | −3,831 RWF per vendor over 14 days |
+| Misspecification worst case | −5.3% (processor pays 25% less) |
 
 ## Rehearsal checklist
 
@@ -58,6 +61,18 @@ changed, update the script rather than the app.
 
 - Do not call the savings "measured" or "real". Say **simulated, based on stated
   assumptions**, every time the aggregate number appears.
+- Do not say the gain survives misspecification. It does not: say what the
+  *Does it hold up?* card says.
+- Do not say a better model would earn more. In this simulation a perfect model
+  earned less than ours.
 - Do not call the photo check a safety test. It is a visual assessment.
 - Do not quote accuracy without its caveat: 44.8% on a held-out batch of
   different tomatoes, versus a 13.6% baseline.
+- Do not call a run a week. Each simulated run is one vendor for 14 days, so
+  every RWF figure is for a fortnight.
+- Do not say the three arms get the same luck. They sell the same stock, but
+  each draws its own sales and spoilage.
+- Do not read the session ledger's figure as money made. It is the engine's
+  estimate of what the actions you recorded are worth, on example batches.
+- When quoting the income gain, say which one. +9.6% is the average of each
+  run's own gain; the two averages differ by +6.9%. Both are on the card.

@@ -74,22 +74,38 @@ The engine does not use the label. It feeds `stage_probs` into the value functio
 and computes expected revenue over the belief. `sim/classifier_bootstrap.py` then
 replays the **real confusion matrix** in the simulation, so the Impact numbers
 already include the model's mistakes. The value-of-model analysis
-(`sim/out/value_of_model.json`) compares no model, this model and an oracle:
+(`sim/out/value_of_model.json`, 60 simulated vendor-runs of 14 days each on the
+committed seed) compares no model, this model and an oracle. Everything in this
+table is **simulated** under placeholder prices; none of it is measured:
 
-| Belief source | Revenue per vendor-week | vs baseline |
+| Belief source | Income per vendor over 14 days | vs sell-and-bin |
 |---|---|---|
-| No model (always "deteriorating") | 68,604 RWF | −3.0% |
-| **This model** | **95,442 RWF** | **+34.9%** |
-| Perfect model (oracle) | 107,638 RWF | +52.1% |
+| No model (always "deteriorating") | 138,127 RWF | −5.3% |
+| **This model** | **151,696 RWF** | **+4.0%** |
+| Perfect model (oracle) | 147,866 RWF | +1.4% |
 
-The real model captures about 69% of the gain a perfect model would
-(26,838 of 38,034 RWF over the no-model arm).
+So the classifier is worth about **13,569 RWF per vendor-run** (14 days) over
+assuming every batch is deteriorating. Two things this table does not say:
+
+- **It does not say a better classifier would earn more.** The perfect model
+  earned *less* than the real one here (3,831 RWF less), and on five other seeds
+  (200 and 400 vendor-runs each) it earned 2,600–4,400 RWF less every time. The
+  whole gap sits on soft produce that the real model misreads as fresh: it is
+  sent to a simulated processor that pays its flat price without inspecting it,
+  where the engine, told the truth, keeps soft produce on a slow discounted
+  stall sale. The real model's edge is an artefact of that leniency.
+- **It is a 60-run estimate.** On larger samples the model's worth was
+  14,700–17,500 RWF per vendor-run, so the committed figure is, if anything,
+  low.
 
 ## Known limitations
 
 - 44.8% is low in absolute terms; it is honest for a January batch of different
   tomatoes after a November training set. The baseline shows the model is not
-  trivial, and the value-of-model analysis shows what it is worth in RWF.
+  trivial, and the value-of-model analysis puts a simulated number on what it is
+  worth in RWF. That number is small (about 13,569 RWF per vendor-run on
+  60 vendor-runs) and it is an outcome of the simulation's world model, not a
+  measurement of the model in use.
 - The dataset's photo conditions differ from a live market (lighting, backgrounds,
   hands, bags). The training uses phone-style augmentation, but a real-photo check
   on a handful of market photos is still worth doing and is not in this run.

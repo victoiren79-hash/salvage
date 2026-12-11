@@ -1,6 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiGet } from "../../api/client";
-import type { Impact, Misspecification, Sensitivity, SimHeadline, ValueOfModel } from "../../api/types";
+import type {
+  Impact,
+  Misspecification,
+  Sensitivity,
+  SensitivityRow,
+  SimHeadline,
+  Stat,
+  ValueOfModel,
+} from "../../api/types";
 import { ErrorState } from "../../components/ErrorState";
 import { SimulatedTag } from "../../components/SimulatedTag";
 import { SkeletonScreen } from "../../components/Skeleton";
@@ -15,6 +23,19 @@ async function loadCommitted<T>(name: string): Promise<T> {
   if (!response.ok) throw new Error(`missing ${name}`);
   return (await response.json()) as T;
 }
+
+/**
+ * Plain names for the swept assumptions. Each row sweeps its own factors, so the
+ * factor is read from the data and shown in its cell, never in a shared header.
+ */
+const SWEPT: { parameter: SensitivityRow["parameter"]; label: string }[] = [
+  { parameter: "shelf_life_speed", label: "How fast produce spoils" },
+  { parameter: "discount_boost", label: "How much a discount lifts sales" },
+  { parameter: "processor_price", label: "Processor price per kg" },
+];
+
+/** 5th and 95th percentile of the same per-run distribution the card's value averages. */
+const range = (stat: Stat) => `5th–95th percentile: ${signedPercent(stat.p05)} to ${signedPercent(stat.p95)}.`;
 
 export function ImpactPage() {
   const headline = useQuery({ queryKey: ["sim", "headline"], queryFn: () => loadCommitted<SimHeadline>("headline.json") });
@@ -57,11 +78,19 @@ export function ImpactPage() {
   const mis = misspec.data;
   const modelData = model.data;
   const summary = sim.summary;
+  // One run follows one vendor for as many days as the timeline has, and every
+  // RWF figure on this screen is per run. It is not a week.
+  const days = sim.timeline.days.length;
+  const runs = sim.n_runs.toLocaleString("en-GB");
+  const vsBase = summary.gain_vs_baseline;
+  const vsRule = summary.gain_vs_rule_of_thumb;
   const base = summary.revenue_rwf.baseline.mean;
   const salv = summary.revenue_rwf.salvage.mean;
   const rule = summary.revenue_rwf.rule_of_thumb?.mean;
   const maxBar = Math.max(base, salv) * 1.05;
-  const recovery = summary.at_risk_recovered_pct.mean;
+  // The cards average each run's own gain. A reader who divides the two bars gets
+  // this instead, so each income card says both rather than only the larger one.
+  const gapBetweenAverages = (other: number) => signedPercent(100 * (salv / other - 1), 1);
 
   return (
     <section aria-labelledby="impact-heading" className="flex flex-col gap-5">
@@ -73,9 +102,15 @@ export function ImpactPage() {
 
       <section aria-labelledby="compare-heading" className="rounded-card bg-paper p-4 ring-1 ring-line">
         <h2 id="compare-heading" className="text-sm font-semibold text-ink">
-          Revenue per simulated vendor-week
+          Simulated income per vendor over {days} days
         </h2>
-        <p className="mt-1 text-xs text-ink-muted">Same stock, same random draws; only the decisions differ.</p>
+        <p className="mt-1 text-xs text-ink-muted">
+          Income is what the vendor takes in: stall sales plus bulk sales to buyers after transport. Compost would
+          count only as the disposal fee it avoids. No other costs are deducted.
+        </p>
+        <p className="mt-2 text-xs text-ink-muted">
+          Every arm sells the same arriving stock. Sales and spoilage are random, and each arm draws its own.
+        </p>
         <div className="mt-3 flex flex-col gap-3">
           <Bar label="Without Salvage (sell and bin)" value={base} max={maxBar} tone="tomato" />
           <Bar label="With Salvage" value={salv} max={maxBar} tone="brand" />
@@ -87,11 +122,44 @@ export function ImpactPage() {
         </div>
       </section>
 
-      <div className="grid grid-cols-2 gap-3">
-        <Metric label="More revenue" value={signedPercent(summary.gain_vs_baseline.revenue_pct.mean, 1)} detail={`5-95%: ${signedPercent(summary.gain_vs_baseline.revenue_pct.p05)} to ${signedPercent(summary.gain_vs_baseline.revenue_pct.p95)}`} />
-        <Metric label="Less binned" value={signedPercent(summary.gain_vs_baseline.binned_reduction_pct.mean, 1)} detail={`kg binned ${summary.binned_kg.salvage.mean.toFixed(0)} vs ${summary.binned_kg.baseline.mean.toFixed(0)} kg`} />
-        <Metric label="At-risk rescued" value={percent(recovery, 0)} detail="of the kg the baseline would have binned" />
-        <Metric label="vs discount-by-feel" value={signedPercent(summary.gain_vs_rule_of_thumb?.revenue_pct.mean ?? 0, 1)} detail="more revenue than the rule-of-thumb vendor" />
+      <div>
+        <p className="mb-2 text-xs text-ink-muted">
+          Simulated estimates, each averaged over {runs} runs of {days} days:
+        </p>
+        <div className="grid grid-cols-2 gap-3">
+          <Metric
+            compare="vs sell-and-bin"
+            label="More income"
+            value={signedPercent(vsBase.revenue_pct.mean, 1)}
+            detail={`Average of each run's own gain; the two averages differ by ${gapBetweenAverages(base)}. ${range(vsBase.revenue_pct)}`}
+          />
+          <Metric
+            compare="vs sell-and-bin"
+            label="Less binned"
+            value={percent(vsBase.binned_reduction_pct.mean, 1)}
+            detail={`Share of the kg binned without Salvage that Salvage does not bin. ${summary.binned_kg.salvage.mean.toFixed(0)} kg binned per run with Salvage, ${summary.binned_kg.baseline.mean.toFixed(0)} kg without.`}
+          />
+          {vsRule ? (
+            <>
+              <Metric
+                compare="vs discount-by-feel"
+                label="More income"
+                value={signedPercent(vsRule.revenue_pct.mean, 1)}
+                detail={
+                  rule === undefined
+                    ? `Average of each run's own gain. ${range(vsRule.revenue_pct)}`
+                    : `Average of each run's own gain; the two averages differ by ${gapBetweenAverages(rule)}. ${range(vsRule.revenue_pct)}`
+                }
+              />
+              <Metric
+                compare="vs discount-by-feel"
+                label="Less binned"
+                value={percent(vsRule.binned_reduction_pct.mean, 1)}
+                detail={`Share of the kg binned by the discount-by-feel vendor that Salvage does not bin. ${range(vsRule.binned_reduction_pct)}`}
+              />
+            </>
+          ) : null}
+        </div>
       </div>
 
       <section aria-labelledby="model-heading" className="rounded-card bg-card p-4">
@@ -101,13 +169,13 @@ export function ImpactPage() {
           <thead>
             <tr className="text-ink-muted">
               <th scope="col" className="py-1 font-medium">Belief source</th>
-              <th scope="col" className="py-1 text-right font-medium">Revenue</th>
-              <th scope="col" className="py-1 text-right font-medium">vs baseline</th>
+              <th scope="col" className="py-1 text-right font-medium">Income per {days} days</th>
+              <th scope="col" className="py-1 text-right font-medium">vs sell-and-bin</th>
             </tr>
           </thead>
           <tbody className="tabular">
             <tr className="border-t border-line">
-              <td className="py-1.5">No model</td>
+              <td className="py-1.5">No model (every batch read as deteriorating)</td>
               <td className="py-1.5 text-right">{money(modelData.no_model.revenue_mean)}</td>
               <td className="py-1.5 text-right">{signedPercent(modelData.no_model.gain_vs_baseline_pct, 1)}</td>
             </tr>
@@ -123,39 +191,46 @@ export function ImpactPage() {
             </tr>
           </tbody>
         </table>
+        <p className="mt-2 text-[11px] text-ink-muted">
+          {modelData.n_runs} runs. The last column compares the two averages, so it is not the same statistic as the
+          cards above.
+        </p>
       </section>
 
       <section aria-labelledby="holds-heading" className="rounded-card bg-paper p-4 ring-1 border-line">
         <h2 id="holds-heading" className="text-sm font-semibold text-ink">Does it hold up?</h2>
+        <p className="mt-1 text-xs text-ink-muted">
+          The simulated world is changed while the engine keeps its configured assumptions ({mis.n_runs} runs).
+        </p>
         <p className="mt-1 text-xs text-ink-muted">{mis.headline}</p>
-        <p className="mt-3 text-xs font-semibold text-ink">Gain when one assumption moves</p>
+        <p className="mt-3 text-xs font-semibold text-ink">Extra income vs sell-and-bin when one assumption changes</p>
         <div className="mt-2 overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="text-ink-muted">
                 <th scope="col" className="py-1 font-medium">Assumption</th>
-                <th scope="col" className="py-1 text-right font-medium">×0.6</th>
-                <th scope="col" className="py-1 text-right font-medium">×0.8</th>
-                <th scope="col" className="py-1 text-right font-medium">nominal</th>
-                <th scope="col" className="py-1 text-right font-medium">×1.2</th>
-                <th scope="col" className="py-1 text-right font-medium">×1.4</th>
+                <th scope="col" colSpan={5} className="py-1 text-right font-medium">
+                  Set to (× the configured value)
+                </th>
               </tr>
             </thead>
             <tbody className="tabular">
-              {(["shelf_life_speed", "discount_boost", "processor_price"] as const).map((parameter) => {
+              {SWEPT.map(({ parameter, label }) => {
                 const row = sens.rows.filter((r) => r.parameter === parameter);
                 return (
                   <tr key={parameter} className="border-t border-line">
-                    <td className="py-1.5">{parameter.replaceAll("_", " ")}</td>
+                    <th scope="row" className="py-1.5 font-normal">
+                      {label}
+                    </th>
                     {row.map((cell) => (
                       <td
                         key={`${parameter}-${cell.value}`}
-                        className="py-1.5 text-right"
+                        className="px-1 py-1.5 text-right"
                         style={{ backgroundColor: heat(cell.gain_pct) }}
-                        title={`${cell.gain_pct}% more revenue`}
+                        title={`${label} set to ×${cell.value}: ${signedPercent(cell.gain_pct, 1)} income vs sell-and-bin`}
                       >
-                        {cell.gain_pct >= 0 ? "+" : ""}
-                        {cell.gain_pct.toFixed(0)}%
+                        <span className="block font-semibold">{signedPercent(cell.gain_pct, 1)}</span>{" "}
+                        <span className="block text-[11px]">×{cell.value}</span>
                       </td>
                     ))}
                   </tr>
@@ -165,45 +240,82 @@ export function ImpactPage() {
           </table>
         </div>
         <p className="mt-2 text-[11px] text-ink-muted">
-          Cells: revenue gain vs sell-and-bin when every arm faces the changed world. Severity carries the number too;
-          colour is a second cue only.
+          Each cell changes one assumption for the simulated world and for the engine's own expectations alike
+          ({sens.n_runs} runs). The number carries the meaning; the colour is only a second cue.
         </p>
       </section>
 
       <section aria-labelledby="timeline-heading" className="rounded-card bg-paper p-4 ring-1 ring-line">
-        <h2 id="timeline-heading" className="text-sm font-semibold text-ink">14 days, one representative run</h2>
-        <Timeline days={sim.timeline.days} />
+        <h2 id="timeline-heading" className="text-sm font-semibold text-ink">One run, day by day</h2>
+        <p className="mt-1 text-xs text-ink-muted">
+          The first of the {runs} runs. It shows one run, not an average. Bar height is the income earned that day:
+          stall sales plus bulk sales.
+        </p>
+        <Timeline
+          days={sim.timeline.days}
+          label={`Income per day over ${days} days in one simulated run: sell-and-bin versus Salvage`}
+        />
       </section>
 
       <section aria-labelledby="session-heading" className="rounded-card bg-paper p-4 ring-1 ring-line">
-        <h2 id="session-heading" className="text-sm font-semibold text-ink">This session</h2>
+        <h2 id="session-heading" className="text-sm font-semibold text-ink">This session (demo)</h2>
+        <p className="mt-1 text-xs text-ink-muted">
+          Actions marked as handled in this demo, each with what the engine expects to recover if the batch is handled
+          that way. These are not simulation results and not recorded sales, and they are not compared with what the
+          vendor would have earned anyway.
+        </p>
         {session.isPending ? (
           <p className="mt-1 text-xs text-ink-muted">Loading…</p>
         ) : session.isError ? (
           <p className="mt-1 text-xs text-ink-muted">This session's ledger is unavailable right now.</p>
         ) : session.data.session_ledger.length === 0 ? (
-          <p className="mt-1 text-xs text-ink-muted">Nothing handled yet. Your actions will appear here.</p>
+          <p className="mt-1 text-xs text-ink-muted">Nothing handled yet. Actions you mark as handled will appear here.</p>
         ) : (
           <ul className="mt-2 flex flex-col gap-1 text-xs">
             {session.data.session_ledger.map((entry) => (
-              <li key={`${entry.batch_id}-${entry.handled_at}`} className="flex justify-between text-ink">
+              <li key={`${entry.batch_id}-${entry.handled_at}`} className="flex justify-between gap-3 text-ink">
                 <span>
                   {entry.batch_id}: {entry.label ?? entry.strategy}
                 </span>
                 <span className="tabular font-semibold text-brand-deep">{money(entry.net_value)}</span>
               </li>
             ))}
-            <li className="flex justify-between border-t border-line pt-1 font-semibold">
-              <span>Expected recovered</span>
+            <li className="flex justify-between gap-3 border-t border-line pt-1 font-semibold">
+              <span>Expected value of these actions</span>
               <span className="tabular">{money(session.data.totals.expected_recovered_rwf)}</span>
             </li>
           </ul>
         )}
       </section>
 
+      <section aria-labelledby="key-heading" className="rounded-card bg-card p-4">
+        <h2 id="key-heading" className="text-sm font-semibold text-ink">What these numbers are</h2>
+        <dl className="mt-2 flex flex-col gap-2 text-xs">
+          <dt className="font-semibold text-ink">Simulated income and binned kilograms</dt>
+          <dd className="text-ink-muted">
+            Outcomes of the seeded simulation under stated assumptions, one vendor over {days} days per run. No vendor
+            took part.
+          </dd>
+          <dt className="font-semibold text-ink">Estimated waste prevented</dt>
+          <dd className="text-ink-muted">
+            The simulated share of kilograms that sell-and-bin bins, thrown away or left unsold after {days} days,
+            that Salvage does not bin. An estimate, not a measurement.
+          </dd>
+          <dt className="font-semibold text-ink">Estimated value of recorded actions</dt>
+          <dd className="text-ink-muted">
+            What the engine expects to recover from an example batch if it is handled the way you chose. It is not a
+            sale.
+          </dd>
+          <dt className="font-semibold text-ink">Recorded vendor revenue and measured waste prevented</dt>
+          <dd className="text-ink-muted">
+            This prototype has neither. It does not record real sales or weigh real waste.
+          </dd>
+        </dl>
+      </section>
+
       <p className="text-center text-[11px] text-ink-muted">
-        All numbers on this screen are simulated, based on stated assumptions. The model's evaluation is in{" "}
-        <span className="font-semibold">ml/artifacts/eval.json</span>.
+        The model's accuracy is measured separately on held-out photos; none of those measurements are on this screen.{" "}
+        <span className="font-semibold">ml/artifacts/eval.json</span>
       </p>
     </section>
   );
@@ -226,9 +338,11 @@ function Bar({ label, value, max, tone }: { label: string; value: number; max: n
   );
 }
 
-function Metric({ label, value, detail }: { label: string; value: string; detail: string }) {
+/** A headline figure with the vendor it is compared with, so no card needs "baseline" to mean something. */
+function Metric({ compare, label, value, detail }: { compare: string; label: string; value: string; detail: string }) {
   return (
     <div className="rounded-card bg-card p-3">
+      <p className="text-[11px] text-ink-muted">{compare}</p>
       <p className="text-[11px] font-medium uppercase tracking-wide text-ink-muted">{label}</p>
       <p className="tabular mt-1 text-xl font-bold text-ink">{value}</p>
       <p className="mt-0.5 text-[11px] leading-tight text-ink-muted">{detail}</p>
@@ -244,11 +358,11 @@ function heat(gain: number): string {
   return "rgba(214, 73, 51, 0.18)";
 }
 
-function Timeline({ days }: { days: SimHeadline["timeline"]["days"] }) {
+function Timeline({ days, label }: { days: SimHeadline["timeline"]["days"]; label: string }) {
   const max = Math.max(...days.flatMap((d) => [d.baseline_revenue_rwf, d.salvage_revenue_rwf]), 1);
   return (
     <figure className="mt-3">
-      <svg viewBox="0 0 320 120" className="h-32 w-full" role="img" aria-label="Daily revenue, baseline versus Salvage over 14 days">
+      <svg viewBox="0 0 320 120" className="h-32 w-full" role="img" aria-label={label}>
         {days.map((day, index) => {
           const x = 8 + index * 22;
           return (
@@ -274,7 +388,7 @@ function Timeline({ days }: { days: SimHeadline["timeline"]["days"] }) {
       </svg>
       <figcaption className="mt-1 flex justify-between text-[11px] text-ink-muted">
         <span>Day 1</span>
-        <span>Day 14</span>
+        <span>Day {days.length}</span>
       </figcaption>
       <p className="mt-2 flex gap-4 text-[11px] text-ink-muted">
         <span className="flex items-center gap-1">

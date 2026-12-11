@@ -2,12 +2,12 @@
   "simulated": true,
   "n_runs": 60,
   "cases": {
-    "nominal": 36.52,
-    "world_25pct_faster": 34.69,
-    "world_25pct_slower": 35.04,
-    "processor_pays_25pct_less": 19.76,
-    "processor_pays_25pct_more": 53.28
+    "nominal": 5.63,
+    "world_25pct_faster": 5.7,
+    "world_25pct_slower": 0.28,
+    "processor_pays_25pct_less": -5.32,
+    "processor_pays_25pct_more": 16.58
   },
-  "worst_case_gain_pct": 19.76,
-  "headline": "Even when the engine's assumptions are wrong by 25%, Salvage still recovered 20% more than selling and binning."
+  "worst_case_gain_pct": -5.32,
+  "headline": "The gain does not survive every 25% error: when the processor pays 25% less than the engine assumes, Salvage recovered 5.3% less than selling and binning."
 }

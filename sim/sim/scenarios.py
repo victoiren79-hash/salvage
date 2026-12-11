@@ -29,7 +29,9 @@ def summarise(results: dict[str, list[RunResult]]) -> dict:
             "revenue_pct": _stats(vs_baseline),
             "binned_reduction_pct": _stats(binned_reduction_pct(baseline)),
         },
-        # Share of the kg the baseline would have binned that Salvage kept in the food chain.
+        # The same share as `binned_reduction_pct` under its older name, kept so
+        # existing readers of the summary keep working. The Impact screen shows
+        # the share once.
         "at_risk_recovered_pct": _stats(100.0 * (baseline[:, 1] - salvage[:, 1]) / np.maximum(baseline[:, 1], 1.0)),
         "share_sold_at_discount_pct": _stats(100.0 * salvage[:, 2] / np.maximum(salvage[:, 3], 1.0)),
     }
@@ -42,7 +44,12 @@ def summarise(results: dict[str, list[RunResult]]) -> dict:
 
 
 def timeline(results: dict[str, list[RunResult]], run_index: int = 0) -> dict:
-    """One representative run for the 14-day chart: revenue per day, both arms."""
+    """One representative run for the 14-day chart: income per day, both arms.
+
+    Each day counts what the arm earned that day: stall sales, plus (Salvage) a
+    bulk sale on the day it was made. The daily figures therefore add up to the
+    arm's total for the run, the same quantity the headline averages.
+    """
     baseline = results["baseline"][run_index]
     salvage = results["salvage"][run_index]
     return {

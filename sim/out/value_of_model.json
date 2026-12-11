@@ -2,20 +2,20 @@
   "simulated": true,
   "n_runs": 60,
   "no_model": {
-    "revenue_mean": 68603.74,
-    "binned_mean": 199.4,
-    "gain_vs_baseline_pct": -3.05
+    "revenue_mean": 138127.0,
+    "binned_mean": 130.87,
+    "gain_vs_baseline_pct": -5.32
   },
   "real_model": {
-    "revenue_mean": 95442.17,
-    "binned_mean": 158.85,
-    "gain_vs_baseline_pct": 34.88
+    "revenue_mean": 151696.48,
+    "binned_mean": 108.2,
+    "gain_vs_baseline_pct": 3.98
   },
   "oracle": {
-    "revenue_mean": 107638.37,
-    "binned_mean": 130.73,
-    "gain_vs_baseline_pct": 52.11
+    "revenue_mean": 147865.85,
+    "binned_mean": 106.77,
+    "gain_vs_baseline_pct": 1.35
   },
-  "model_worth_rwf_vs_no_model": 26838.43,
-  "headline": "Across 60 simulated vendor-weeks the classifier is worth 26,838 RWF per vendor-week over assuming every batch is deteriorating, and a perfect model would be worth 12,196 RWF more."
+  "model_worth_rwf_vs_no_model": 13569.48,
+  "headline": "Across 60 simulated vendors, each followed for 14 days, the classifier is worth 13,569 RWF per vendor over assuming every batch is deteriorating, and a perfect model did not earn more: it made 3,831 RWF less than the real one in this simulation."
 }

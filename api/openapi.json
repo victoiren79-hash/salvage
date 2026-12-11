@@ -1291,7 +1291,7 @@
     },
     "/simulate": {
       "post": {
-        "description": "A reduced live run (default N=200) under two seconds. All arms meet the changed world.",
+        "description": "A reduced live run (default N=200). All arms meet the changed world.\n\nEach open batch is decided again on every day of the horizon, so a\ndefault-size run takes on the order of twenty seconds, not the two seconds\nthe build plan allowed for.",
         "operationId": "run_simulation",
         "requestBody": {
           "content": {

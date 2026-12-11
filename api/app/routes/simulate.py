@@ -20,7 +20,12 @@ router = APIRouter(tags=["simulate"])
 def run_simulation(
     payload: SimulateIn, request: Request, config: Config = Depends(get_config)
 ) -> SimulateOut:
-    """A reduced live run (default N=200) under two seconds. All arms meet the changed world."""
+    """A reduced live run (default N=200). All arms meet the changed world.
+
+    Each open batch is decided again on every day of the horizon, so a
+    default-size run takes on the order of twenty seconds, not the two seconds
+    the build plan allowed for.
+    """
     from sim.classifier_bootstrap import ClassifierBootstrap
     from sim.scenarios import summarise, timeline
     from sim.simulate import sample_stock, simulate_arm, world_from_assumptions

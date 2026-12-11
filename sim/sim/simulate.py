@@ -1,8 +1,8 @@
 """The vendor simulation behind the Impact numbers.
 
-One vendor, 14 days, many runs, all seeded, common random numbers across arms,
-and the engine decides every Salvage action, so the numbers on the Impact screen
-are exactly the numbers these runs produce.
+One vendor, 14 days per run, many runs, all seeded. The arms sell the same
+arriving stock but do not share random draws (each arm has its own seed offset),
+so the numbers on the Impact screen are exactly the numbers these runs produce.
 
 The three arms
 --------------
@@ -14,8 +14,16 @@ The three arms
                  sell at the stall at the engine's discount, or reroute the whole
                  remaining batch to the processor, feed buyer or compost
 
+The lifecycle
+-------------
+Every batch follows the same lifecycle in all three arms. It joins the stall on
+its arrival day and is offered again on every later day with whatever is left,
+so sell-through compounds over days instead of stopping after one. It leaves the
+stall only when it is resolved: it sells out, it turns severe and is binned, or
+(Salvage) it is rerouted. Whatever is still open when the horizon ends is binned.
+
 A reroute is a physical sale of the remaining kg, valued at the buyer's flat price
-minus transport and handling (compost pays nothing but avoids disposal).
+minus transport. Compost pays nothing; it only avoids the disposal fee.
 """
 
 from __future__ import annotations
@@ -177,6 +185,16 @@ def simulate_arm(
     return results
 
 
+def _still_open(item: StockItem, day: int) -> bool:
+    """Whether a batch is still the vendor's to offer on `day`.
+
+    A batch joins the stall on its arrival day and stays there, offered again every
+    day with whatever is left, until something resolves it: it sells out, turns
+    severe and is binned, or is rerouted to a buyer.
+    """
+    return item.arrival_day <= day and item.ending == "open"
+
+
 def _run(
     arm: str,
     stock: list[StockItem],
@@ -193,11 +211,12 @@ def _run(
 
     for day in range(HORIZON_DAYS):
         for item in stock:
-            if item.arrival_day != day:
+            if not _still_open(item, day):
                 continue
             if item.stage == "severe":
-                _bin(item, day)
+                # Record the kilograms before binning: `_bin` empties the batch.
                 binned += item.remaining
+                _bin(item, day)
                 continue
             if arm == "baseline":
                 discount = 0
@@ -213,6 +232,9 @@ def _run(
                     value = _route(item, strategy, day, actual)
                     if value is not None:
                         routed += value
+                        # A bulk sale is income on the day it happens, so the daily
+                        # chart shows what the arm actually earned.
+                        day_revenue[day] += value
                     continue
                 discount = 0 if strategy == Strategy.FULL_PRICE else (Strategy.discount_pct(strategy) or 0)
             sold = _sell(rng, item.remaining, item.stage, discount, world)
@@ -226,9 +248,8 @@ def _run(
                 item.ending = "sold out"
         # The unsold part ages overnight; softness is noticed next morning.
         for item in stock:
-            if item.arrival_day > day or item.ending != "open":
-                continue
-            item.stage = _next_stage(rng, item.stage, world)
+            if _still_open(item, day):
+                item.stage = _next_stage(rng, item.stage, world)
     # Anything still open after the horizon is unsold waste: count as binned.
     for item in stock:
         if item.ending == "open":

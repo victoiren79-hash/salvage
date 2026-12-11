@@ -15,7 +15,8 @@ revenue per vendor per week against a sell-and-bin baseline, the share of at-ris
 stock kept in the food chain, and the model's accuracy and coverage on held-out
 photos. In this prototype those numbers come from a seeded simulation with stated
 assumptions, labelled as simulated on every screen: across 1,000 simulated
-vendor-weeks Salvage recovered 34% more revenue and binned 25% less than selling
-and binning, and the gain survived a 25% misspecification of its own assumptions.
-In a real pilot we would replace the simulation with vendors' recorded sales and
-waste over several weeks.
+14-day vendor-runs Salvage earned about 10% more income and binned 32% less than
+selling and binning, but only about 3% more income than a vendor who simply
+discounts soft produce, and the gain did not survive every 25% error in its own
+assumptions. In a real pilot we would replace the simulation with vendors'
+recorded sales and waste over several weeks.

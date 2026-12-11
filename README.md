@@ -68,9 +68,9 @@ is asleep.
 
 ```bash
 cd engine && ../.venv/Scripts/python.exe -m pytest      # 129 tests
-cd sim    && ../.venv/Scripts/python.exe -m pytest      # 6 tests
+cd sim    && ../.venv/Scripts/python.exe -m pytest      # 34 tests
 cd api    && ../.venv/Scripts/python.exe -m pytest      # 32 tests
-cd web    && npm run test                                # 4 tests
+cd web    && npm run test                                # 22 tests
 ```
 
 ## Reproduce the numbers
@@ -82,25 +82,79 @@ cd web    && npm run test                                # 4 tests
 # evaluation and artifacts (uses the committed checkpoint)
 .venv/Scripts/python.exe -m ml.evaluate
 
-# the simulation: 1,000 vendor-weeks, sensitivity, misspecification, model worth
+# the simulation: 1,000 vendor-runs, sensitivity, misspecification, model worth.
+# About six minutes, because every open batch is decided again each day.
 .venv/Scripts/python.exe -m sim.run_all              # writes sim/out/*.json
+
+# the Impact screen reads its own copy of those files
+cp sim/out/*.json web/public/sim/
 ```
 
-## Headline results (all simulated, N = 1,000 vendor-weeks)
+## Headline results (simulated, N = 1,000 vendor-runs of 14 days each)
 
-| | Baseline: sell and bin | Rule of thumb: discount by feel | **Salvage** |
+**Nothing in this section is measured.** No vendor has used the app. These are
+outcomes of the seeded simulation under the placeholder assumptions in
+`config/`, and they belong with
+[what the simulation does not show](#what-the-simulation-does-not-show).
+
+| | Baseline: sell and bin | Rule of thumb: discount when soft | **Salvage** |
 |---|---|---|---|
-| Revenue per vendor-week | 65,090 RWF | 68,011 RWF | **87,425 RWF** |
-| Kg binned | 203 kg | 197 kg | **152 kg** |
+| Income per vendor over 14 days | 132,322 RWF | 139,864 RWF | **141,404 RWF** |
+| Kg binned per vendor over 14 days | 161 kg | 142 kg | **110 kg** |
 
-- **+34.4%** revenue vs sell-and-bin (5th–95th percentile: +1.5% to +78.2%).
-- **24.9%** less produce binned, and **25%** of the kg the baseline would have
-  binned is kept in the food chain.
-- **+28.0%** revenue vs a vendor who just discounts by feel.
-- Gain survives **misspecification**: even when the engine's assumptions are
-  wrong by 25%, the worst case is still **+19.8%** more recovered.
-- **The model is worth 26,838 RWF per vendor-week** over assuming every batch is
-  deteriorating; a perfect model would add 12,196 RWF more.
+Income is stall sales plus bulk sales. Each run follows one vendor for 14 days,
+so the RWF figures are for a fortnight, not a week.
+
+- **+9.6%** income vs sell-and-bin, averaged run by run. The
+  spread is wide (5th–95th percentile: **−18.15% to +43.28%**), so Salvage earns
+  less than sell-and-bin in more than one run in twenty. As a ratio of
+  the two averages the gain is +6.9%.
+- **31.8%** less produce binned than sell-and-bin (5th–95th percentile: +2.41%
+  to +65.56%).
+- Only **+2.8%** income vs a vendor who simply discounts soft produce by 20%
+  (5th–95th percentile: −22.33% to +35.32%), with **21.7%** less binned. Most of
+  what Salvage adds over that simple rule is less waste, not more income.
+- The gain does **not** survive every misspecification (60 vendor-runs): if the
+  processor pays 25% less than assumed, Salvage earns **5.3% less** than selling
+  and binning; if produce spoils 25% more slowly than assumed, the gain nearly
+  vanishes (+0.3%). Both hold on five other seeds at 200 vendor-runs each
+  (−3.3% to −5.3%, and −0.1% to +2.3%).
+- The model is worth **13,569 RWF per vendor-run** (14 days) over assuming every
+  batch is deteriorating (60 vendor-runs; 14,700–17,500 RWF on five other seeds
+  at 200 vendor-runs each). A **perfect** classifier did *not* earn more than
+  the real one in this simulation: it earned 3,831 RWF less here and 2,600–4,400
+  RWF less on every other seed tried.
+
+### What the simulation does not show
+
+An earlier version of this simulation offered each batch for sale only on its
+arrival day. That wrote off most unsold stock as waste and inflated every Salvage
+figure (it reported +34.4%). It is fixed, and the numbers above are the corrected
+ones. Three limits of the world model still matter when reading them:
+
+- **It does not show that reading freshness adds income beyond a simple
+  discount rule.** With perfect information the same engine earned about 2–3%
+  less than the rule of thumb (five seeds, 400 vendor-runs each).
+- **The simulated processor never inspects produce.** It pays its flat price for
+  any batch it is offered. The real classifier's edge over a perfect one comes
+  entirely from soft produce it misreads as fresh: that produce reaches the
+  processor at about 590 RWF/kg, where the engine, told the truth, would keep it
+  on a slow discounted stall sale worth about 250 RWF/kg. That is leniency in
+  the world model, not a virtue of the classifier.
+- **The engine's retail window is shorter than the vendor's.** The engine values
+  a stall sale over 3 days and counts whatever is unsold as nothing, but the
+  simulated vendor sells for 14 days. That biases it toward bulk routes: a 40 kg
+  batch known to be fresh is sent to the processor by a 209 RWF margin, and would
+  stay on the stall for 3,181 RWF more if valued over the fortnight.
+
+The arms share stock but not random draws, and the sensitivity, misspecification
+and value-of-model figures come from 60 vendor-runs, so each of those carries a
+standard error of roughly 2 percentage points.
+
+The Impact screen labels each figure for what it is: simulated income (stall
+sales plus bulk sales) and simulated binned kilograms, the engine's estimated
+value of the actions recorded in a demo session, and, stated explicitly, that
+the prototype has no recorded vendor revenue and no measured waste.
 
 ## The model
 
@@ -140,6 +194,10 @@ the archive's SHA-256 before extracting anything.
 - All savings are **simulated** from stated assumptions, not measured from real
   vendors. The simulation, the sensitivity table and the misspecification test
   are all in `sim/` so anyone can rerun or challenge them.
+- The simulation's world model is **lenient**: buyers pay flat prices without
+  inspecting produce, and the engine's 3-day retail window is shorter than the
+  fortnight the simulated vendor sells over. See
+  [What the simulation does not show](#what-the-simulation-does-not-show).
 - No accounts, no marketplace, no multi-produce support, no offline mode. Those
   are listed under what we would build next.
 

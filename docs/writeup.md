@@ -86,28 +86,54 @@ enough to be useful because the engine consumes a belief and the product is buil
 to work when the model is wrong: manual override, the human-check path, and safety
 gates that never let severe produce into food or feed.
 
-## The simulation (why the numbers are believable)
+## The simulation (and what it does not show)
 
 All savings are simulated from stated assumptions, and the simulation is designed
 to be argued with:
 
-- **Three arms** on the same stock with common random numbers: sell-and-bin, a
-  rule-of-thumb vendor who discounts by feel, and Salvage.
-- **The classifier's real confusion matrix** drives the belief Salvage sees, so the
-  gain already includes the model's mistakes. A separate analysis compares no
-  model / this model / an oracle, and shows the model is worth about
-  **26,838 RWF per vendor-week** over assuming every batch is deteriorating.
+- **Three arms** on the same stock, one vendor over 14 days per run:
+  sell-and-bin, a rule-of-thumb vendor who discounts by feel, and Salvage. The
+  arms do not share random draws, so the gap in any one run is part luck; read
+  the averages.
+- **The classifier's real confusion matrix** drives the belief Salvage sees, so
+  the result already includes the model's mistakes. A separate analysis on 60
+  vendor-runs compares no model / this model / an oracle: this model is worth
+  about **13,569 RWF per vendor-run** (14 days) over assuming every batch is
+  deteriorating.
 - **Misspecification test**: the world moves by ±25% while the engine keeps its
-  nominal assumptions. The worst case still recovers **+19.8%** more than selling
-  and binning.
-- **Sensitivity table**: shelf-life speed, discount sell-through and processor
-  price each swept, with every arm meeting the changed world.
+  nominal assumptions. The gain does **not** survive all of them: with the
+  processor paying 25% less, Salvage recovers **5.3% less** than selling and
+  binning.
+- **Sensitivity table**: how fast produce spoils, how much a discount lifts
+  sales and the processor price are each swept, with every arm and the engine's
+  own expectations meeting the changed world.
 
-Headline: across 1,000 simulated vendor-weeks, Salvage recovers **+34.4%**
-revenue (5th–95th percentile +1.5% to +78.2%) and bins **24.9%** less than
-sell-and-bin, and beats the discount-by-feel vendor by **+28.0%**.
+Headline, across 1,000 simulated vendor-runs: Salvage earns **+9.6%** more than
+sell-and-bin on average (5th–95th percentile −18.15% to +43.28%) and bins **31.8%**
+less. Against the discount-by-feel vendor it is **+2.8%** on income and 21.7%
+less binned. These are simulation outcomes under placeholder prices, not
+measurements from vendors.
 
-One result is worth calling out because it changed the design. Our first
+Two results are worth calling out because they are the opposite of flattering.
+
+**The first published numbers were an artefact of a bug.** The simulation used
+to offer each batch on its arrival day only, so unsold stock was written off as
+waste and bulk routes looked far better than the stall. It reported +34.4%. With
+the lifecycle fixed the gain is +9.6% and the misspecification claim reversed.
+The smaller number is the honest one.
+
+**A perfect classifier did not beat the real one.** Told the true stage of every
+batch, the same engine earned about 3,800 RWF per vendor-run *less* than with
+the real classifier, and 2–3% less than the rule of thumb. The gap sits entirely
+on soft produce: the real model misreads about a fifth of it as fresh, which
+sends it to a simulated processor that pays its flat price without inspecting
+anything. Told the truth, the engine's own safety gate keeps soft produce on a
+slow discounted stall sale. The edge is leniency in the world model, not skill in
+the classifier, and it points at two things to fix: buyers that inspect produce,
+and the engine's 3-day retail window, which counts unsold stock as nothing while
+the vendor goes on selling for a fortnight.
+
+A third result, from the same simulation, changed the design itself. Our first
 simulation run had Salvage *underperform* a no-model baseline. The cause was the
 build plan's placeholder sell-through table: its discount boost was the same for
 every freshness stage, so the engine concluded that discounting always beats full

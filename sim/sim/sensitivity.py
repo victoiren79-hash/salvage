@@ -17,7 +17,7 @@ from collections.abc import Callable
 import numpy as np
 from salvage_engine import Assumptions, Buyer, StageBelief
 
-from .simulate import WorldConfig, sample_stock, simulate_arm
+from .simulate import HORIZON_DAYS, WorldConfig, sample_stock, simulate_arm
 
 
 def _gain(
@@ -122,6 +122,15 @@ def sensitivity(
     return rows
 
 
+_MISSPECIFIED = {
+    "nominal": "nothing is misspecified",
+    "world_25pct_faster": "produce spoils 25% faster than the engine assumes",
+    "world_25pct_slower": "produce spoils 25% more slowly than the engine assumes",
+    "processor_pays_25pct_less": "the processor pays 25% less than the engine assumes",
+    "processor_pays_25pct_more": "the processor pays 25% more than the engine assumes",
+}
+
+
 def misspecification(
     world: WorldConfig, assumptions: Assumptions, buyers: tuple[Buyer, ...], n_runs: int, classifier
 ) -> dict:
@@ -144,14 +153,24 @@ def misspecification(
     cases["processor_pays_25pct_more"] = _gain(
         world, assumptions, buyers, n_runs, actual_buyers=dear, classify=classifier.sample
     )
-    worst = min(cases.values())
+    worst_name = min(cases, key=cases.get)
+    worst = cases[worst_name]
+    if worst > 0:
+        # One decimal: a small gain must not round to "recovered 0% more".
+        headline = (
+            f"Even when the engine's assumptions are wrong by 25%, Salvage still recovered "
+            f"{worst:.1f}% more than selling and binning."
+        )
+    else:
+        # Never dress a loss up as a gain: say which error broke it and by how much.
+        headline = (
+            f"The gain does not survive every 25% error: when {_MISSPECIFIED[worst_name]}, "
+            f"Salvage recovered {abs(worst):.1f}% less than selling and binning."
+        )
     return {
         "cases": {name: round(value, 2) for name, value in cases.items()},
         "worst_case_gain_pct": round(worst, 2),
-        "headline": (
-            f"Even when the engine's assumptions are wrong by 25%, Salvage still recovered "
-            f"{worst:.0f}% more than selling and binning."
-        ),
+        "headline": headline,
     }
 
 
@@ -183,12 +202,30 @@ def value_of_model(
     values["model_worth_rwf_vs_no_model"] = round(
         values["real_model"]["revenue_mean"] - values["no_model"]["revenue_mean"], 2
     )
-    values["headline"] = (
-        f"Across {n_runs} simulated vendor-weeks the classifier is worth "
-        f"{values['model_worth_rwf_vs_no_model']:,.0f} RWF per vendor-week over "
-        f"assuming every batch is deteriorating, and a perfect model would be worth "
-        f"{values['oracle']['revenue_mean'] - values['real_model']['revenue_mean']:,.0f} RWF more."
-    )
+    # Both differences are reported with their sign. A perfect classifier can earn
+    # less than the real one in this world, and the sentence has to say so.
+    # The period is named because a run is one vendor for HORIZON_DAYS, not a week.
+    worth = values["model_worth_rwf_vs_no_model"]
+    perfect_edge = values["oracle"]["revenue_mean"] - values["real_model"]["revenue_mean"]
+    scope = f"Across {n_runs} simulated vendors, each followed for {HORIZON_DAYS} days,"
+    if worth >= 0:
+        lead = (
+            f"{scope} the classifier is worth {worth:,.0f} RWF per vendor "
+            f"over assuming every batch is deteriorating"
+        )
+    else:
+        lead = (
+            f"{scope} the classifier did not pay off: "
+            f"{-worth:,.0f} RWF per vendor less than assuming every batch is deteriorating"
+        )
+    if perfect_edge >= 0:
+        tail = f"and a perfect model would be worth {perfect_edge:,.0f} RWF more."
+    else:
+        tail = (
+            "and a perfect model did not earn more: "
+            f"it made {-perfect_edge:,.0f} RWF less than the real one in this simulation."
+        )
+    values["headline"] = f"{lead}, {tail}"
     return values
 
 
