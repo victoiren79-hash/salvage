@@ -194,6 +194,8 @@ def baseline_color_histogram(train_rows, eval_rows) -> dict:
 def export_onnx(model: nn.Module, temperature: float, path: Path) -> None:
     model = _frozen_with_temperature(model, temperature)
     dummy = torch.randn(1, 3, SIZE, SIZE)
+    # Keep the weights inside the single .onnx file (no external .data
+    # sidecar): the deployment artifact must be one small file.
     torch.onnx.export(
         model,
         dummy,
@@ -202,6 +204,7 @@ def export_onnx(model: nn.Module, temperature: float, path: Path) -> None:
         output_names=["logits"],
         dynamic_axes={"photo": {0: "batch"}, "logits": {0: "batch"}},
         opset_version=17,
+        dynamo=False,
     )
     # Verify ONNX agrees with PyTorch on a few batches.
     import onnxruntime as ort
