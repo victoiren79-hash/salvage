@@ -1,17 +1,29 @@
 from fastapi import APIRouter, Depends, Query, Request
 
+from ..config import Config
 from ..errors import api_error
 from ..schemas import ActIn, ActOut, BatchIn, BatchListOut, BatchOut, RecommendationOut
+from ..service import (
+    chosen_value,
+    money_at_risk,
+    price_what_if,
+    recommendation_out,
+    strategy_label,
+)
 from ..store import Batch, Store
 from . import error_responses
 
 router = APIRouter(prefix="/batches", tags=["batches"])
 
-SORT_DESCRIPTION = "Most likely to be severely spoiled first"
+SORT_DESCRIPTION = "Most money at risk from waiting one day, highest first"
 
 
 def get_store(request: Request) -> Store:
     return request.app.state.store
+
+
+def get_config(request: Request) -> Config:
+    return request.app.state.config
 
 
 def batch_or_404(store: Store, batch_id: str) -> Batch:
@@ -21,17 +33,32 @@ def batch_or_404(store: Store, batch_id: str) -> Batch:
     return batch
 
 
+def _enriched(batch: Batch, store: Store, config: Config) -> BatchOut:
+    """The batch with its best move and what waiting a day would cost."""
+    from ..service import best_move
+
+    out = batch.out(store.now().date())
+    top, loss = best_move(config, out)
+    out.best_move = _option_out(top) if top is not None else None
+    out.loss_if_wait_1d_rwf = round(loss, 2) if loss is not None else None
+    return out
+
+
 @router.get(
     "",
     response_model=BatchListOut,
     operation_id="list_batches",
-    summary="Stock, most urgent first.",
+    summary="Stock, most money at risk from waiting first.",
 )
-def list_batches(store: Store = Depends(get_store)) -> BatchListOut:
-    today = store.now().date()
+def list_batches(
+    store: Store = Depends(get_store), config: Config = Depends(get_config)
+) -> BatchListOut:
+    batches = [_enriched(batch, store, config) for batch in store.list_sorted()]
+    # Sorting by RWF at stake, not by a freshness label, is the point of the screen.
+    batches.sort(key=lambda b: (b.handled, -(b.loss_if_wait_1d_rwf or 0.0), b.batch_id))
     return BatchListOut(
-        batches=[batch.out(today) for batch in store.list_sorted()],
-        money_at_risk_tomorrow_rwf=None,
+        batches=batches,
+        money_at_risk_tomorrow_rwf=money_at_risk(config, batches),
         sort=SORT_DESCRIPTION,
     )
 
@@ -44,8 +71,10 @@ def list_batches(store: Store = Depends(get_store)) -> BatchListOut:
     summary="Add a scanned batch to stock.",
     responses=error_responses(422),
 )
-def create_batch(payload: BatchIn, store: Store = Depends(get_store)) -> BatchOut:
-    return store.create(payload).out(store.now().date())
+def create_batch(
+    payload: BatchIn, store: Store = Depends(get_store), config: Config = Depends(get_config)
+) -> BatchOut:
+    return _enriched(store.create(payload), store, config)
 
 
 @router.get(
@@ -54,8 +83,10 @@ def create_batch(payload: BatchIn, store: Store = Depends(get_store)) -> BatchOu
     operation_id="get_batch",
     responses=error_responses(404, 422),
 )
-def get_batch(batch_id: str, store: Store = Depends(get_store)) -> BatchOut:
-    return batch_or_404(store, batch_id).out(store.now().date())
+def get_batch(
+    batch_id: str, store: Store = Depends(get_store), config: Config = Depends(get_config)
+) -> BatchOut:
+    return _enriched(batch_or_404(store, batch_id), store, config)
 
 
 @router.get(
@@ -63,7 +94,7 @@ def get_batch(batch_id: str, store: Store = Depends(get_store)) -> BatchOut:
     response_model=RecommendationOut,
     operation_id="get_recommendation",
     summary="Ranked options, the recommended one, why, what waiting costs, and where the answer flips.",
-    responses=error_responses(404, 422, 501),
+    responses=error_responses(404, 422),
 )
 def get_recommendation(
     batch_id: str,
@@ -74,9 +105,23 @@ def get_recommendation(
         default=None, gt=0, le=5, description="What-if: multiply the sell-through boost of every discount."
     ),
     store: Store = Depends(get_store),
+    config: Config = Depends(get_config),
 ) -> RecommendationOut:
-    batch_or_404(store, batch_id)
-    api_error(501, "not_implemented", "Recommendations arrive once the engine is wired to the API.")
+    from salvage_engine import recommend
+
+    from ..service import to_engine_batch
+
+    batch = batch_or_404(store, batch_id)
+    engine_batch = to_engine_batch(
+        batch.batch_id,
+        batch.qty_kg,
+        batch.stage_probs,
+        batch.mold_flag,
+        (store.now().date() - batch.created_on).days,
+    )
+    context = price_what_if(config, processor_price_rwf_per_kg, sell_through_boost)
+    recommendation = recommend(engine_batch, context)
+    return recommendation_out(batch_id, recommendation, tags=["Simulated example data"])
 
 
 @router.post(
@@ -84,10 +129,23 @@ def get_recommendation(
     response_model=ActOut,
     operation_id="act_on_batch",
     summary="Record what the vendor did. Marks the batch handled and updates the session ledger.",
-    responses=error_responses(404, 409, 422, 501),
+    responses=error_responses(404, 409, 422),
 )
-def act_on_batch(batch_id: str, payload: ActIn, store: Store = Depends(get_store)) -> ActOut:
+def act_on_batch(
+    batch_id: str,
+    payload: ActIn,
+    store: Store = Depends(get_store),
+    config: Config = Depends(get_config),
+) -> ActOut:
     batch = batch_or_404(store, batch_id)
     if batch.handled:
         api_error(409, "batch_already_handled", f"{batch_id} is already marked as handled.")
-    return store.mark_handled(batch, payload.strategy, label=None, net_value=None)
+    out = batch.out(store.now().date())
+    value = chosen_value(config, out, payload.strategy)
+    return store.mark_handled(batch, payload.strategy, label=strategy_label(payload.strategy), net_value=value)
+
+
+def _option_out(option):
+    from ..service import _option_out as convert
+
+    return convert(option)

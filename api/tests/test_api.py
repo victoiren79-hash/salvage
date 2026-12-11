@@ -46,11 +46,14 @@ class TestHealthAndConfig:
 
 
 class TestBatches:
-    def test_seeded_demo_stock_is_sorted_most_spoiled_first(self, client):
+    def test_seeded_stock_is_sorted_by_money_at_risk(self, client):
         body = client.get("/batches").json()
-        assert [b["batch_id"] for b in body["batches"]] == ["b_003", "b_002", "b_001"]
-        assert body["sort"]
-        assert body["money_at_risk_tomorrow_rwf"] is None
+        assert [b["batch_id"] for b in body["batches"]] == ["b_001", "b_002", "b_003"]
+        assert body["sort"] == "Most money at risk from waiting one day, highest first"
+        losses = [b["loss_if_wait_1d_rwf"] for b in body["batches"]]
+        assert losses == sorted(losses, reverse=True)
+        assert body["money_at_risk_tomorrow_rwf"] == pytest.approx(sum(losses))
+        assert all(b["best_move"] is not None for b in body["batches"])
 
     def test_create_from_scan_probabilities(self, client):
         response = client.post(
@@ -129,11 +132,10 @@ class TestActAndImpact:
         impact = client.get("/impact").json()
         assert impact["simulated"] is True
         assert impact["session_ledger"] == [entry]
-        assert impact["totals"] == {
-            "batches_handled": 1,
-            "kg_handled": 8.0,
-            "expected_recovered_rwf": None,
-        }
+        assert impact["totals"]["batches_handled"] == 1
+        assert impact["totals"]["kg_handled"] == 8.0
+        # the chosen compost option's expected value is recorded
+        assert impact["totals"]["expected_recovered_rwf"] == pytest.approx(entry["net_value"])
 
     def test_acting_twice_is_a_conflict(self, client):
         assert client.post("/batches/b_003/act", json={"strategy": "compost"}).status_code == 200
@@ -182,11 +184,30 @@ class TestStubs:
         assert response.status_code == 413
         assert error_code(response) == "photo_too_large"
 
-    def test_recommendation_is_not_implemented_yet_but_validates_the_batch(self, client):
-        response = client.get("/batches/b_001/recommendation")
-        assert response.status_code == 501
-        assert error_code(response) == "not_implemented"
+    def test_recommendation_is_live_for_every_seeded_batch(self, client):
+        for batch_id in ("b_001", "b_002", "b_003"):
+            response = client.get(f"/batches/{batch_id}/recommendation")
+            assert response.status_code == 200
+            body = response.json()
+            assert body["top"]["allowed"] is True
+            assert body["explanation"]
+            assert len(body["options"]) >= 4
+            assert set(body["cost_of_waiting"]) >= {"today", "wait_1d", "wait_2d"}
+            assert body["tags"] == ["Simulated example data"]
         assert client.get("/batches/b_999/recommendation").status_code == 404
+
+    def test_recommendation_what_if_changes_the_answer(self, client):
+        nominal = client.get("/batches/b_001/recommendation").json()
+        cheap = client.get(
+            "/batches/b_001/recommendation", params={"processor_price_rwf_per_kg": 200}
+        ).json()
+        assert cheap["top"]["net_value"] <= nominal["top"]["net_value"]
+
+    def test_severe_batch_gets_compost_only(self, client):
+        body = client.get("/batches/b_003/recommendation").json()
+        assert body["top"]["strategy"] == "compost"
+        assert all(not o["allowed"] for o in body["options"] if o["strategy"] != "compost")
+        assert "Not suitable for food or feed" in body["explanation"]
 
     def test_recommendation_what_if_parameters_are_validated(self, client):
         response = client.get("/batches/b_001/recommendation", params={"sell_through_boost": -1})

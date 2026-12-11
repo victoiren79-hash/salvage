@@ -1,0 +1,162 @@
+"""Engine calls for the API: batch -> engine types, and engine -> API schemas."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+
+from salvage_engine import (
+    Assumptions,
+    Batch,
+    Buyer,
+    Context,
+    Option,
+    Recommendation,
+    StageBelief,
+    recommend,
+    value_lost_if_wait,
+)
+
+from .config import Config
+from .schemas import (
+    BatchOut,
+    BreakevenOut,
+    CostOfWaitingOut,
+    OptionOut,
+    RecommendationOut,
+    StageProbs,
+)
+
+
+def to_engine_batch(batch_id: str, qty_kg: float, probs: StageProbs, mold_flag: bool, days_since_scan: int) -> Batch:
+    return Batch(
+        qty_kg=qty_kg,
+        stage_belief=StageBelief.create(probs.fresh, probs.deteriorating, probs.severe),
+        mold_flag=mold_flag,
+        days_since_scan=days_since_scan,
+        batch_id=batch_id,
+    )
+
+
+def context_for(config: Config, *, normal_price: float | None = None, buyers: tuple[Buyer, ...] | None = None,
+                assumptions: Assumptions | None = None) -> Context:
+    return Context(
+        normal_price_rwf_per_kg=normal_price if normal_price is not None else config.prices.normal_price_rwf_per_kg,
+        buyers=buyers if buyers is not None else config.buyers,
+        assumptions=assumptions if assumptions is not None else config.assumptions,
+    )
+
+
+def _option_out(option: Option) -> OptionOut:
+    return OptionOut(
+        strategy=option.strategy,  # type: ignore[arg-type]  # engine ids are the API's literal values
+        label=option.label or option.strategy,
+        net_value=round(option.net_value, 2),
+        allowed=option.allowed,
+        reason=option.reason,
+        buyer_id=option.buyer_id,
+    )
+
+
+def recommendation_out(
+    batch_id: str, recommendation: Recommendation, *, tags: list[str] | None = None
+) -> RecommendationOut:
+    by_day = {point.days: point for point in recommendation.cost_of_waiting.points}
+    return RecommendationOut(
+        batch_id=batch_id,
+        top=_option_out(recommendation.top),
+        explanation=recommendation.explanation,
+        options=[_option_out(option) for option in recommendation.options],
+        cost_of_waiting=CostOfWaitingOut(
+            today=round(by_day[0].best_value, 2),
+            wait_1d=round(by_day[1].best_value, 2),
+            wait_2d=round(by_day[2].best_value, 2),
+            best_strategy={
+                "today": by_day[0].best_strategy,  # type: ignore[dict-item]
+                "wait_1d": by_day[1].best_strategy,  # type: ignore[dict-item]
+                "wait_2d": by_day[2].best_strategy,  # type: ignore[dict-item]
+            },
+        ),
+        breakeven=(
+            BreakevenOut(
+                parameter=recommendation.breakeven.parameter,
+                current=recommendation.breakeven.current,
+                flip_at=recommendation.breakeven.flip_at,
+                sentence=recommendation.breakeven.sentence,
+            )
+            if recommendation.breakeven is not None
+            else None
+        ),
+        assumptions_used=dict(recommendation.assumptions_used),
+        tags=tags or [],
+    )
+
+
+def price_what_if(config: Config, processor_price: float | None, sell_through_boost: float | None) -> Context:
+    """The what-if panel: two parameters only, everything else nominal."""
+    buyers = config.buyers
+    if processor_price is not None:
+        buyers = tuple(
+            replace(buyer, price_rwf_per_kg=processor_price) if buyer.kind == "processor" else buyer
+            for buyer in buyers
+        )
+    assumptions: Assumptions = config.assumptions
+    if sell_through_boost is not None:
+        boosts = {
+            discount: boost * sell_through_boost
+            for discount, boost in assumptions.sell_through.discount_boost.items()
+        }
+        boosts[0] = 1.0
+        from types import MappingProxyType
+
+        assumptions = replace(
+            assumptions,
+            sell_through=replace(
+                assumptions.sell_through, discount_boost=MappingProxyType(dict(sorted(boosts.items())))
+            ),
+        )
+    return context_for(config, buyers=buyers, assumptions=assumptions)
+
+
+def best_move(config: Config, batch: BatchOut) -> tuple[Option | None, float | None]:
+    """The recommended option and the RWF lost by waiting one day, for the Stock list."""
+    engine_batch = to_engine_batch(
+        batch.batch_id, batch.qty_kg, batch.stage_probs, batch.mold_flag, batch.days_since_scan
+    )
+    context = context_for(config)
+    rec = recommend(engine_batch, context)
+    return rec.top, value_lost_if_wait(engine_batch, context)
+
+
+def money_at_risk(config: Config, batches: list[BatchOut]) -> float:
+    total = 0.0
+    for batch in batches:
+        if batch.handled:
+            continue
+        engine_batch = to_engine_batch(
+            batch.batch_id, batch.qty_kg, batch.stage_probs, batch.mold_flag, batch.days_since_scan
+        )
+        total += value_lost_if_wait(engine_batch, context_for(config))
+    return round(total, 2)
+
+
+def strategy_label(strategy: str) -> str:
+    if strategy == "full_price":
+        return "Sell at full price"
+    if strategy.startswith("discount_"):
+        return f"Discount {strategy.removeprefix('discount_')}% and sell"
+    return {
+        "processor": "Sell to the processor",
+        "feed": "Sell to the feed buyer",
+        "compost": "Compost",
+    }.get(strategy, strategy)
+
+
+def chosen_value(config: Config, batch: BatchOut, strategy: str) -> float:
+    """The expected net value of the option the vendor picked (0 when not allowed)."""
+    engine_batch = to_engine_batch(
+        batch.batch_id, batch.qty_kg, batch.stage_probs, batch.mold_flag, batch.days_since_scan
+    )
+    context = context_for(config)
+    rec = recommend(engine_batch, context)
+    match = next((option for option in rec.options if option.strategy == strategy), None)
+    return round(match.net_value, 2) if match is not None and match.allowed else 0.0

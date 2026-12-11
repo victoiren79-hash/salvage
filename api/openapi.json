@@ -861,7 +861,7 @@
             "description": "Successful Response"
           }
         },
-        "summary": "Stock, most urgent first.",
+        "summary": "Stock, most money at risk from waiting first.",
         "tags": [
           "batches"
         ]
@@ -1022,16 +1022,6 @@
               }
             },
             "description": "Error 422: {code, message}"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            },
-            "description": "Error 501: {code, message}"
           }
         },
         "summary": "Record what the vendor did. Marks the batch handled and updates the session ledger.",
@@ -1124,16 +1114,6 @@
               }
             },
             "description": "Error 422: {code, message}"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            },
-            "description": "Error 501: {code, message}"
           }
         },
         "summary": "Ranked options, the recommended one, why, what waiting costs, and where the answer flips.",

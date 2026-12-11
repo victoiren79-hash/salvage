@@ -20,8 +20,10 @@ def get_impact(store: Store = Depends(get_store)) -> ImpactOut:
         headline=None,
         totals=ImpactTotals(
             batches_handled=len(handled),
-            kg_handled=sum(batch.qty_kg for batch in handled),
-            expected_recovered_rwf=None,
+            kg_handled=round(sum(batch.qty_kg for batch in handled), 2),
+            expected_recovered_rwf=round(
+                sum(entry.net_value or 0.0 for entry in ledger), 2
+            ),
         ),
         session_ledger=ledger,
     )
