@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "salvage-sim"
+version = "0.1.0"
+description = "The Salvage vendor simulation: seeded, vectorised, and built on the engine."
+requires-python = ">=3.11"
+dependencies = ["salvage-engine", "numpy>=2.0"]
+license = "MIT"
+
+[tool.setuptools.packages.find]
+include = ["sim*"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]

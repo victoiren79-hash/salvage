@@ -1,0 +1,106 @@
+{
+  "epochs": 14,
+  "batch_size": 32,
+  "lr": 0.0003,
+  "seed": 20261209,
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.4705,
+      "val_loss": 1.9285,
+      "val_accuracy": 0.5861,
+      "elapsed_s": 69.5
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.1784,
+      "val_loss": 2.6067,
+      "val_accuracy": 0.2951,
+      "elapsed_s": 131.5
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.0885,
+      "val_loss": 2.2235,
+      "val_accuracy": 0.4467,
+      "elapsed_s": 194.8
+    },
+    {
+      "epoch": 4,
+      "train_loss": 0.0594,
+      "val_loss": 1.5658,
+      "val_accuracy": 0.5943,
+      "elapsed_s": 269.4
+    },
+    {
+      "epoch": 5,
+      "train_loss": 0.0612,
+      "val_loss": 1.8498,
+      "val_accuracy": 0.6393,
+      "elapsed_s": 342.3
+    },
+    {
+      "epoch": 6,
+      "train_loss": 0.0518,
+      "val_loss": 1.5886,
+      "val_accuracy": 0.7582,
+      "elapsed_s": 405.3
+    },
+    {
+      "epoch": 7,
+      "train_loss": 0.0401,
+      "val_loss": 1.415,
+      "val_accuracy": 0.6967,
+      "elapsed_s": 471.4
+    },
+    {
+      "epoch": 8,
+      "train_loss": 0.0263,
+      "val_loss": 1.9772,
+      "val_accuracy": 0.6311,
+      "elapsed_s": 532.8
+    },
+    {
+      "epoch": 9,
+      "train_loss": 0.0225,
+      "val_loss": 2.0239,
+      "val_accuracy": 0.6352,
+      "elapsed_s": 606.6
+    },
+    {
+      "epoch": 10,
+      "train_loss": 0.026,
+      "val_loss": 1.873,
+      "val_accuracy": 0.6803,
+      "elapsed_s": 706.4
+    },
+    {
+      "epoch": 11,
+      "train_loss": 0.0195,
+      "val_loss": 1.8273,
+      "val_accuracy": 0.6598,
+      "elapsed_s": 788.3
+    },
+    {
+      "epoch": 12,
+      "train_loss": 0.0208,
+      "val_loss": 1.6577,
+      "val_accuracy": 0.6844,
+      "elapsed_s": 882.7
+    },
+    {
+      "epoch": 13,
+      "train_loss": 0.0128,
+      "val_loss": 1.5715,
+      "val_accuracy": 0.6844,
+      "elapsed_s": 963.8
+    },
+    {
+      "epoch": 14,
+      "train_loss": 0.0158,
+      "val_loss": 1.5323,
+      "val_accuracy": 0.6967,
+      "elapsed_s": 1036.2
+    }
+  ]
+}

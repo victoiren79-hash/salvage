@@ -1,0 +1,268 @@
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useNavigate, useParams } from "react-router";
+import { apiGet, apiPost } from "../../api/client";
+import type { Act, Batch, Recommendation } from "../../api/types";
+import { ErrorState } from "../../components/ErrorState";
+import { OptionCard } from "../../components/OptionCard";
+import { SimulatedTag } from "../../components/SimulatedTag";
+import { SkeletonScreen } from "../../components/Skeleton";
+import { StageChip } from "../../components/StageChip";
+import { WaitingStrip } from "../../components/WaitingStrip";
+import { kg, money } from "../../lib/format";
+
+export function RecommendationPage() {
+  const { batchId = "" } = useParams();
+  const [processorPrice, setProcessorPrice] = useState<number | null>(null);
+  const [boost, setBoost] = useState(1);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [done, setDone] = useState<Act | null>(null);
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+
+  const params = new URLSearchParams();
+  if (processorPrice !== null) params.set("processor_price_rwf_per_kg", String(processorPrice));
+  if (boost !== 1) params.set("sell_through_boost", String(boost));
+  const queryString = params.toString();
+
+  const batchQuery = useQuery({ queryKey: ["batch", batchId], queryFn: () => apiGet<Batch>(`/batches/${batchId}`) });
+  const recQuery = useQuery({
+    queryKey: ["recommendation", batchId, queryString],
+    queryFn: () => apiGet<Recommendation>(`/batches/${batchId}/recommendation?${queryString}`),
+    enabled: batchQuery.isSuccess,
+  });
+
+  const act = useMutation({
+    mutationFn: (strategy: string) => apiPost<Act>(`/batches/${batchId}/act`, { strategy }),
+    onSuccess: async (entry) => {
+      setDone(entry);
+      setConfirming(false);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["batches"] }),
+        queryClient.invalidateQueries({ queryKey: ["impact"] }),
+      ]);
+      if ("vibrate" in navigator) navigator.vibrate?.(60);
+    },
+  });
+
+  if (batchQuery.isPending || recQuery.isPending) {
+    return (
+      <section className="flex flex-col gap-3">
+        <SkeletonScreen label="Loading the decision" />
+      </section>
+    );
+  }
+  if (batchQuery.isError || recQuery.isError || !batchQuery.data || !recQuery.data) {
+    return (
+      <section className="flex flex-col gap-3">
+        <ErrorState
+          message="Couldn't load this batch's recommendation."
+          onRetry={() => {
+            void batchQuery.refetch();
+            void recQuery.refetch();
+          }}
+        />
+        <Link to="/stock" className="text-center text-sm font-semibold text-brand-deep underline">
+          Back to Stock
+        </Link>
+      </section>
+    );
+  }
+
+  const batch = batchQuery.data;
+  const rec = recQuery.data;
+  const severeOnly = rec.options.every((option) => !option.allowed || option.strategy === "compost");
+  const others = rec.options.filter((option) => option.strategy !== rec.top.strategy);
+  const nominalPrice = Number(rec.assumptions_used["normal_price_rwf_per_kg"] ?? 1000);
+  const currentProcessorPrice = Number(rec.assumptions_used["processor_price_rwf_per_kg"] ?? nominalPrice);
+
+  if (done) {
+    return (
+      <section className="flex flex-col items-center gap-4 py-8 text-center">
+        <div className="flex h-20 w-20 items-center justify-center rounded-full bg-brand text-white" aria-hidden="true">
+          <svg viewBox="0 0 24 24" className="h-10 w-10" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M4 12.5 9.5 18 20 6.5" />
+          </svg>
+        </div>
+        <h1 className="text-xl font-bold text-ink">Marked as handled</h1>
+        <p className="text-sm text-ink-muted">
+          {done.label ?? done.strategy}. Expected to recover{" "}
+          <span className="tabular font-semibold text-brand-deep">{money(done.net_value)}</span>.
+        </p>
+        <div className="flex w-full flex-col gap-2">
+          <Link to="/stock" className="flex min-h-tap items-center justify-center rounded-control bg-brand px-4 text-sm font-semibold text-white">
+            Back to Stock
+          </Link>
+          <button
+            type="button"
+            onClick={() => navigate("/impact")}
+            className="min-h-tap rounded-control border border-line px-4 text-sm font-semibold text-brand-deep"
+          >
+            See this session's impact
+          </button>
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section aria-labelledby="rec-heading" className="flex flex-col gap-4">
+      <header className="flex flex-col gap-2">
+        <Link
+          to="/stock"
+          className="inline-flex min-h-tap items-center text-xs font-semibold text-brand-deep underline-offset-2 hover:underline"
+        >
+          ← Stock
+        </Link>
+        <div className="flex items-center justify-between gap-2">
+          <h1 id="rec-heading" className="text-lg font-bold text-ink">
+            {kg(batch.qty_kg)} of tomatoes
+          </h1>
+          <StageChip stage={batch.top_stage} />
+        </div>
+      </header>
+
+      <div className="rounded-card bg-brand-deep p-5 text-white shadow-md">
+        <p className="text-xs font-semibold uppercase tracking-wide text-white/75">Recommended</p>
+        <p className="mt-1 text-xl font-bold">{rec.top.label}</p>
+        <p className="tabular mt-3 text-4xl font-bold">{money(rec.top.net_value)}</p>
+        <p className="mt-2 text-sm text-white/85">{rec.explanation}</p>
+        <button
+          type="button"
+          onClick={() => setConfirming(true)}
+          className="mt-4 min-h-tap w-full rounded-control bg-paper text-sm font-bold text-brand-deep"
+        >
+          Do this
+        </button>
+      </div>
+
+      <WaitingStrip waiting={rec.cost_of_waiting} />
+
+      {others.length > 0 ? (
+        <section aria-labelledby="others-heading" className="flex flex-col gap-2">
+          <h2 id="others-heading" className="text-sm font-semibold text-ink">
+            Other options
+          </h2>
+          {others.map((option) => (
+            <OptionCard key={option.strategy} option={option} onChoose={(strategy) => act.mutate(strategy)} />
+          ))}
+        </section>
+      ) : null}
+
+      {rec.breakeven ? (
+        <p className="flex items-start gap-2 rounded-card bg-card px-3 py-2 text-xs text-ink-muted">
+          <span aria-hidden="true" className="mt-0.5 font-bold text-brand-deep">
+            i
+          </span>
+          {rec.breakeven.sentence}
+        </p>
+      ) : null}
+
+      {severeOnly ? (
+        <p className="rounded-card border border-tomato/40 bg-tomato/10 px-3 py-2 text-sm font-semibold text-tomato-deep">
+          Not suitable for food or feed.
+        </p>
+      ) : null}
+
+      {!severeOnly ? (
+        <section aria-labelledby="whatif-heading" className="rounded-card bg-paper p-4 ring-1 ring-line">
+          <h2 id="whatif-heading" className="text-sm font-semibold text-ink">
+            What if the numbers change?
+          </h2>
+          <label className="mt-3 flex flex-col gap-1 text-xs text-ink-muted">
+            <span className="flex justify-between">
+              <span>Processor price</span>
+              <span className="tabular font-semibold text-ink">{money(processorPrice ?? currentProcessorPrice)}/kg</span>
+            </span>
+            <input
+              type="range"
+              min={100}
+              max={1500}
+              step={10}
+              value={processorPrice ?? currentProcessorPrice}
+              onChange={(event) => setProcessorPrice(Number(event.target.value))}
+              className="accent-[#1F6F43]"
+              aria-label="Processor price in RWF per kilogram"
+            />
+          </label>
+          <label className="mt-3 flex flex-col gap-1 text-xs text-ink-muted">
+            <span className="flex justify-between">
+              <span>How easily discounts sell</span>
+              <span className="tabular font-semibold text-ink">{boost.toFixed(2)}×</span>
+            </span>
+            <input
+              type="range"
+              min={0.5}
+              max={1.5}
+              step={0.05}
+              value={boost}
+              onChange={(event) => setBoost(Number(event.target.value))}
+              className="accent-[#1F6F43]"
+              aria-label="Multiplier on how easily discounted produce sells"
+            />
+          </label>
+        </section>
+      ) : null}
+
+      <button
+        type="button"
+        onClick={() => setSheetOpen(true)}
+        className="min-h-tap rounded-control border border-line px-4 text-sm font-semibold text-brand-deep"
+      >
+        Assumptions used
+      </button>
+      <div className="flex justify-center">
+        <SimulatedTag />
+      </div>
+
+      {sheetOpen ? (
+        <div className="fixed inset-0 z-20 flex items-end bg-ink/40" role="dialog" aria-modal="true" aria-label="Assumptions used">
+          <div className="max-h-[80vh] w-full overflow-auto rounded-t-card bg-paper p-5">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-base font-bold text-ink">Assumptions used</h2>
+              <button type="button" onClick={() => setSheetOpen(false)} className="min-h-tap px-2 text-sm font-semibold text-brand-deep">
+                Close
+              </button>
+            </div>
+            <p className="mb-3 text-xs text-ink-muted">
+              Every estimate below is a stated assumption, not a measurement.
+            </p>
+            <dl className="flex flex-col gap-2">
+              {Object.entries(rec.assumptions_used).map(([key, value]) => (
+                <div key={key} className="flex items-baseline justify-between gap-3 border-b border-line pb-2">
+                  <dt className="text-xs text-ink-muted">{key.replaceAll("_", " ")}</dt>
+                  <dd className="tabular text-sm font-semibold text-ink">{String(value)}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </div>
+      ) : null}
+
+      {confirming ? (
+        <div className="fixed inset-0 z-20 flex items-end bg-ink/40" role="dialog" aria-modal="true" aria-label="Confirm">
+          <div className="w-full rounded-t-card bg-paper p-5">
+            <h2 className="text-base font-bold text-ink">{rec.top.label}?</h2>
+            <p className="mt-1 text-sm text-ink-muted">
+              Expected to recover <span className="tabular font-semibold text-ink">{money(rec.top.net_value)}</span>.
+            </p>
+            <div className="mt-4 flex flex-col gap-2">
+              <button
+                type="button"
+                disabled={act.isPending}
+                onClick={() => act.mutate(rec.top.strategy)}
+                className="min-h-tap rounded-control bg-brand text-sm font-bold text-white disabled:opacity-50"
+              >
+                {act.isPending ? "Recording…" : "Confirm"}
+              </button>
+              <button type="button" onClick={() => setConfirming(false)} className="min-h-tap rounded-control border border-line text-sm font-semibold text-ink">
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </section>
+  );
+}

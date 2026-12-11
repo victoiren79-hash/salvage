@@ -1,0 +1,233 @@
+"""Pydantic schemas for the Salvage API: the contract in api/openapi.json.
+
+Numbers follow the build plan's section 6. Fields that depend on the engine's
+`recommend()` (Dec 10) are nullable today and become populated once it is
+wired; the shape does not change.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field, model_validator
+
+StageName = Literal["fresh", "deteriorating", "severe"]
+
+StrategyId = Literal[
+    "full_price", "discount_10", "discount_20", "discount_30", "processor", "feed", "compost"
+]
+
+
+class HealthOut(BaseModel):
+    status: Literal["ok"] = "ok"
+    version: str
+    model_loaded: bool
+
+
+class StageProbs(BaseModel):
+    """Probability that a batch is in each stage. Sums to 1 (within 0.01)."""
+
+    fresh: float = Field(ge=0, le=1)
+    deteriorating: float = Field(ge=0, le=1)
+    severe: float = Field(ge=0, le=1)
+
+    @model_validator(mode="after")
+    def _sums_to_one(self) -> StageProbs:
+        total = self.fresh + self.deteriorating + self.severe
+        if abs(total - 1.0) > 0.01:
+            raise ValueError(f"stage probabilities must sum to 1, got {total:.3f}")
+        return self
+
+
+class ScanOut(BaseModel):
+    """What the photo check saw. A belief over stages, not just a label."""
+
+    stage_probs: StageProbs
+    top_stage: StageName
+    confidence: float = Field(description="Probability of the top stage, 0 to 1.")
+    needs_human_check: bool = Field(
+        description="True when confidence is below the configured threshold. Never a guess."
+    )
+    note: str = Field(description="One-line observation from a fixed lookup per stage.")
+    model_version: str | None = None
+
+
+class BatchIn(BaseModel):
+    """Add a batch to stock from a scan result, or from the vendor's own stage choice."""
+
+    stage_probs: StageProbs | None = Field(
+        default=None, description="The scan result. Omit when using stage_override."
+    )
+    stage_override: StageName | None = Field(
+        default=None, description="The vendor's manual choice; the belief becomes one-hot on it."
+    )
+    qty_kg: float = Field(gt=0, le=10000, description="Quantity in kilograms.")
+    mold_flag: bool = Field(default=False, description="Visible mold on any fruit.")
+    photo_thumb: str | None = Field(
+        default=None,
+        max_length=200_000,
+        description="Optional small JPEG data URL shown next to the batch in Stock.",
+    )
+
+    @model_validator(mode="after")
+    def _exactly_one_stage_source(self) -> BatchIn:
+        if (self.stage_probs is None) == (self.stage_override is None):
+            raise ValueError("provide exactly one of stage_probs or stage_override")
+        return self
+
+
+class OptionOut(BaseModel):
+    strategy: StrategyId
+    label: str = Field(description="Display name, e.g. 'Discount 20% and sell'.")
+    net_value: float = Field(description="Expected net value in RWF. May be 0 for compost.")
+    allowed: bool
+    reason: str | None = Field(
+        default=None,
+        description="Why the option is not allowed, or a caveat worth showing when it is.",
+    )
+    buyer_id: str | None = None
+
+
+class BatchOut(BaseModel):
+    batch_id: str
+    qty_kg: float
+    stage_probs: StageProbs
+    top_stage: StageName
+    mold_flag: bool
+    days_since_scan: int
+    handled: bool
+    handled_strategy: StrategyId | None = None
+    photo_thumb: str | None = None
+    best_move: OptionOut | None = Field(
+        default=None,
+        description="The engine's recommendation. Null until the engine is wired to the API.",
+    )
+    loss_if_wait_1d_rwf: float | None = Field(
+        default=None,
+        description="Expected value lost by waiting one day. Null until the engine is wired.",
+    )
+
+
+class BatchListOut(BaseModel):
+    """Batches sorted by urgency, most urgent first."""
+
+    batches: list[BatchOut]
+    money_at_risk_tomorrow_rwf: float | None = Field(
+        default=None,
+        description="Sum over unhandled batches of what waiting one day loses.",
+    )
+    sort: str = Field(description="What the order means, shown to the vendor as-is.")
+    urgent_count: int = Field(
+        default=0,
+        description="Open batches whose best value falls by at least the urgent threshold when waiting a day.",
+    )
+    urgent_value_rwf: float = Field(
+        default=0.0, description="Total expected value of acting now on those urgent batches."
+    )
+
+
+class CostOfWaitingOut(BaseModel):
+    today: float
+    wait_1d: float
+    wait_2d: float
+    best_strategy: dict[Literal["today", "wait_1d", "wait_2d"], StrategyId] | None = None
+
+
+class BreakevenOut(BaseModel):
+    parameter: str
+    current: float
+    flip_at: float
+    sentence: str
+
+
+class RecommendationOut(BaseModel):
+    batch_id: str
+    top: OptionOut
+    explanation: str
+    options: list[OptionOut]
+    cost_of_waiting: CostOfWaitingOut
+    breakeven: BreakevenOut | None
+    assumptions_used: dict[str, float | int | str | None]
+    tags: list[str]
+
+
+class ActIn(BaseModel):
+    strategy: StrategyId
+
+
+class ActOut(BaseModel):
+    batch_id: str
+    strategy: StrategyId
+    label: str | None = None
+    net_value: float | None = Field(
+        default=None, description="Expected net value of the chosen option in RWF."
+    )
+    handled_at: datetime
+
+
+class ImpactTotals(BaseModel):
+    batches_handled: int
+    kg_handled: float
+    expected_recovered_rwf: float | None = Field(
+        default=None, description="Sum of the chosen options' expected net values."
+    )
+
+
+class ImpactOut(BaseModel):
+    simulated: Literal[True] = True
+    headline: dict[str, Any] | None = Field(
+        default=None,
+        description="The committed simulation headline (sim/out). Null until the simulation lands.",
+    )
+    totals: ImpactTotals
+    session_ledger: list[ActOut]
+
+
+class SimulateIn(BaseModel):
+    """What-if overrides for the simulation. Defaults are the committed assumptions."""
+
+    shelf_life_speed: float = Field(
+        default=1.0, gt=0, le=5, description="Multiplies the daily chance of moving a stage."
+    )
+    discount_boost: float = Field(
+        default=1.0, gt=0, le=5, description="Multiplies the sell-through boost of every discount."
+    )
+    processor_price_rwf_per_kg: float | None = Field(default=None, ge=0, le=100000)
+    n_runs: int = Field(default=200, ge=1, le=1000)
+
+
+class SimulateOut(BaseModel):
+    """Simulation result. The summary and timeline shapes are finalised with the simulation."""
+
+    simulated: Literal[True] = True
+    n_runs: int
+    summary: dict[str, Any]
+    timeline: list[dict[str, Any]]
+
+
+class ConfigOut(BaseModel):
+    """The exact config files the engine uses, unmodified."""
+
+    assumptions: dict[str, Any]
+    buyers: dict[str, Any]
+    prices: dict[str, Any]
+
+
+class DemoResetOut(BaseModel):
+    batches: int = Field(description="Number of seeded batches after the reset.")
+
+
+class ErrorDetail(BaseModel):
+    code: str = Field(
+        description=(
+            "Machine-readable code: not_implemented, batch_not_found, batch_already_handled, "
+            "invalid_request, model_unavailable, photo_unreadable, photo_too_large, "
+            "unsupported_image_type."
+        )
+    )
+    message: str
+
+
+class ErrorOut(BaseModel):
+    detail: ErrorDetail

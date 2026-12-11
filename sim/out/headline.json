@@ -1,0 +1,152 @@
+{
+  "simulated": true,
+  "n_runs": 1000,
+  "seed": 20261209,
+  "notes": "Simulated, based on stated assumptions. Prices and buyers are example data. The classifier's real confusion matrix drives the belief Salvage sees.",
+  "summary": {
+    "runs": 1000,
+    "revenue_rwf": {
+      "baseline": {
+        "mean": 132321.68,
+        "p05": 50340.18,
+        "p95": 231780.89
+      },
+      "rule_of_thumb": {
+        "mean": 139864.16,
+        "p05": 58542.62,
+        "p95": 239812.67
+      },
+      "salvage": {
+        "mean": 141403.98,
+        "p05": 61404.76,
+        "p95": 240619.72
+      }
+    },
+    "binned_kg": {
+      "baseline": {
+        "mean": 161.11,
+        "p05": 69.53,
+        "p95": 267.21
+      },
+      "rule_of_thumb": {
+        "mean": 141.71,
+        "p05": 59.89,
+        "p95": 236.98
+      },
+      "salvage": {
+        "mean": 110.22,
+        "p05": 34.54,
+        "p95": 201.94
+      }
+    },
+    "gain_vs_baseline": {
+      "revenue_pct": {
+        "mean": 9.61,
+        "p05": -18.15,
+        "p95": 43.28
+      },
+      "binned_reduction_pct": {
+        "mean": 31.76,
+        "p05": 2.41,
+        "p95": 65.56
+      }
+    },
+    "at_risk_recovered_pct": {
+      "mean": 31.76,
+      "p05": 2.41,
+      "p95": 65.56
+    },
+    "share_sold_at_discount_pct": {
+      "mean": 11.18,
+      "p05": 2.57,
+      "p95": 21.18
+    },
+    "gain_vs_rule_of_thumb": {
+      "revenue_pct": {
+        "mean": 2.75,
+        "p05": -22.33,
+        "p95": 35.32
+      },
+      "binned_reduction_pct": {
+        "mean": 21.69,
+        "p05": -14.12,
+        "p95": 58.98
+      }
+    }
+  },
+  "timeline": {
+    "run": 0,
+    "days": [
+      {
+        "day": 1,
+        "baseline_revenue_rwf": 8587.09,
+        "salvage_revenue_rwf": 13874.47
+      },
+      {
+        "day": 2,
+        "baseline_revenue_rwf": 5940.82,
+        "salvage_revenue_rwf": 0.0
+      },
+      {
+        "day": 3,
+        "baseline_revenue_rwf": 20814.84,
+        "salvage_revenue_rwf": 16556.45
+      },
+      {
+        "day": 4,
+        "baseline_revenue_rwf": 22822.61,
+        "salvage_revenue_rwf": 29554.13
+      },
+      {
+        "day": 5,
+        "baseline_revenue_rwf": 29047.75,
+        "salvage_revenue_rwf": 51287.16
+      },
+      {
+        "day": 6,
+        "baseline_revenue_rwf": 23358.82,
+        "salvage_revenue_rwf": 31727.2
+      },
+      {
+        "day": 7,
+        "baseline_revenue_rwf": 12035.24,
+        "salvage_revenue_rwf": 4531.56
+      },
+      {
+        "day": 8,
+        "baseline_revenue_rwf": 5387.62,
+        "salvage_revenue_rwf": 3043.04
+      },
+      {
+        "day": 9,
+        "baseline_revenue_rwf": 2767.8,
+        "salvage_revenue_rwf": 1891.75
+      },
+      {
+        "day": 10,
+        "baseline_revenue_rwf": 3891.17,
+        "salvage_revenue_rwf": 2676.71
+      },
+      {
+        "day": 11,
+        "baseline_revenue_rwf": 1250.55,
+        "salvage_revenue_rwf": 1005.99
+      },
+      {
+        "day": 12,
+        "baseline_revenue_rwf": 1110.28,
+        "salvage_revenue_rwf": 313.66
+      },
+      {
+        "day": 13,
+        "baseline_revenue_rwf": 963.58,
+        "salvage_revenue_rwf": 78.44
+      },
+      {
+        "day": 14,
+        "baseline_revenue_rwf": 0.0,
+        "salvage_revenue_rwf": 0.0
+      }
+    ]
+  }
+}

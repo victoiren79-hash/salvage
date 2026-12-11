@@ -1,0 +1,26 @@
+{
+  "stages": [
+    "fresh",
+    "deteriorating",
+    "severe"
+  ],
+  "display": {
+    "fresh": "Fresh",
+    "deteriorating": "Deteriorating",
+    "severe": "Severely deteriorated"
+  },
+  "size": 224,
+  "mean": [
+    0.485,
+    0.456,
+    0.406
+  ],
+  "std": [
+    0.229,
+    0.224,
+    0.225
+  ],
+  "input_name": "photo",
+  "output_name": "probs",
+  "temperature": 3.701
+}

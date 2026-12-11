@@ -1,0 +1,17 @@
+# Render blueprint for the Salvage API (free web service).
+#
+# Deploy: Render dashboard -> New -> Blueprint -> point at this repo.
+# Free services sleep after idle; the web app pings /health on load so the
+# first tap after a nap is not wasted. The Impact screen never needs the
+# backend at all: it reads committed JSON.
+services:
+  - type: web
+    name: salvage-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: SALVAGE_CORS_ORIGINS
+        value: https://salvage.vercel.app,http://localhost:5173

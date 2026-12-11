@@ -1,0 +1,65 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter, useRoutes } from "react-router";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+import { routes } from "./routes";
+
+/**
+ * The route tree is rendered through the declarative router: the data router
+ * used in production builds undici Request objects whose AbortSignal fails
+ * jsdom's realm checks on Node >= 20, which would crash every navigation.
+ * `useRoutes` exercises the same route components and links synchronously.
+ */
+function AppRoutes() {
+  return useRoutes(routes);
+}
+
+const testQueryClient = () =>
+  new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } });
+
+function renderAt(initialPath: string) {
+  return render(
+    <QueryClientProvider client={testQueryClient()}>
+      <MemoryRouter initialEntries={[initialPath]}>
+        <AppRoutes />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+describe("app shell", () => {
+  it("lands on Scan with three tabs in order", () => {
+    renderAt("/");
+    expect(screen.getByRole("heading", { name: "Scan your tomatoes" })).toBeVisible();
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    const links = within(nav)
+      .getAllByRole("link")
+      .map((link) => link.textContent?.trim());
+    expect(links).toEqual(["Scan", "Stock", "Impact"]);
+  });
+
+  it("switches to Stock and moves the current-page marker", async () => {
+    const user = userEvent.setup();
+    renderAt("/scan");
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    await user.click(screen.getByRole("link", { name: "Stock" }));
+    expect(screen.getByRole("heading", { name: "Stock" })).toBeVisible();
+    const current = within(nav)
+      .getAllByRole("link")
+      .filter((link) => link.getAttribute("aria-current") === "page")
+      .map((link) => link.textContent?.trim());
+    expect(current).toEqual(["Stock"]);
+  });
+
+  it("shows a friendly page for unknown paths", () => {
+    renderAt("/nowhere");
+    expect(screen.getByRole("heading", { name: "Page not found" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Go to Scan" })).toBeVisible();
+  });
+
+  it("always shows the honesty line on the Scan page", () => {
+    renderAt("/scan");
+    expect(screen.getByText("This is a visual check, not a food-safety test.")).toBeVisible();
+  });
+});

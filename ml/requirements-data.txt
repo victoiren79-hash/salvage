@@ -1,0 +1,14 @@
+# Direct dependencies for the data-preparation step (ml/prepare_data.py and the
+# exploratory image/threshold analysis). Installed with
+#   py -3.11 -m pip install pillow imagehash numpy
+# on CPython 3.11.9 (Windows 11, 64-bit). Transitive dependencies pulled in by
+# ImageHash (scipy 1.17.1, PyWavelets 1.9.0) are not pinned here.
+
+# Image decoding, verification, colour-mode conversion and thumbnails.
+pillow==13.0.0
+
+# Perceptual hashing used for the near-duplicate grouping.
+ImageHash==4.3.2
+
+# Array maths and bit counting of hash differences.
+numpy==2.4.6

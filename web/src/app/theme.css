@@ -1,0 +1,116 @@
+/*
+ * Design tokens and base styles.
+ *
+ * Contrast (WCAG 2.x, measured against the actual pairs this UI uses):
+ *   ink #1B1F1D on paper #FAF8F3 ........ 15.70:1  ok
+ *   ink on card #EEF0EC ................. 14.53:1  ok
+ *   ink-muted #5B625E on paper/card ..... 5.90 / 5.46:1  ok
+ *   white on green #1F6F43 .............. 6.15:1  ok
+ *   green on paper/card ................. 5.80 / 5.36:1  ok
+ *   ink on amber #E8A21A ................ 7.63:1  ok
+ *   amber-deep #8A5A00 as text on paper . 5.58:1  ok
+ *   white on tomato-deep #B23A28 ........ 5.95:1  ok
+ *   tomato-deep as text on paper ........ 5.61:1  ok
+ *   amber fill under white text ......... 2.18:1  FAILS: amber fills take ink text
+ *   tomato #D64933 as text or under white  3.77-4.32:1  FAILS for small text:
+ *     tomato is a fill/accent colour; small text on tomato fills uses
+ *     tomato-deep, and tomato-coloured text uses tomato-deep.
+ *
+ * Rule of thumb: status is never colour alone (colour + icon + text).
+ * Amber `#E8A21A` and tomato `#D64933` are fill/accent colours: amber takes
+ * ink text, tomato needs `tomato-deep` for small text.
+ */
+@import "tailwindcss";
+
+@theme {
+  --color-brand: #1f6f43;
+  --color-brand-deep: #175535;
+  --color-tomato: #d64933;
+  --color-tomato-deep: #b23a28;
+  --color-amber: #e8a21a;
+  --color-amber-deep: #8a5a00;
+  --color-paper: #faf8f3;
+  --color-card: #eef0ec;
+  --color-ink: #1b1f1d;
+  --color-ink-muted: #5b625e;
+  --color-line: #d8dcd6;
+
+  --font-sans:
+    "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+
+  --radius-card: 16px;
+  --radius-control: 12px;
+  --spacing-tap: 48px;
+}
+
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.5;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+
+  /* Links that are cards: the whole surface is the target, so the ring must
+     read on the card, not just on the text node. */
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  summary:focus-visible,
+  [role="button"]:focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+    border-radius: var(--radius-card);
+  }
+
+  /* Range inputs: the native thumb is small on touch; keep a visible track
+     and a 24px thumb without breaking the platform accessibility. */
+  input[type="range"] {
+    height: 24px;
+    accent-color: var(--color-brand);
+  }
+
+  /* Tap targets: every interactive element is at least 48px tall on touch. */
+  @media (pointer: coarse) {
+    button,
+    a,
+    summary {
+      min-height: var(--spacing-tap);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer utilities {
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
