@@ -26,7 +26,7 @@ from .simulate import (
     world_from_assumptions,
 )
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = Path(__file__).resolve().parents[2]
 OUT = REPO_ROOT / "sim" / "out"
 
 

@@ -1279,6 +1279,7 @@
     },
     "/simulate": {
       "post": {
+        "description": "A reduced live run (default N=200) under two seconds. All arms meet the changed world.",
         "operationId": "run_simulation",
         "requestBody": {
           "content": {
@@ -1311,7 +1312,7 @@
             },
             "description": "Error 422: {code, message}"
           },
-          "501": {
+          "503": {
             "content": {
               "application/json": {
                 "schema": {
@@ -1319,7 +1320,7 @@
                 }
               }
             },
-            "description": "Error 501: {code, message}"
+            "description": "Error 503: {code, message}"
           }
         },
         "summary": "Run the vendor simulation with what-if overrides. The committed full-size results are the fallback.",

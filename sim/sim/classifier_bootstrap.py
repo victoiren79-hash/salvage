@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 from salvage_engine import STAGES, StageBelief
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CONFUSION = REPO_ROOT / "ml" / "artifacts" / "confusion.json"
 
 

@@ -211,11 +211,20 @@ class TestStubs:
         assert response.status_code == 422
         assert error_code(response) == "invalid_request"
 
-    def test_simulate_is_not_implemented_yet_but_validates_overrides(self, client):
-        assert client.post("/simulate", json={}).status_code == 501
+    def test_simulate_runs_live_with_the_requested_size(self, client):
+        response = client.post("/simulate", json={"n_runs": 40})
+        assert response.status_code == 200
+        body = response.json()
+        assert body["simulated"] is True
+        assert body["n_runs"] == 40
+        assert body["summary"]["runs"] == 40
+        assert len(body["timeline"]) == 14
+
+    def test_simulate_overrides_are_validated(self, client):
         bad = client.post("/simulate", json={"n_runs": 0})
         assert bad.status_code == 422
         assert error_code(bad) == "invalid_request"
+        assert client.post("/simulate", json={"shelf_life_speed": -1}).status_code == 422
 
 
 class TestOpenApiContract:
