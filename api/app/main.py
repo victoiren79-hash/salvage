@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
@@ -12,6 +13,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from . import __version__
 from .config import load_config
 from .errors import http_exception_handler, validation_exception_handler
+from .inference import PhotoClassifier
 from .routes import batches, config, demo, health, impact, scan, simulate
 from .store import Store
 
@@ -42,7 +44,8 @@ def create_app() -> FastAPI:
     app = FastAPI(title="Salvage API", version=__version__, description=DESCRIPTION)
     app.state.config = load_config()
     app.state.store = Store()
-    app.state.inference = None
+    artifacts = Path(__file__).resolve().parents[2] / "ml" / "artifacts"
+    app.state.inference = PhotoClassifier.load(artifacts)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=cors_origins(),

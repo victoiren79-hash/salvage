@@ -1260,16 +1260,6 @@
             },
             "description": "Error 422: {code, message}"
           },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            },
-            "description": "Error 501: {code, message}"
-          },
           "503": {
             "content": {
               "application/json": {

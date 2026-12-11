@@ -13,7 +13,6 @@ build/
 # Dataset files and model checkpoints: too large for git, and the dataset is
 # downloaded from its source (see README, "Data credit"), never vendored here.
 data/
-ml/runs/
 *.pt
 *.pth
 *.ckpt
@@ -33,3 +32,6 @@ Thumbs.db
 .idea/
 .vscode/
 *.log
+
+# Model checkpoints are reproducible; the deployed artifacts are committed.
+ml/runs/

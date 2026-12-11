@@ -27,7 +27,8 @@ class TestHealthAndConfig:
     def test_health_reports_version_and_model_state(self, client):
         body = client.get("/health").json()
         assert body["status"] == "ok"
-        assert body["model_loaded"] is False
+        # The ONNX model ships in ml/artifacts; without it the endpoint degrades to manual entry.
+        assert body["model_loaded"] is True
         assert body["version"]
 
     def test_config_is_exactly_the_config_files(self, client):
@@ -168,10 +169,6 @@ class TestActAndImpact:
 class TestStubs:
     """Endpoints whose engines land later return 501 with the contract already fixed."""
 
-    def test_scan_is_not_implemented_yet(self, client):
-        response = client.post("/scan", files={"file": ("batch.jpg", b"\xff\xd8\xff\xe0fake", "image/jpeg")})
-        assert response.status_code == 501
-        assert error_code(response) == "not_implemented"
 
     def test_scan_rejects_non_images(self, client):
         response = client.post("/scan", files={"file": ("notes.txt", b"hello", "text/plain")})
