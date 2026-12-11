@@ -33,9 +33,17 @@ from .models import (
     Strategy,
     WaitPoint,
 )
+from .recommend import breakeven, cost_of_waiting, evaluate, recommend, value_lost_if_wait
 from .sellthrough import daily_rate, expected_price_factor, expected_rate
 from .stages import advance, current_belief, transition_matrix
-from .strategies import retail_value
+from .strategies import (
+    buyer_by_type,
+    compost_value,
+    feed_value,
+    processor_value,
+    retail_options,
+    retail_value,
+)
 
 __version__ = "0.1.0"
 
@@ -63,13 +71,23 @@ __all__ = [
     "WaitPoint",
     "__version__",
     "advance",
+    "breakeven",
+    "buyer_by_type",
+    "compost_value",
+    "cost_of_waiting",
     "current_belief",
     "daily_rate",
+    "evaluate",
     "expected_price_factor",
     "expected_rate",
+    "feed_value",
     "parse_assumptions",
     "parse_buyers",
     "parse_prices",
+    "processor_value",
+    "recommend",
+    "retail_options",
     "retail_value",
     "transition_matrix",
+    "value_lost_if_wait",
 ]

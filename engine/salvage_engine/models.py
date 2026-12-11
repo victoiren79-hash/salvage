@@ -217,6 +217,8 @@ class Option:
     strategy: str
     net_value: float
     allowed: bool
+    label: str = ""
+    """Display name, e.g. "Discount 20% and sell"."""
     reason: str | None = None
     """Why the option is not allowed, or a caveat worth showing when it is."""
     buyer_id: str | None = None
