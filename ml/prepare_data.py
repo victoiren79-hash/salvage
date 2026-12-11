@@ -37,7 +37,7 @@ import hashlib
 import json
 import re
 import sys
-from collections import Counter, defaultdict
+from collections import Counter
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -333,12 +333,12 @@ def main() -> None:
         },
         "images_total": len(rows),
         "known_quirks": [
-            "One val original (IMG_20251201_184323919, a Dec-1 evening re-shoot) is a "
+            ("One val original (IMG_20251201_184323919, a Dec-1 evening re-shoot) is a "
             "perceptual duplicate of a Nov-19 train original; val is used for calibration "
             "and thresholds, never for headline claims. The test batch has no pair within "
-            "4 bits of any train original (nearest 6).",
-            "The test batch is severe-heavy (100 of 154 originals) with 21 fresh originals: "
-            "report per-class metrics, do not quote a single accuracy number.",
+            "4 bits of any train original (nearest 6)."),
+            ("The test batch is severe-heavy (100 of 154 originals) with 21 fresh originals: "
+            "report per-class metrics, do not quote a single accuracy number."),
         ],
         "originals": {"images": len(originals), "per_split": count(originals)},
         "aug_copies": {"images": len(copies), "per_split": count(copies)},

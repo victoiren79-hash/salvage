@@ -55,6 +55,10 @@ class TestBatches:
         assert losses == sorted(losses, reverse=True)
         assert body["money_at_risk_tomorrow_rwf"] == pytest.approx(sum(losses))
         assert all(b["best_move"] is not None for b in body["batches"])
+        # Urgency is a money threshold, not a label.
+        urgent = [b for b in body["batches"] if not b["handled"] and b["loss_if_wait_1d_rwf"] >= 1000]
+        assert body["urgent_count"] == len(urgent)
+        assert body["urgent_value_rwf"] == pytest.approx(sum(b["best_move"]["net_value"] for b in urgent))
 
     def test_create_from_scan_probabilities(self, client):
         response = client.post(

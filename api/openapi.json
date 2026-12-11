@@ -169,6 +169,18 @@
             "description": "What the order means, shown to the vendor as-is.",
             "title": "Sort",
             "type": "string"
+          },
+          "urgent_count": {
+            "default": 0,
+            "description": "Open batches whose best value falls by at least the urgent threshold when waiting a day.",
+            "title": "Urgent Count",
+            "type": "integer"
+          },
+          "urgent_value_rwf": {
+            "default": 0.0,
+            "description": "Total expected value of acting now on those urgent batches.",
+            "title": "Urgent Value Rwf",
+            "type": "number"
           }
         },
         "required": [

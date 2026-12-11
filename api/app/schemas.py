@@ -118,6 +118,13 @@ class BatchListOut(BaseModel):
         description="Sum over unhandled batches of what waiting one day loses.",
     )
     sort: str = Field(description="What the order means, shown to the vendor as-is.")
+    urgent_count: int = Field(
+        default=0,
+        description="Open batches whose best value falls by at least the urgent threshold when waiting a day.",
+    )
+    urgent_value_rwf: float = Field(
+        default=0.0, description="Total expected value of acting now on those urgent batches."
+    )
 
 
 class CostOfWaitingOut(BaseModel):

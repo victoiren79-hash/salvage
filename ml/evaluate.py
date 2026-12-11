@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import itertools
 import json
 import time
 from pathlib import Path
@@ -101,7 +102,7 @@ def expected_calibration_error(probs: np.ndarray, labels: np.ndarray, bins: int 
     correct = probs.argmax(axis=1) == labels
     edges = np.linspace(0.0, 1.0, bins + 1)
     ece = 0.0
-    for low, high in zip(edges[:-1], edges[1:], strict=False):
+    for low, high in itertools.pairwise(edges):
         mask = (confidence > low) & (confidence <= high)
         if not mask.any():
             continue
@@ -188,7 +189,7 @@ def baseline_color_histogram(train_rows, eval_rows) -> dict:
     model.fit(X_train, y_train)
     predictions = model.predict(X_eval)
     accuracy = float((predictions == y_eval).mean())
-    return {"accuracy": round(accuracy, 4), "n_eval": int(len(y_eval))}
+    return {"accuracy": round(accuracy, 4), "n_eval": len(y_eval)}
 
 
 def export_onnx(model: nn.Module, temperature: float, path: Path) -> None:
@@ -258,7 +259,7 @@ def main() -> None:
     accuracy = float((test_probs.argmax(axis=1) == test_labels).mean())
     eval_payload = {
         "split": "January batch (held out); originals only",
-        "test_images": int(len(test_labels)),
+        "test_images": len(test_labels),
         "temperature": round(temperature, 4),
         "accuracy": round(accuracy, 4),
         "per_class": per_class(test_probs, test_labels),

@@ -1,0 +1,12 @@
+# Keep the build context small and reproducible: data, venvs and node_modules
+# never enter the image.
+.venv
+ml/.venv
+ml/runs
+data
+web/node_modules
+web/dist
+.git
+**/__pycache__
+**/.pytest_cache
+**/.hypothesis

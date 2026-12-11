@@ -1,4 +1,5 @@
 import { NavLink, Outlet } from "react-router";
+import { useServerWarmup, WarmupNotice } from "../lib/warmup";
 
 type Tab = {
   to: string;
@@ -51,12 +52,16 @@ const TABS: Tab[] = [
 ];
 
 export function TabShell() {
+  const warmup = useServerWarmup();
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col">
       <header className="border-b border-line bg-paper px-4 py-3">
         <span className="text-lg font-bold tracking-tight text-brand">Salvage</span>
       </header>
       <main className="flex-1 px-4 pt-4 pb-[calc(72px+env(safe-area-inset-bottom))]">
+        <div className="mb-3">
+          <WarmupNotice state={warmup} />
+        </div>
         <Outlet />
       </main>
       <nav

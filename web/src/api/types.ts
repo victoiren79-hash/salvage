@@ -53,6 +53,8 @@ export interface BatchList {
   batches: Batch[];
   money_at_risk_tomorrow_rwf: number | null;
   sort: string;
+  urgent_count: number;
+  urgent_value_rwf: number;
 }
 
 export interface CostOfWaiting {

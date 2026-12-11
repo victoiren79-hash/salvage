@@ -96,3 +96,33 @@ The real model captures about 69% of the gain a perfect model would
 - The label boundary between "fresh" and "semi-fresh" is genuinely fuzzy in the
   data (the same photos appear under both); some of the remaining error is label
   noise, not model error. This is stated rather than papered over.
+
+## Degraded-conditions stress test (a proxy, not the real-photo check)
+
+`ml/stress_test.py` re-runs the model on the held-out test originals after
+simulating the conditions a market phone photo suffers. It writes
+`ml/artifacts/stress_test.json`. This is **not** a substitute for photos taken in
+a live market; it is a lower bound on how the model behaves outside the dataset's
+comfortable conditions.
+
+| Condition | Accuracy | Asks for a human check | Recall fresh / det. / severe |
+|---|---|---|---|
+| none (reference) | 44.8% | 51.3% | 0.81 / 0.52 / 0.35 |
+| dim light (0.35× brightness) | 35.1% | 49.4% | 0.29 / 0.64 / 0.27 |
+| overcast colour cast | 50.7% | 52.6% | 0.81 / 0.55 / 0.43 |
+| motion blur (σ = 3) | 36.4% | **63.6%** | 1.00 / 0.18 / 0.29 |
+| heavy JPEG (q = 18) | 46.1% | 53.9% | 0.52 / 0.76 / 0.35 |
+| off-centre crop | 58.4% | 55.8% | 0.81 / 0.33 / 0.62 |
+
+Two honest readings:
+
+1. **Bad conditions hurt accuracy**, most of all dim light and motion blur. A
+   vendor shooting in a dark stall will get worse readings.
+2. **The uncertainty gate partly compensates**: under motion blur the model asks
+   for a human check on 64% of photos, up from 51% at baseline. It tends to say
+   "I can't tell" rather than a confident wrong answer — which is why the app's
+   primary action becomes *Retake photo* below the threshold.
+
+The honest gap that remains: this test cannot tell us what a real tomato on a
+real stall looks like to the model. That needs 15–30 photos taken at a market,
+and it is the first thing to do before any pilot.

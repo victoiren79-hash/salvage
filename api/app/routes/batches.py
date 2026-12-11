@@ -16,6 +16,8 @@ from . import error_responses
 router = APIRouter(prefix="/batches", tags=["batches"])
 
 SORT_DESCRIPTION = "Most money at risk from waiting one day, highest first"
+URGENT_LOSS_RWF = 1000.0
+"""Waiting one more day on this batch costs at least this much."""
 
 
 def get_store(request: Request) -> Store:
@@ -56,10 +58,17 @@ def list_batches(
     batches = [_enriched(batch, store, config) for batch in store.list_sorted()]
     # Sorting by RWF at stake, not by a freshness label, is the point of the screen.
     batches.sort(key=lambda b: (b.handled, -(b.loss_if_wait_1d_rwf or 0.0), b.batch_id))
+    # "Urgent" is a money threshold, not a label: waiting a day costs at least
+    # URGRENT_LOSS_RWF. A batch that loses little gets no urgency badge.
+    urgent = [
+        b for b in batches if not b.handled and (b.loss_if_wait_1d_rwf or 0.0) >= URGENT_LOSS_RWF
+    ]
     return BatchListOut(
         batches=batches,
         money_at_risk_tomorrow_rwf=money_at_risk(config, batches),
         sort=SORT_DESCRIPTION,
+        urgent_count=len(urgent),
+        urgent_value_rwf=round(sum((b.best_move.net_value if b.best_move else 0.0) for b in urgent), 2),
     )
 
 

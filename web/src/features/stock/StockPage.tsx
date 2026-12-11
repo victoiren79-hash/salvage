@@ -1,14 +1,41 @@
-import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { apiGet } from "../../api/client";
-import type { BatchList } from "../../api/types";
+import { apiGet, apiPost } from "../../api/client";
+import type { Batch, BatchList } from "../../api/types";
 import { EmptyState } from "../../components/EmptyState";
 import { ErrorState } from "../../components/ErrorState";
 import { SkeletonScreen } from "../../components/Skeleton";
 import { StageChip } from "../../components/StageChip";
 import { kg, money } from "../../lib/format";
 
+const URGENT_LOSS_RWF = 1000;
+
 export function StockPage() {
+  const [batchAction, setBatchAction] = useState<{ done: number; value: number } | null>(null);
+  const queryClient = useQueryClient();
+  const actOnAll = useMutation({
+    mutationFn: async (batches: Batch[]) => {
+      let done = 0;
+      let value = 0;
+      for (const batch of batches) {
+        if (!batch.best_move) continue;
+        const entry = await apiPost<{ net_value: number | null }>(`/batches/${batch.batch_id}/act`, {
+          strategy: batch.best_move.strategy,
+        });
+        done += 1;
+        value += entry.net_value ?? 0;
+      }
+      return { done, value };
+    },
+    onSuccess: async (result) => {
+      setBatchAction(result);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["batches"] }),
+        queryClient.invalidateQueries({ queryKey: ["impact"] }),
+      ]);
+    },
+  });
   const query = useQuery({
     queryKey: ["batches"],
     queryFn: () => apiGet<BatchList>("/batches"),
@@ -62,6 +89,28 @@ export function StockPage() {
           What waiting one more day is expected to cost, across {open.length} open{" "}
           {open.length === 1 ? "batch" : "batches"}.
         </p>
+        {data.urgent_count > 0 ? (
+          <button
+            type="button"
+            disabled={actOnAll.isPending}
+            onClick={() => actOnAll.mutate(open.filter((b) => (b.loss_if_wait_1d_rwf ?? 0) >= URGENT_LOSS_RWF))}
+            className="mt-3 min-h-tap w-full rounded-control bg-paper text-sm font-bold text-brand-deep disabled:opacity-50"
+          >
+            {actOnAll.isPending
+              ? "Recording…"
+              : `Act on all ${data.urgent_count} urgent (${money(data.urgent_value_rwf)})`}
+          </button>
+        ) : null}
+        {batchAction ? (
+          <p role="status" className="mt-2 text-xs font-semibold text-white">
+            Marked {batchAction.done} batches as handled, {money(batchAction.value)} expected.
+          </p>
+        ) : null}
+        {actOnAll.isError ? (
+          <p role="alert" className="mt-2 text-xs font-semibold text-white">
+            Couldn't record every batch. Open the batches you need and try again.
+          </p>
+        ) : null}
       </div>
 
       {open.length === 0 && handled.length === 0 ? (
