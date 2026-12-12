@@ -96,37 +96,44 @@ table is **simulated** under placeholder prices; none of it is measured:
 
 | Belief source | Income per vendor over 14 days | vs sell-and-bin |
 |---|---|---|
-| No model (always "deteriorating") | 138,127 RWF | −5.3% |
-| **This model** | **151,696 RWF** | **+4.0%** |
-| Perfect model (oracle) | 147,866 RWF | +1.4% |
+| No model (always "deteriorating") | 167,114 RWF | +14.6% |
+| **This model** | **166,771 RWF** | **+14.3%** |
+| Perfect model (oracle) | 169,799 RWF | +16.4% |
 
-So, in that earlier design, the photo check is worth about **13,569 RWF per
-vendor-run** (14 days) over assuming every batch is deteriorating. The last row
-gives the engine one condition treated as certain, as the app does with the
-vendor's confirmation, but it assumes that condition is always right and that
-the top recommendation is always followed. How often a vendor confirms
-correctly has not been measured, so it is not a result for the app either. Two
-things this table does not say:
+So, in that earlier design, the photo check is worth **nothing measurable** per
+vendor-run over assuming every batch is deteriorating: **−343 RWF**, which is
+inside the sampling error of a 60-run estimate. The last row gives the engine
+one condition treated as certain, as the app does with the vendor's
+confirmation, but it assumes that condition is always right and that the top
+recommendation is always followed. How often a vendor confirms correctly has not
+been measured, so it is not a result for the app either. Two things this table
+does not say:
 
-- **It does not say a better classifier would earn more.** The perfect model
-  earned *less* than the real one here (3,831 RWF less), and on five other seeds
-  (200 and 400 vendor-runs each) it earned 2,600–4,400 RWF less every time. The
-  whole gap sits on soft produce that the real model misreads as fresh: it is
-  sent to a simulated processor that pays its flat price without inspecting it,
-  where the engine, told the truth, keeps soft produce on a slow discounted
-  stall sale. The real model's edge is an artefact of that leniency.
-- **It is a 60-run estimate.** On larger samples the model's worth was
-  14,700–17,500 RWF per vendor-run, so the committed figure is, if anything,
-  low.
+- **It does not say a better classifier would earn much more.** The perfect model
+  earned 3,028 RWF more than the real one here, but all three arms sit within
+  about 2% of each other, which is inside the run-to-run variation of a 60-run
+  sample. With the processor's offer reachable and fairly priced, most of the
+  simulated gain comes from *where the engine sends produce*, not from how
+  accurately it reads freshness.
+- **It is a 60-run estimate.** Treat the model's worth as "not distinguished
+  from zero in this simulation", not as a measured gain or a loss.
+
+> These rows changed on 2026-12-12, when the audit's two engine defects were
+> fixed (the processor's flat offer was being discounted by the stall's
+> soft-produce price factor, and confirmed-deteriorating produce was refused the
+> processor). The earlier version of this table reported a model worth of
+> 13,569 RWF. That figure was an artefact of an engine that punished soft
+> produce so heavily that any freshness signal looked valuable.
 
 ## Known limitations
 
 - 44.8% is low in absolute terms; it is honest for a January batch of different
   tomatoes after a November training set. The baseline shows the model is not
   trivial, and the value-of-model analysis puts a simulated number on what it is
-  worth in RWF. That number is small (about 13,569 RWF per vendor-run on
-  60 vendor-runs) and it is an outcome of the simulation's world model, not a
-  measurement of the model in use.
+  worth in RWF. Since the 2026-12-12 engine corrections that number is **not
+  distinguishable from zero** on 60 runs: the engine's value in this simulation
+  is in its buyer prices and routing, not in the freshness estimate. It is an
+  outcome of the world model, not a measurement of the model in use.
 - The dataset's photo conditions differ from a live market (lighting, backgrounds,
   hands, bags). The training uses phone-style augmentation, but a real-photo check
   on a handful of market photos is still worth doing and is not in this run.

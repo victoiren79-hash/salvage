@@ -7,20 +7,20 @@
   },
   "n_runs": 60,
   "no_model": {
-    "revenue_mean": 138127.0,
-    "binned_mean": 130.87,
-    "gain_vs_baseline_pct": -5.32
+    "revenue_mean": 167114.12,
+    "binned_mean": 38.71,
+    "gain_vs_baseline_pct": 14.55
   },
   "real_model": {
-    "revenue_mean": 151696.48,
-    "binned_mean": 108.2,
-    "gain_vs_baseline_pct": 3.98
+    "revenue_mean": 166771.02,
+    "binned_mean": 60.84,
+    "gain_vs_baseline_pct": 14.31
   },
   "oracle": {
-    "revenue_mean": 147865.85,
-    "binned_mean": 106.77,
-    "gain_vs_baseline_pct": 1.35
+    "revenue_mean": 169798.52,
+    "binned_mean": 40.58,
+    "gain_vs_baseline_pct": 16.39
   },
-  "model_worth_rwf_vs_no_model": 13569.48,
-  "headline": "In the earlier design, across 60 simulated vendors, each followed for 14 days, giving the engine the photo check's probabilities was worth 13,569 RWF per vendor over assuming every batch is deteriorating, and telling it the true condition every time did not earn more: it made 3,831 RWF less in this simulation."
+  "model_worth_rwf_vs_no_model": -343.1,
+  "headline": "In the earlier design, across 60 simulated vendors, each followed for 14 days, giving the engine the photo check's probabilities did not pay off: 343 RWF per vendor less than assuming every batch is deteriorating, and telling it the true condition every time was worth 3,028 RWF more."
 }

@@ -7,12 +7,12 @@
   },
   "n_runs": 60,
   "cases": {
-    "nominal": 5.63,
-    "world_25pct_faster": 5.7,
-    "world_25pct_slower": 0.28,
-    "processor_pays_25pct_less": -5.32,
-    "processor_pays_25pct_more": 16.58
+    "nominal": 15.07,
+    "world_25pct_faster": 23.6,
+    "world_25pct_slower": 4.05,
+    "processor_pays_25pct_less": -6.13,
+    "processor_pays_25pct_more": 36.26
   },
-  "worst_case_gain_pct": -5.32,
-  "headline": "The gain does not survive every 25% error: when the processor pays 25% less than the engine assumes, the earlier design recovered 5.3% less than selling and binning."
+  "worst_case_gain_pct": -6.13,
+  "headline": "The gain does not survive every 25% error: when the processor pays 25% less than the engine assumes, the earlier design recovered 6.1% less than selling and binning."
 }

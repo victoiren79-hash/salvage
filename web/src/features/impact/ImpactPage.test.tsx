@@ -335,7 +335,9 @@ describe("Impact screen: what each figure is calculated from", () => {
     await renderImpact();
     expect(screen.getAllByText(/Average of each run's own gain/i)).toHaveLength(2);
     // Both statistics are named where they could be confused with each other.
-    expect(screen.getAllByText(/the two averages differ by \+\d\.\d%/i)).toHaveLength(2);
+    // The gap can be any signed percentage, so do not assume its width: at the
+    // seed committed on 2026-12-12 the two gaps are +18.0% and +11.6%.
+    expect(screen.getAllByText(/the two averages differ by [+-]\d+(\.\d+)?%/i)).toHaveLength(2);
     // The model table and the sensitivity grid compare averages instead.
     expect(
       screen.getByText(/compares the two averages, so it is not the same statistic as the cards above/i),

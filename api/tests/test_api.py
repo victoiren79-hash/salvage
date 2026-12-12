@@ -42,10 +42,12 @@ class TestHealthAndConfig:
 class TestBatches:
     def test_seeded_stock_is_sorted_by_money_at_risk(self, client):
         body = client.get("/batches").json()
-        assert [b["batch_id"] for b in body["batches"]] == ["b_001", "b_002", "b_003"]
         assert body["sort"] == "Most money at risk from waiting one day, highest first"
+        # The order is the money, not the batch number or the freshness label: the
+        # 20 kg deteriorating batch loses more per day than the 30 kg fresh one.
         losses = [b["loss_if_wait_1d_rwf"] for b in body["batches"]]
         assert losses == sorted(losses, reverse=True)
+        assert [b["batch_id"] for b in body["batches"]] == ["b_002", "b_001", "b_003"]
         assert body["money_at_risk_tomorrow_rwf"] == pytest.approx(sum(losses))
         assert all(b["best_move"] is not None for b in body["batches"])
         # Urgency is a money threshold, not a label.

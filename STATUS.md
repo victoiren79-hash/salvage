@@ -124,23 +124,58 @@ decisions worth knowing.
   - Not changed: `POST /simulate`, which nothing in the UI calls, runs the
     same earlier-design arm, and its response does not carry the `design`
     block.
+- **The engine's processor model was wrong, and the audit fixed it
+  (2026-12-12).** Two defects, both in `engine/salvage_engine/`:
+  - `processor_value` multiplied the buyer's flat price by the stall's
+    `price_factor` for the batch's *aged* belief, so a 640 RWF/kg offer was paid
+    as 326 RWF/kg for a batch certain to be deteriorating. `buyers.json` gives
+    each buyer one price, and `feed_value` already treated its price as flat.
+    The price factor now applies only to the stall, where it means "the share of
+    the normal price a market customer pays for soft produce". The pickup lag
+    still matters, as acceptance odds: the buyer inspects at pickup and declines
+    a batch that has gone severely spoiled.
+  - The processor's eligibility gate aged the belief by the pickup lag and then
+    compared *that* against the 15% severe limit, so a confirmed-deteriorating
+    batch read 40% severe after one day and was refused at every quantity, while
+    `buyers.json` says it accepts `fresh` and `deteriorating`. Eligibility and
+    safety are now judged on the condition the batch is in; the forecast is
+    priced, not gated on.
+  - Consequence, regenerated from the corrected engine (still byte-identical on
+    a rerun): **+22.5%** income vs sell-and-bin (was +9.6%); **61.2%** less
+    binned (was 31.8%); **+14.4%** vs discount-by-feel (was +2.8%);
+    misspecification worst case **−6.1%** (was −5.3%); the photo check's worth is
+    now **not distinguishable from zero** (−343 RWF, was 13,569). The gain is
+    larger because a configured buyer is reachable, not because the numbers
+    flattered us; it collapses to a 6.1% loss if the processor pays a quarter
+    less. Every doc, demo figure and the Impact screen's files were regenerated
+    together.
+- **Reading freshness is worth little in this world model; choosing the route is
+  worth most of the gain.** With the processor reachable, the simulated arm
+  routes 58% of batches to it. A perfect condition earns only about 1.7% more
+  than the real model's probabilities, inside the sampling error of 60 runs.
+  That is the corrected engine's honest answer and it is reported rather than
+  hidden; what the engine contributes is the buyer prices and the routing, not
+  the label.
 - **The simulation overstated every Salvage figure until 2026-12-11.** It
   offered each batch only on its arrival day, so unsold stock was written off
   as waste; and it counted binned kilograms after emptying the batch, so they
   were lost. Both are fixed in `sim/sim/simulate.py` (`_still_open`), with 15
   lifecycle regression tests, 10 of which fail on the old loop. Corrected
-  headline against the old one: **+9.6%** income vs sell-and-bin (was +34.4%);
-  **+2.8%** vs discount-by-feel (was +28.0%); **31.8%** less binned (was
-  24.9%); misspecification worst case **−5.3%** (was +19.8%); model worth
-  **13,569 RWF** per vendor-run of 14 days (was 26,838). All of it simulated,
-  none of it measured. See "What the simulation does not show" in the README.
-- **A perfect classifier does not out-earn the real one in this world model.**
-  The real model's edge sits entirely on soft produce it misreads as fresh,
-  which reaches a simulated processor that pays a flat price without inspecting
-  it. The engine's 3-day retail window also biases it toward bulk routes (a
-  40 kg batch known to be fresh goes to the processor by 209 RWF; over 14 days
-  the stall pays 3,181 RWF more). Neither is changed: both are modelling
-  decisions, listed under Next.
+  headline at the time: +9.6% income vs sell-and-bin (was +34.4%); +2.8% vs
+  discount-by-feel (was +28.0%); 31.8% less binned (was 24.9%); misspecification
+  worst case −5.3% (was +19.8%). All of it simulated, none of it measured. The
+  2026-12-12 engine fix superseded these figures; the entry is kept because the
+  sequence is the point.
+- **A perfect condition still does not out-earn the real one by much.** The
+  earlier explanation here — that the real model's edge was an artefact of a
+  processor paying without inspecting produce — no longer applies, because the
+  processor is now gated on the batch's condition and pays for the share it
+  expects to accept at pickup. The corrected result is that all three arms
+  (no model, the photo check, a perfect condition) land within about 2% of each
+  other. The engine's 3-day retail window still biases it toward bulk routes,
+  and a batch under the processor's 20 kg minimum can only be emptied at the
+  stall, which is why a correctly-read *fresh* small batch can be left unsold at
+  the horizon. Both are modelling decisions, listed under Next.
 - **Sell-through is per stage.** The build plan's placeholder table had one
   discount boost for all stages; the simulation showed that makes discounting
   always beat full price and the freshness belief irrelevant. Changed to a

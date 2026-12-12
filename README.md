@@ -114,58 +114,70 @@ benchmark of the earlier design, and the Impact screen says so first.
 
 | | Baseline: sell and bin | Rule of thumb: discount when soft | **Earlier design** |
 |---|---|---|---|
-| Income per vendor over 14 days | 132,322 RWF | 139,864 RWF | **141,404 RWF** |
-| Kg binned per vendor over 14 days | 161 kg | 142 kg | **110 kg** |
+| Income per vendor over 14 days | 132,322 RWF | 139,864 RWF | **156,097 RWF** |
+| Kg binned per vendor over 14 days | 161 kg | 142 kg | **63 kg** |
 
 Income is stall sales plus bulk sales. Each run follows one vendor for 14 days,
 so the RWF figures are for a fortnight, not a week.
 
-- **+9.6%** income vs sell-and-bin, averaged run by run. The
-  spread is wide (5th–95th percentile: **−18.15% to +43.28%**), so the earlier
-  design earns less than sell-and-bin in more than one run in twenty. As a ratio
-  of the two averages the gain is +6.9%.
-- **31.8%** less produce binned than sell-and-bin (5th–95th percentile: +2.41%
-  to +65.56%).
-- Only **+2.8%** income vs a vendor who simply discounts soft produce by 20%
-  (5th–95th percentile: −22.33% to +35.32%), with **21.7%** less binned. Most of
-  what the earlier design adds over that simple rule is less produce binned,
-  not more income.
+- **+22.5%** income vs sell-and-bin, averaged run by run. The
+  spread is wide (5th–95th percentile: **−10.68% to +74.80%**), so the earlier
+  design earns less than sell-and-bin in some runs. As a ratio of the two
+  averages the gain is +18.0%.
+- **61.2%** less produce binned than sell-and-bin (5th–95th percentile: +25.9%
+  to +92.8%).
+- **+14.4%** income vs a vendor who simply discounts soft produce by 20%
+  (5th–95th percentile: −15.3% to +53.9%), with **56.0%** less binned.
 - The gain does **not** survive every misspecification (60 vendor-runs): if the
-  processor pays 25% less than assumed, the earlier design earns **5.3% less**
-  than selling and binning; if produce spoils 25% more slowly than assumed, the
-  gain nearly vanishes (+0.3%). Both hold on five other seeds at 200 vendor-runs
-  each (−3.3% to −5.3%, and −0.1% to +2.3%).
-- In the earlier design the photo check is worth **13,569 RWF per vendor-run**
-  (14 days) over assuming every batch is deteriorating (60 vendor-runs;
-  14,700–17,500 RWF on five other seeds at 200 vendor-runs each). Told the
-  **true** condition of every batch, treated as certain, the engine did *not*
-  earn more than with the real classifier in this simulation: it earned 3,831
-  RWF less here and 2,600–4,400 RWF less on every other seed tried. That arm is
-  the closest match in the simulation to the app, which gives the engine one
-  condition, the vendor's. It assumes that condition is always right and the
-  top recommendation is always followed, so it is not a result for the app.
+  processor pays 25% less than assumed, the earlier design earns **6.1% less**
+  than selling and binning. If produce spoils 40% faster in the simulated world
+  than in the assumptions (+23.6%) or 40% slower (+4.1%), the gain shrinks but
+  holds. See the sensitivity table on the Impact screen.
+- In the earlier design the photo check is worth **about nothing** per vendor-run
+  over assuming every batch is deteriorating (60 vendor-runs: **−343 RWF**,
+  within noise). Told the **true** condition of every batch the engine earns
+  more than either. This is the corrected result and it is not flattering: with
+  the processor reachable and fairly priced, the engine's bulk routes carry the
+  gain, and the freshness reading adds little. See
+  [what the simulation does not show](#what-the-simulation-does-not-show).
+
+> **These figures changed on 2026-12-12.** The audit found two defects in the
+> engine's processor model: its flat offer was being discounted by the stall's
+> soft-produce price factor, and a confirmed-deteriorating batch was refused the
+> processor entirely because the gate aged the belief before comparing it. Both
+> are fixed, and every number above is regenerated from the corrected engine
+> (the run is still reproducible byte for byte). The earlier figures — +9.6%
+> income, 31.8% less binned, a model worth 13,569 RWF — came from an engine that
+> could barely use its only bulk buyer. The direction of the change is what the
+> fix implies: with a reachable processor the simulated gain is larger and
+> depends on the processor's price, which the sensitivity table shows.
 
 ### What the simulation does not show
 
 An earlier version of this simulation offered each batch for sale only on its
 arrival day. That wrote off most unsold stock as waste and inflated every Salvage
-figure (it reported +34.4%). It is fixed, and the numbers above are the corrected
-ones. Three limits of the world model still matter when reading them:
+figure (it reported +34.4%). It is fixed. Four limits of the world model still
+matter when reading the numbers above:
 
+- **The gain is mostly a bulk-routing gain, not a freshness-reading gain.**
+  With the processor reachable, the simulated arm sends 58% of batches to it and
+  takes most of its income there. A perfect classifier earns about the same as
+  the real one, and the real one is worth no more than assuming every batch is
+  deteriorating. What the engine contributes is *where to send the produce*, and
+  its buyer prices, not its freshness estimate.
 - **It does not show that reading freshness adds income beyond a simple
-  discount rule.** With perfect information the same engine earned about 2–3%
-  less than the rule of thumb (five seeds, 400 vendor-runs each).
-- **The simulated processor never inspects produce.** It pays its flat price for
-  any batch it is offered. The real classifier's edge over a perfect one comes
-  entirely from soft produce it misreads as fresh: that produce reaches the
-  processor at about 590 RWF/kg, where the engine, told the truth, would keep it
-  on a slow discounted stall sale worth about 250 RWF/kg. That is leniency in
-  the world model, not a virtue of the classifier.
+  discount rule** beyond the +14.4% above, and most of that is the bulk route
+  the rule of thumb never uses (the rule only discounts; it never reroutes).
+- **The simulated processor inspects only through the pickup lag.** It pays its
+  flat price for the share of the batch expected to still be acceptable after
+  the lag, and it is gated on the batch's condition today. It does not model a
+  buyer rejecting a specific load, haggling, or paying by quality grade.
 - **The engine's retail window is shorter than the vendor's.** The engine values
   a stall sale over 3 days and counts whatever is unsold as nothing, but the
-  simulated vendor sells for 14 days. That biases it toward bulk routes: a 40 kg
-  batch known to be fresh is sent to the processor by a 209 RWF margin, and would
-  stay on the stall for 3,181 RWF more if valued over the fortnight.
+  simulated vendor sells for 14 days. That biases it toward bulk routes. It is
+  also why a batch under the processor's 20 kg minimum, correctly read as fresh,
+  can be left unsold at the horizon: the stall is the only route and 3 days of
+  full-price selling may not clear it.
 
 The arms share stock but not random draws, and the sensitivity, misspecification
 and value-of-model figures come from 60 vendor-runs, so each of those carries a

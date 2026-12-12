@@ -116,48 +116,50 @@ them. The simulation is designed to be argued with:
 - **The classifier's real confusion matrix** drives the belief the engine is
   given, so the result already includes the model's mistakes. A separate
   analysis on 60 vendor-runs compares no model / this model / an oracle: in
-  that design the photo check is worth about **13,569 RWF per vendor-run**
-  (14 days) over assuming every batch is deteriorating.
+  that design the photo check is worth **nothing measurable** over assuming
+  every batch is deteriorating (**−343 RWF** per vendor-run, inside the sampling
+  error).
 - **Misspecification test**: the world moves by ±25% while the engine keeps its
   nominal assumptions. The gain does **not** survive all of them: with the
-  processor paying 25% less, the earlier design recovers **5.3% less** than
+  processor paying 25% less, the earlier design recovers **6.1% less** than
   selling and binning.
 - **Sensitivity table**: how fast produce spoils, how much a discount lifts
   sales and the processor price are each swept, with every arm and the engine's
   own expectations meeting the changed world.
 
 Headline, across 1,000 simulated vendor-runs: the earlier design earns
-**+9.6%** more than sell-and-bin on average (5th–95th percentile −18.15% to
-+43.28%) and bins **31.8%** less. Against the discount-by-feel vendor it is
-**+2.8%** on income and 21.7% less binned. These are simulation outcomes for
+**+22.5%** more than sell-and-bin on average (5th–95th percentile −10.68% to
++74.80%) and bins **61.2%** less. Against the discount-by-feel vendor it is
+**+14.4%** on income and **56.0%** less binned. These are simulation outcomes for
 that design under placeholder prices, not measurements from vendors and not a
 result for the app as it now works.
 
 Two results are worth calling out because they are the opposite of flattering.
 
-**The first published numbers were an artefact of a bug.** The simulation used
-to offer each batch on its arrival day only, so unsold stock was written off as
-waste and bulk routes looked far better than the stall. It reported +34.4%. With
-the lifecycle fixed the gain is +9.6% and the misspecification claim reversed.
-The smaller number is the honest one.
+**The first published numbers were an artefact of a bug, and so were the
+second.** The simulation used to offer each batch on its arrival day only, so
+unsold stock was written off as waste and bulk routes looked far better than the
+stall. It reported +34.4%. Fixing the lifecycle gave +9.6%. Then the functional
+audit found two defects in the *engine's* processor model: its flat offer was
+discounted by the stall's soft-produce price factor, and a batch confirmed
+deteriorating was refused the processor entirely because the gate aged the
+belief before comparing it. With both fixed the same simulation gives **+22.5%**.
+The direction is what the fix implies — an engine that could barely use its only
+bulk buyer understated by construction. The number is larger, but it is larger
+because a configured buyer is now reachable, and the sensitivity table shows it
+collapses to a **6.1% loss** if the processor pays a quarter less.
 
-**A perfect classifier did not beat the real one.** Told the true stage of every
-batch, the same engine earned about 3,800 RWF per vendor-run *less* than with
-the real classifier, and 2–3% less than the rule of thumb. That arm is the
-closest thing in the simulation to the app, which gives the engine one
-condition treated as certain, the one the vendor confirmed. It assumes that
-condition is always right and the top recommendation is always followed. How
-often a vendor confirms correctly has not been measured, so it is a limit, not
-a result for the app. The gap sits entirely on soft produce: the real model
-misreads about a fifth of it as fresh, which
-sends it to a simulated processor that pays its flat price without inspecting
-anything. Told the truth, the engine's own safety gate keeps soft produce on a
-slow discounted stall sale. The edge is leniency in the world model, not skill in
-the classifier, and it points at two things to fix: buyers that inspect produce,
-and the engine's 3-day retail window, which counts unsold stock as nothing while
-the vendor goes on selling for a fortnight.
+**Reading freshness is worth little; choosing the route is worth a lot.** Told
+the true stage of every batch, the engine earns only about 1.7% more than with
+the real classifier — inside the sampling error of 60 runs. The gain comes from
+sending produce to the processor at its price rather than letting it rot at the
+stall, and from the discount schedule, not from the label. That is an honest and
+slightly uncomfortable finding: the vision model is the least valuable part of
+the decision. It is reported here rather than buried, because the product's
+claim is a better *decision*, and this is what the simulation says about where
+the decision's value comes from.
 
-A third result, from the same simulation, changed the design itself. Our first
+A fourth result, from the same simulation, changed the design itself. Our first
 simulation run had the engine *underperform* a no-model baseline. The cause was
 the
 build plan's placeholder sell-through table: its discount boost was the same for
