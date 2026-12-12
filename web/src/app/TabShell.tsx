@@ -1,5 +1,8 @@
+import { useCallback, useState } from "react";
 import { NavLink, Outlet } from "react-router";
 import { useServerWarmup, WarmupNotice } from "../lib/warmup";
+import { clearSession, readSession, type Session } from "../api/session";
+import { SignInPage } from "../features/auth/SignInPage";
 
 type Tab = {
   to: string;
@@ -52,11 +55,32 @@ const TABS: Tab[] = [
 ];
 
 export function TabShell() {
+  const [session, setSession] = useState<Session | null>(() => readSession());
   const warmup = useServerWarmup();
+
+  const signedOut = useCallback(() => {
+    clearSession();
+    setSession(null);
+  }, []);
+
+  if (session === null) {
+    return <SignInPage onSignedIn={setSession} />;
+  }
+
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col">
-      <header className="border-b border-line bg-paper px-4 py-3">
+      <header className="flex items-center justify-between border-b border-line bg-paper px-4 py-3">
         <span className="text-lg font-bold tracking-tight text-brand">Salvage</span>
+        <div className="flex items-center gap-3">
+          {session.name && <span className="text-xs text-ink-muted">{session.name}</span>}
+          <button
+            type="button"
+            onClick={signedOut}
+            className="text-xs font-semibold text-ink-muted underline"
+          >
+            Sign out
+          </button>
+        </div>
       </header>
       <main className="flex-1 px-4 pt-4 pb-[calc(72px+env(safe-area-inset-bottom))]">
         <div className="mb-3">

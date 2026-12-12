@@ -1,5 +1,8 @@
+from collections.abc import Iterator
+
 from fastapi import APIRouter, Depends, Query, Request
 
+from .. import db
 from ..config import Config
 from ..errors import api_error
 from ..schemas import (
@@ -20,7 +23,8 @@ from ..service import (
     strategy_label,
     value_at,
 )
-from ..store import Batch, BatchAlreadyHandled, BatchRemoved, Store
+from ..auth import Vendor, current_vendor
+from ..store import Batch, BatchAlreadyHandled, BatchNotFound, BatchRemoved, Store
 from . import error_responses
 
 router = APIRouter(prefix="/batches", tags=["batches"])
@@ -37,8 +41,23 @@ licence for the number to have changed.
 """
 
 
-def get_store(request: Request) -> Store:
-    return request.app.state.store
+def get_store(request: Request, vendor: Vendor = Depends(current_vendor)) -> Iterator[Store]:
+    """This vendor's store, on a connection owned by this request.
+
+    Every handler depends on this, so no path reads or writes a batch without the
+    owner in the query. The connection is opened here and closed when the request
+    ends: FastAPI runs sync handlers on a threadpool, so a shared connection would
+    have to be thread-safe and could carry a half-finished transaction forward.
+    """
+    connection = db.open_for_request(request.app.state.db_path, uri=request.app.state.db_uri)
+    try:
+        yield Store(
+            connection,
+            vendor.vendor_id,
+            human_check_below=request.app.state.human_check_below,
+        )
+    finally:
+        connection.close()
 
 
 def get_config(request: Request) -> Config:
@@ -46,13 +65,14 @@ def get_config(request: Request) -> Config:
 
 
 def batch_or_404(store: Store, batch_id: str) -> Batch:
-    """A batch the vendor can still address. A removed one is 410, not 404.
+    """The vendor's batch. Someone else's is 404, not 403.
 
-    The distinction matters to the vendor: "gone" means the app lost it, "removed"
-    means they deleted it (or removed a demo batch) and can see that in the history.
+    A 403 would confirm the id exists; 404 gives a caller who guessed nothing. A
+    removed batch is 410, because "removed" and "never existed" are different
+    things to the vendor who removed it.
     """
     try:
-        batch = store.get_live(batch_id)
+        batch = store.get(batch_id)
     except BatchRemoved:
         api_error(410, "batch_removed", f"{batch_id} was removed. Its history is still available.")
     if batch is None:
@@ -309,13 +329,14 @@ def remove_batch(
     responses=error_responses(404),
 )
 def get_batch_history(batch_id: str, store: Store = Depends(get_store)) -> BatchHistoryOut:
-    batch = store.batches.get(batch_id)
-    if batch is None:
+    try:
+        events = store.history(batch_id)
+    except BatchNotFound:
         api_error(404, "batch_not_found", f"No batch {batch_id}.")
     return BatchHistoryOut(
         batch_id=batch_id,
         events=[
             BatchEventOut(at=event["at"], kind=event["kind"], detail=event.get("detail", {}))
-            for event in batch.history
+            for event in events
         ],
     )

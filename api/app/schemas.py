@@ -23,10 +23,32 @@ StrategyId = Literal[
 ]
 
 
+class VendorIn(BaseModel):
+    """Register a vendor. The name is for display; the token is what authenticates."""
+
+    name: str = Field(min_length=1, max_length=120, description="Display name, e.g. 'Mukamana stall'.")
+
+
+class VendorOut(BaseModel):
+    vendor_id: str
+    name: str
+    token: str = Field(
+        description=(
+            "Bearer token, shown once. Store it on the device: only its hash is kept, "
+            "so it cannot be recovered if lost."
+        )
+    )
+
+
 class HealthOut(BaseModel):
+    """Readiness, not just liveness: does the model load, and can the database answer."""
+
     status: Literal["ok"] = "ok"
     version: str
     model_loaded: bool
+    storage_ready: bool = Field(
+        description="False when the database cannot answer a query, even if the process is up."
+    )
 
 
 class StageProbs(BaseModel):
@@ -380,7 +402,15 @@ class SimulateIn(BaseModel):
         default=1.0, gt=0, le=5, description="Multiplies the sell-through boost of every discount."
     )
     processor_price_rwf_per_kg: float | None = Field(default=None, ge=0, le=100000)
-    n_runs: int = Field(default=200, ge=1, le=1000)
+    n_runs: int = Field(
+        default=200,
+        ge=1,
+        le=400,
+        description=(
+            "How many vendor-days to simulate. Capped at 400 (app.throttle.MAX_N_RUNS): one run "
+            "already costs seconds of a core, and /simulate needs no credential."
+        ),
+    )
 
 
 class SimulateOut(BaseModel):

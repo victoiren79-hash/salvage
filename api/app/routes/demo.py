@@ -70,4 +70,12 @@ def require_demo_token(x_demo_token: str | None = Header(default=None)) -> None:
     },
 )
 def reset_demo(store: Store = Depends(get_store)) -> DemoResetOut:
-    return DemoResetOut(batches=store.reset())
+    """Re-mark the sample stock unhandled and withdraw the actions recorded on it.
+
+    The demo batches are no longer re-created (they are seeded once, at start), so
+    this is the reset that matters: it clears the *session* the demo depends on
+    without touching the vendor's own batches.
+    """
+    store.clear_demo_ledger()
+    live = [batch for batch in store.list_sorted() if batch.is_demo]
+    return DemoResetOut(batches=len(live))

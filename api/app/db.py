@@ -1,0 +1,256 @@
+"""SQLite storage: schema, migrations, and connection handling.
+
+The audit found the store was a Python dict: restarting the API lost every batch
+and every recorded action, and a second worker saw a different set of records.
+This module replaces that with a file-backed database, using only the standard
+library's `sqlite3` (no new dependency).
+
+Three things it is careful about:
+
+* **Durability.** WAL journalling and `synchronous=FULL` mean a committed write
+  survives a restart, and a reader never sees a half-written transaction.
+* **Concurrency.** One connection per request, with a busy timeout, so two
+  simultaneous writers queue instead of failing. The single-writer lock SQLite
+  takes is what makes the id allocator safe now that it is in the database.
+* **Migrations.** `schema_version` records what has been applied, and each step
+  runs in its own transaction. A database from an older build is brought forward
+  rather than read as if it were current, and an unknown newer version is refused
+  instead of being silently misread.
+"""
+
+from __future__ import annotations
+
+import os
+import sqlite3
+import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+
+SCHEMA_VERSION = 1
+"""Bumped whenever a migration is added to `_MIGRATIONS`."""
+
+DEFAULT_DATA_DIR = Path(__file__).resolve().parents[2] / "data"
+
+
+def data_dir() -> Path:
+    return Path(os.environ.get("SALVAGE_DATA_DIR", DEFAULT_DATA_DIR))
+
+
+def database_path() -> Path:
+    """The SQLite file, or `:memory:` when the caller asked for no persistence.
+
+    `SALVAGE_DB_PATH=:memory:` is what the tests use by default: each app gets a
+    fresh schema and nothing touches the developer's data directory.
+    """
+    explicit = os.environ.get("SALVAGE_DB_PATH")
+    if explicit:
+        return Path(explicit)
+    return data_dir() / "salvage.db"
+
+
+# Each migration is (version, [statements]). Applied in order, in one transaction each.
+_MIGRATIONS: list[tuple[int, list[str]]] = [
+    (
+        1,
+        [
+            """
+            CREATE TABLE vendors (
+                vendor_id   TEXT PRIMARY KEY,
+                name        TEXT NOT NULL,
+                token_hash  TEXT NOT NULL UNIQUE,
+                created_at  TEXT NOT NULL
+            )
+            """,
+            """
+            CREATE TABLE batches (
+                batch_id        TEXT NOT NULL,
+                vendor_id       TEXT NOT NULL REFERENCES vendors(vendor_id) ON DELETE CASCADE,
+                qty_kg          REAL NOT NULL CHECK (qty_kg > 0),
+                mold_flag       INTEGER NOT NULL,
+                photo_key       TEXT,
+                created_on      TEXT NOT NULL,
+                source          TEXT NOT NULL CHECK (source IN ('ai_scan', 'manual')),
+                confirmed_stage TEXT,
+                confirmed_at    TEXT,
+                stage_probs     TEXT,
+                ai_stage        TEXT,
+                ai_confidence   REAL,
+                needs_human_check INTEGER,
+                handled_at      TEXT,
+                handled_strategy TEXT,
+                is_demo         INTEGER NOT NULL DEFAULT 0,
+                removed         INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (vendor_id, batch_id)
+            )
+            """,
+            "CREATE INDEX batches_by_vendor ON batches(vendor_id, removed)",
+            """
+            CREATE TABLE events (
+                id        INTEGER PRIMARY KEY AUTOINCREMENT,
+                vendor_id TEXT NOT NULL,
+                batch_id  TEXT NOT NULL,
+                at        TEXT NOT NULL,
+                kind      TEXT NOT NULL,
+                detail    TEXT NOT NULL,
+                FOREIGN KEY (vendor_id, batch_id) REFERENCES batches(vendor_id, batch_id) ON DELETE CASCADE
+            )
+            """,
+            "CREATE INDEX events_by_batch ON events(vendor_id, batch_id, id)",
+            """
+            CREATE TABLE actions (
+                id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                batch_id    TEXT NOT NULL,
+                vendor_id   TEXT NOT NULL,
+                strategy    TEXT NOT NULL,
+                label       TEXT,
+                net_value   REAL,
+                handled_at  TEXT NOT NULL,
+                assumptions TEXT NOT NULL,
+                what_if     INTEGER NOT NULL DEFAULT 0,
+                reversed    INTEGER NOT NULL DEFAULT 0,
+                FOREIGN KEY (vendor_id, batch_id) REFERENCES batches(vendor_id, batch_id) ON DELETE CASCADE
+            )
+            """,
+            "CREATE INDEX actions_by_vendor ON actions(vendor_id, reversed)",
+            """
+            CREATE TABLE id_counters (
+                vendor_id   TEXT PRIMARY KEY,
+                next_number INTEGER NOT NULL
+            )
+            """,
+        ],
+    ),
+]
+
+
+def _current_version(connection: sqlite3.Connection) -> int:
+    row = connection.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='schema_version'").fetchone()
+    if row is None:
+        return 0
+    found = connection.execute("SELECT version FROM schema_version").fetchone()
+    return int(found["version"]) if found else 0
+
+
+def migrate(connection: sqlite3.Connection) -> None:
+    """Bring the database to `SCHEMA_VERSION`, or refuse a version it does not know."""
+    connection.row_factory = sqlite3.Row
+    version = _current_version(connection)
+    if version > SCHEMA_VERSION:
+        raise RuntimeError(
+            f"database schema is version {version}, newer than this build's {SCHEMA_VERSION}; "
+            "run the matching application version"
+        )
+    if version == 0:
+        with connection:
+            connection.execute("CREATE TABLE schema_version (version INTEGER NOT NULL)")
+            connection.execute("INSERT INTO schema_version (version) VALUES (0)")
+        version = 0
+
+    for target, statements in _MIGRATIONS:
+        if target <= version:
+            continue
+        with connection:
+            for statement in statements:
+                connection.execute(statement)
+            connection.execute("UPDATE schema_version SET version = ?", (target,))
+        version = target
+
+
+def in_memory_uri() -> str:
+    """A fresh shared-cache in-memory database name.
+
+    Unique per app, because a fixed name would make two apps in one process share
+    a database: tests would leak rows into each other, and a second `create_app()`
+    would see the first one's vendors.
+    """
+    return f"file:salvage-{uuid.uuid4().hex}?mode=memory&cache=shared"
+
+
+def connect(path: Path | None = None, *, uri: str | None = None) -> sqlite3.Connection:
+    """A configured connection.
+
+    `:memory:` becomes a real URI (`file:...?mode=memory&cache=shared`) rather than
+    the bare string, because a plain `:memory:` database belongs to one connection:
+    each request's fresh connection would see an empty schema. The shared-cache form
+    gives every connection to *this app* the same in-process database, which never
+    touches disk.
+
+    `check_same_thread=False` because FastAPI runs sync handlers in a worker
+    threadpool. That is only safe because every write goes through `transaction()`,
+    which takes SQLite's write lock, and each request has its own connection.
+    """
+    target = path or database_path()
+    if uri is not None or str(target) == ":memory:":
+        connection = sqlite3.connect(
+            uri or in_memory_uri(), uri=True, timeout=15.0, isolation_level=None, check_same_thread=False
+        )
+    else:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        connection = sqlite3.connect(
+            str(target), timeout=15.0, isolation_level=None, check_same_thread=False
+        )
+    connection.row_factory = sqlite3.Row
+    connection.execute("PRAGMA foreign_keys = ON")
+    if str(target) != ":memory:" and uri is None:
+        # WAL lets a reader run while a writer commits; FULL makes a commit durable.
+        connection.execute("PRAGMA journal_mode = WAL")
+        connection.execute("PRAGMA synchronous = FULL")
+    connection.execute("PRAGMA busy_timeout = 15000")
+    return connection
+
+
+def open_for_request(path: str | Path, *, uri: str | None = None) -> sqlite3.Connection:
+    """A connection for one request, closed by the caller.
+
+    A pooled connection would be reused across threads; a fresh one per request is
+    cheap for SQLite (microseconds) and cannot leak a half-finished transaction
+    into the next request. `uri` carries the app's in-memory database name, so
+    every request to a test app reaches the same in-process schema.
+    """
+    return connect(Path(path), uri=uri)
+
+
+def is_reachable(path: str | Path, *, uri: str | None = None) -> bool:
+    """Whether the database can actually answer a query right now.
+
+    Opening a connection is not enough: SQLite connects lazily, so a missing or
+    corrupt file only fails when a statement runs. This reads one row from the
+    schema table, which is the smallest query that proves the file is a database
+    this build understands.
+    """
+    try:
+        connection = connect(Path(path), uri=uri)
+    except sqlite3.Error:
+        return False
+    try:
+        row = connection.execute("SELECT version FROM schema_version").fetchone()
+        return row is not None
+    except sqlite3.Error:
+        return False
+    finally:
+        connection.close()
+
+
+@contextmanager
+def transaction(connection: sqlite3.Connection) -> Iterator[sqlite3.Connection]:
+    """Run a group of statements atomically, and re-entrantly.
+
+    Explicit `BEGIN IMMEDIATE` takes the write lock up front, so a transaction that
+    is going to write fails on contention at the start rather than partway through.
+
+    Re-entrant because one repository function may call another: SQLite has no
+    nested transactions, so an inner block joins the outer one, the outermost
+    commit is the only commit, and an exception anywhere rolls all of it back.
+    """
+    if connection.in_transaction:
+        yield connection
+        return
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        yield connection
+    except BaseException:
+        connection.execute("ROLLBACK")
+        raise
+    else:
+        connection.execute("COMMIT")

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import os
+import sqlite3
+from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -10,12 +12,16 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import __version__
+from . import __version__, auth, db, repository
 from .config import load_config
-from .errors import http_exception_handler, validation_exception_handler
+from .errors import (
+    http_exception_handler,
+    storage_exception_handler,
+    validation_exception_handler,
+)
 from .inference import PhotoClassifier
-from .routes import batches, config, demo, health, impact, scan, simulate
-from .store import Store
+from .routes import batches, config, demo, health, impact, scan, simulate, vendors
+from .seed_loader import load_seed
 
 DEFAULT_CORS_ORIGINS = ("http://localhost:5173", "http://127.0.0.1:5173")
 
@@ -34,6 +40,10 @@ Numbers to know before reading any response:
   never the estimate; an estimate without a confirmation is refused with
   `batch_unconfirmed`.
 * Every failure has one body: `{"detail": {"code": ..., "message": ...}}`.
+
+**Authentication.** Everything under `/batches` and `/impact` needs a vendor
+token: register with `POST /vendors` and send `Authorization: Bearer <token>`.
+A vendor can only reach its own batches; knowing another id does not help.
 """
 
 
@@ -44,22 +54,60 @@ def cors_origins() -> list[str]:
     return [origin.strip() for origin in raw.split(",") if origin.strip()]
 
 
-def create_app() -> FastAPI:
+def _flags(value: str | None) -> bool:
+    return (value or "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def create_app(*, database: Path | None = None) -> FastAPI:
     app = FastAPI(title="Salvage API", version=__version__, description=DESCRIPTION)
     app.state.config = load_config()
-    app.state.store = Store(human_check_below=app.state.config.assumptions.human_check_below_confidence)
+
+    db_path = database if database is not None else db.database_path()
+    memory_uri = db.in_memory_uri() if str(db_path) == ":memory:" else None
+    startup = db.connect(db_path, uri=memory_uri)
+    db.migrate(startup)
+    app.state.db_path = db_path
+    app.state.db_uri = memory_uri
+
+    # The demo vendor carries the sample inventory. Anonymous access to it is
+    # opt-in, because a public deployment must not be open by default.
+    app.state.allow_anonymous = _flags(os.environ.get("SALVAGE_ALLOW_ANONYMOUS"))
+    demo_token = auth.ensure_demo_vendor(startup)
+    app.state.demo_token = demo_token
+    app.state.demo_vendor_id = auth.DEMO_VENDOR_ID
+
+    # The sample stock exists once, for the demo vendor, and is never duplicated.
+    seed_entries = [
+        {
+            "batch_id": entry["batch_id"],
+            "qty_kg": entry["qty_kg"],
+            "mold_flag": entry["mold_flag"],
+            "source": entry.get("source", "ai_scan"),
+            "stage_probs": entry.get("stage_probs"),
+            "confirmed_stage": entry.get("confirmed_stage"),
+        }
+        for entry in load_seed().get("batches", [])
+    ]
+    if seed_entries:
+        repository.seed_demo_batches(startup, auth.DEMO_VENDOR_ID, seed_entries, now=datetime.now(UTC))
+
     artifacts = Path(__file__).resolve().parents[2] / "ml" / "artifacts"
     app.state.inference = PhotoClassifier.load(artifacts)
+    app.state.human_check_below = app.state.config.assumptions.human_check_below_confidence
     app.add_middleware(
         CORSMiddleware,
         allow_origins=cors_origins(),
-        allow_methods=["GET", "POST"],
+        allow_methods=["GET", "POST", "PATCH", "DELETE"],
         allow_headers=["*"],
     )
     app.add_exception_handler(StarletteHTTPException, http_exception_handler)
     app.add_exception_handler(RequestValidationError, validation_exception_handler)
-    for module in (health, config, scan, batches, impact, simulate, demo):
+    app.add_exception_handler(sqlite3.Error, storage_exception_handler)
+    for module in (health, config, vendors, scan, batches, impact, simulate, demo):
         app.include_router(module.router)
+    # Kept open: a shared in-memory database exists only while a connection to it
+    # does, so this is the anchor for the test runs that use `:memory:`.
+    app.state.anchor = startup
     return app
 
 

@@ -1,3 +1,5 @@
+import { authHeaders } from "./session";
+
 export const API_BASE_URL: string = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 
 export class ApiError extends Error {
@@ -33,8 +35,19 @@ async function parseError(response: Response): Promise<ApiError> {
   return new ApiError("http_error", "Request failed", response.status);
 }
 
+/**
+ * Every request carries the vendor's token when there is one.
+ *
+ * Centralised on purpose: the audit found calls that would have been unauthenticated
+ * even if a token had existed, had each caller added the header itself. One helper
+ * means there is no call site to forget.
+ */
+function headers(extra: Record<string, string> = {}): Record<string, string> {
+  return { ...authHeaders(), ...extra };
+}
+
 export async function apiGet<T>(path: string): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`, { headers: { Accept: "application/json" } });
+  const response = await fetch(`${API_BASE_URL}${path}`, { headers: headers({ Accept: "application/json" }) });
   if (!response.ok) throw await parseError(response);
   return (await response.json()) as T;
 }
@@ -42,7 +55,7 @@ export async function apiGet<T>(path: string): Promise<T> {
 export async function apiPost<T>(path: string, body?: unknown): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${path}`, {
     method: "POST",
-    headers: { Accept: "application/json", "Content-Type": "application/json" },
+    headers: headers({ Accept: "application/json", "Content-Type": "application/json" }),
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!response.ok) throw await parseError(response);
@@ -51,7 +64,7 @@ export async function apiPost<T>(path: string, body?: unknown): Promise<T> {
 
 /** DELETE, for the endpoints that answer 204 with no body. */
 export async function apiDelete(path: string): Promise<void> {
-  const response = await fetch(`${API_BASE_URL}${path}`, { method: "DELETE" });
+  const response = await fetch(`${API_BASE_URL}${path}`, { method: "DELETE", headers: headers() });
   if (!response.ok) throw await parseError(response);
 }
 
@@ -59,7 +72,7 @@ export async function apiDelete(path: string): Promise<void> {
 export async function apiPatch<T>(path: string, body: unknown): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${path}`, {
     method: "PATCH",
-    headers: { Accept: "application/json", "Content-Type": "application/json" },
+    headers: headers({ Accept: "application/json", "Content-Type": "application/json" }),
     body: JSON.stringify(body),
   });
   if (!response.ok) throw await parseError(response);
@@ -71,7 +84,8 @@ export async function apiPostPhoto<T>(path: string, file: Blob, filename: string
   form.append("file", file, filename);
   const response = await fetch(`${API_BASE_URL}${path}`, {
     method: "POST",
-    headers: { Accept: "application/json" },
+    // No Content-Type: the browser sets the multipart boundary.
+    headers: headers({ Accept: "application/json" }),
     body: form,
   });
   if (!response.ok) throw await parseError(response);

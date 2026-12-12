@@ -28,10 +28,18 @@ def code(response) -> str:
     return response.json()["detail"]["code"]
 
 
+def signed(app) -> TestClient:
+    """A client for the demo vendor, so the stock can be read after a reset attempt."""
+    client = TestClient(app)
+    client.headers.update({"Authorization": f"Bearer {app.state.demo_token}"})
+    return client
+
+
 class TestTheResetIsDisabledByDefault:
     def test_without_a_configured_token_it_is_503(self, monkeypatch):
         monkeypatch.delenv("SALVAGE_DEMO_RESET_TOKEN", raising=False)
-        client = TestClient(create_app())
+        app = create_app()
+        client = signed(app)
         response = client.post("/demo/reset")
         assert response.status_code == 503
         assert code(response) == "demo_reset_disabled"
@@ -40,7 +48,7 @@ class TestTheResetIsDisabledByDefault:
 
     def test_a_header_does_not_help_when_the_endpoint_is_disabled(self, monkeypatch):
         monkeypatch.delenv("SALVAGE_DEMO_RESET_TOKEN", raising=False)
-        client = TestClient(create_app())
+        client = signed(create_app())
         assert client.post("/demo/reset", headers={"X-Demo-Token": "anything"}).status_code == 503
 
 
@@ -48,7 +56,7 @@ class TestTheResetNeedsTheRightToken:
     @pytest.fixture()
     def client(self, monkeypatch) -> TestClient:
         monkeypatch.setenv("SALVAGE_DEMO_RESET_TOKEN", DEV_TOKEN)
-        return TestClient(create_app())
+        return signed(create_app())
 
     def test_no_token_is_403(self, client):
         response = client.post("/demo/reset")
@@ -58,12 +66,17 @@ class TestTheResetNeedsTheRightToken:
     def test_a_wrong_token_is_403(self, client):
         assert client.post("/demo/reset", headers={"X-Demo-Token": "wrong"}).status_code == 403
 
-    def test_the_right_token_resets(self, client):
-        created = client.post("/batches", json={"stage_override": "fresh", "qty_kg": 5}).json()
+    def test_the_right_token_resets_the_demo_session(self, client):
+        """The reset clears actions on sample stock; it does not delete the samples."""
+        client.post("/batches/b_003/act", json={"strategy": "compost"})
+        assert client.get("/impact").json()["session_ledger"]
+
         response = client.post("/demo/reset", headers={"X-Demo-Token": DEV_TOKEN})
         assert response.status_code == 200
         assert response.json() == {"batches": 3}
-        assert client.get(f"/batches/{created['batch_id']}").status_code == 404
+        # The sample batches remain; what was recorded against them is withdrawn.
+        assert client.get("/batches").status_code == 200
+        assert client.get("/impact").json()["session_ledger"] == []
 
     def test_the_token_is_compared_exactly(self, client):
         # A prefix or a longer string must not pass.

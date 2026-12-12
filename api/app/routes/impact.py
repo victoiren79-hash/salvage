@@ -18,8 +18,10 @@ router = APIRouter(tags=["impact"])
     ),
 )
 def get_impact(store: Store = Depends(get_store)) -> ImpactOut:
-    handled = [batch for batch in store.batches.values() if batch.handled]
-    ledger: list[ActOut] = list(store.ledger)
+    # This vendor's live actions, plus the batches they were recorded on. Both are
+    # scoped by the authenticated vendor, so the totals describe one vendor's work.
+    handled = [batch for batch in store.list_sorted() if batch.handled]
+    ledger: list[ActOut] = store.ledger()
     return ImpactOut(
         headline=None,
         totals=ImpactTotals(

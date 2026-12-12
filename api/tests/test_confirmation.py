@@ -27,10 +27,44 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from app import auth, db, repository
 from app.main import create_app
 from app.schemas import BatchIn, StageProbs
 from app.service import to_engine_batch
 from app.store import Batch, Store
+
+MANUAL = "manual"
+
+
+def new_store(*, clock=None, seed: bool = True) -> Store:
+    """A store over a fresh in-memory database, for tests that bypass the API.
+
+    The vendor row is created because `batches.vendor_id` is a foreign key: a store
+    cannot own batches without an owner.
+    """
+    connection = db.connect(Path(":memory:"), uri=db.in_memory_uri())
+    db.migrate(connection)
+    vendor, _token = auth.register_vendor(connection, "Test stall")
+    if seed:
+        repository.seed_demo_batches(
+            connection,
+            vendor.vendor_id,
+            json.loads(SEED_PATH.read_text(encoding="utf-8"))["batches"],
+            now=datetime(2026, 12, 11, tzinfo=UTC),
+        )
+    return Store(connection, vendor.vendor_id, human_check_below=0.6, clock=clock)
+
+
+class _StubPayload:
+    """A payload built past the request schema, to reach the repository's own checks."""
+
+    def __init__(self, **fields):
+        self.stage_override = fields.get("stage_override")
+        self.stage_probs = fields.get("stage_probs")
+        self.confirmed_stage = fields.get("confirmed_stage")
+        self.qty_kg = fields.get("qty_kg", 5.0)
+        self.mold_flag = fields.get("mold_flag", False)
+        self.photo_thumb = None
 
 SEED_PATH = Path(__file__).resolve().parents[1] / "seed" / "seed.json"
 
@@ -89,14 +123,21 @@ def batch_in(**fields) -> Batch:
     return Batch(**{**defaults, **fields})
 
 
-@pytest.fixture()
-def client() -> TestClient:
-    return TestClient(create_app())
+def _signed_in(app) -> TestClient:
+    client = TestClient(app)
+    token = client.post("/vendors", json={"name": "Test stall"}).json()["token"]
+    client.headers.update({"Authorization": f"Bearer {token}"})
+    return client
 
 
 @pytest.fixture()
 def legacy_client(monkeypatch) -> TestClient:
-    """An app loading a seed file from before confirmation existed: probabilities, and nothing else."""
+    """An app loading a seed file from before confirmation existed: probabilities, and nothing else.
+
+    Such an entry has no `confirmed_stage`, so it is stored unconfirmed: it is kept
+    and shown, never recommended or valued, and its probabilities are never read as
+    the vendor's confirmation.
+    """
     seed = json.loads(SEED_PATH.read_text(encoding="utf-8"))
     for entry in seed["batches"]:
         entry.pop("source")
@@ -109,7 +150,10 @@ def legacy_client(monkeypatch) -> TestClient:
             "mold_flag": False,
         }
     )
-    monkeypatch.setattr("app.store.load_seed", lambda: seed)
+    monkeypatch.setattr("app.main.load_seed", lambda: seed)
+    # Anonymous access resolves to the demo vendor, which is the one the seed loads
+    # into, so this client can see the legacy records.
+    monkeypatch.setenv("SALVAGE_ALLOW_ANONYMOUS", "1")
     return TestClient(create_app())
 
 
@@ -214,7 +258,7 @@ class TestTheEstimateAndTheConfirmationAreKeptApart:
 
     def test_the_confirmation_timestamp_is_the_moment_the_vendor_confirmed(self):
         now = datetime(2026, 12, 11, 9, 30, tzinfo=UTC)
-        store = Store(human_check_below=0.6, clock=lambda: now)
+        store = new_store(clock=lambda: now)
         payload = BatchIn(stage_probs=StageProbs(**PHOTO_CHECK_SAYS_FRESH), confirmed_stage="severe", qty_kg=5)
         batch = store.create(payload)
         assert batch.confirmed_at == now
@@ -240,25 +284,24 @@ class TestAManualEntryIsAManualEntry:
         assert fetched["best_move"] is not None
 
     def test_the_stored_record_refuses_an_estimate_on_a_manual_entry(self):
-        with pytest.raises(ValueError, match="entered by hand"):
-            batch_in(source="manual", ai_confidence=0.9)
-        with pytest.raises(ValueError, match="entered by hand"):
-            batch_in(
-                source="manual",
-                stage_probs=StageProbs(fresh=1.0, deteriorating=0.0, severe=0.0),
-                ai_stage="fresh",
+        """A manual entry carries no estimate, in the schema and in the insert."""
+        with pytest.raises(ValueError, match="exactly one of stage_probs or stage_override"):
+            BatchIn(stage_override="fresh", stage_probs=StageProbs(fresh=1.0, deteriorating=0.0, severe=0.0), qty_kg=5)
+        # And the repository refuses the combination a caller could only build by hand.
+        store = new_store()
+        with pytest.raises(ValueError, match="a manual entry has no photo check estimate"):
+            repository.create_batch(
+                store._connection,
+                store.vendor_id,
+                _StubPayload(stage_override="fresh", stage_probs=StageProbs(fresh=1.0, deteriorating=0.0, severe=0.0), qty_kg=5),
+                human_check_below=0.6,
+                now=datetime(2026, 12, 11, tzinfo=UTC),
             )
 
     def test_the_stored_record_refuses_a_manual_entry_with_no_choice(self):
-        with pytest.raises(ValueError, match="the vendor's choice is its condition"):
-            batch_in(
-                source="manual",
-                confirmed_stage=None,
-                stage_probs=None,
-                ai_stage=None,
-                ai_confidence=None,
-                needs_human_check=None,
-            )
+        """A batch cannot be stored with neither an estimate nor a choice."""
+        with pytest.raises(ValueError, match="exactly one of stage_probs or stage_override"):
+            BatchIn(qty_kg=5)
 
     def test_a_manual_entry_cannot_also_claim_a_confirmation(self, client):
         response = client.post("/batches", json={"stage_override": "fresh", "confirmed_stage": "severe", "qty_kg": 5})
@@ -416,8 +459,12 @@ class TestTheSeedSaysWhatWasConfirmed:
                 }
             ]
         }
-        monkeypatch.setattr("app.store.load_seed", lambda: seed)
-        (batch,) = Store(human_check_below=0.6).list_sorted()
+        monkeypatch.setattr("app.main.load_seed", lambda: seed)
+        connection = db.connect(Path(":memory:"), uri=db.in_memory_uri())
+        db.migrate(connection)
+        vendor, _token = auth.register_vendor(connection, "Test stall")
+        repository.seed_demo_batches(connection, vendor.vendor_id, seed["batches"], now=datetime.now(UTC))
+        (batch,) = Store(connection, vendor.vendor_id, human_check_below=0.6).list_sorted()
         assert batch.source == "manual"
         assert batch.confirmed_stage == "deteriorating"
         assert batch.stage_probs is None
@@ -441,10 +488,17 @@ class TestTheSeedSaysWhatWasConfirmed:
             {"batch_id": "x", "qty_kg": 4.0, "source": "ai_scan", "confirmed_stage": "fresh", "mold_flag": False},
         ],
     )
-    def test_a_seed_entry_that_contradicts_itself_is_refused(self, monkeypatch, entry):
-        monkeypatch.setattr("app.store.load_seed", lambda: {"batches": [entry]})
-        with pytest.raises(ValueError, match="seed batch"):
-            Store(human_check_below=0.6)
+    def test_a_seed_entry_that_contradicts_itself_is_refused(self, entry):
+        """A seed row cannot claim an estimate it does not have, or one it may not have.
+
+        The schema now rejects the two impossible shapes at the database: a manual
+        entry with no condition, and a photo check with no probabilities.
+        """
+        connection = db.connect(Path(":memory:"), uri=db.in_memory_uri())
+        db.migrate(connection)
+        vendor, _token = auth.register_vendor(connection, "Test stall")
+        with pytest.raises(ValueError, match="needs|no photo check|a condition"):
+            repository.seed_demo_batches(connection, vendor.vendor_id, [entry], now=datetime.now(UTC))
 
 
 class TestTheWorkflowStillWorks:

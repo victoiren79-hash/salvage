@@ -745,6 +745,7 @@
         "type": "object"
       },
       "HealthOut": {
+        "description": "Readiness, not just liveness: does the model load, and can the database answer.",
         "properties": {
           "model_loaded": {
             "title": "Model Loaded",
@@ -756,6 +757,11 @@
             "title": "Status",
             "type": "string"
           },
+          "storage_ready": {
+            "description": "False when the database cannot answer a query, even if the process is up.",
+            "title": "Storage Ready",
+            "type": "boolean"
+          },
           "version": {
             "title": "Version",
             "type": "string"
@@ -763,7 +769,8 @@
         },
         "required": [
           "version",
-          "model_loaded"
+          "model_loaded",
+          "storage_ready"
         ],
         "title": "HealthOut",
         "type": "object"
@@ -1038,7 +1045,8 @@
           },
           "n_runs": {
             "default": 200,
-            "maximum": 1000.0,
+            "description": "How many vendor-days to simulate. Capped at 400 (app.throttle.MAX_N_RUNS): one run already costs seconds of a core, and /simulate needs no credential.",
+            "maximum": 400.0,
             "minimum": 1.0,
             "title": "N Runs",
             "type": "integer"
@@ -1172,11 +1180,52 @@
         ],
         "title": "ValidationError",
         "type": "object"
+      },
+      "VendorIn": {
+        "description": "Register a vendor. The name is for display; the token is what authenticates.",
+        "properties": {
+          "name": {
+            "description": "Display name, e.g. 'Mukamana stall'.",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "VendorIn",
+        "type": "object"
+      },
+      "VendorOut": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "token": {
+            "description": "Bearer token, shown once. Store it on the device: only its hash is kept, so it cannot be recovered if lost.",
+            "title": "Token",
+            "type": "string"
+          },
+          "vendor_id": {
+            "title": "Vendor Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "vendor_id",
+          "name",
+          "token"
+        ],
+        "title": "VendorOut",
+        "type": "object"
       }
     }
   },
   "info": {
-    "description": "\nSalvage looks at a vendor's produce photo, tells them how fresh it is, and\nrecommends the most profitable move before the produce loses its value.\n\nNumbers to know before reading any response:\n\n* Every aggregate saving comes from a **simulation** and is tagged `simulated`.\n  It is never presented as a measured result from real vendors.\n* Prices and buyers in `/config` are **example data**.\n* The photo check is a **visual estimate**, not a food-safety assessment, and it\n  never decides alone: a batch from it enters stock only with the vendor's\n  confirmed condition (`confirmed_stage`). The engine is given that condition,\n  never the estimate; an estimate without a confirmation is refused with\n  `batch_unconfirmed`.\n* Every failure has one body: `{\"detail\": {\"code\": ..., \"message\": ...}}`.\n",
+    "description": "\nSalvage looks at a vendor's produce photo, tells them how fresh it is, and\nrecommends the most profitable move before the produce loses its value.\n\nNumbers to know before reading any response:\n\n* Every aggregate saving comes from a **simulation** and is tagged `simulated`.\n  It is never presented as a measured result from real vendors.\n* Prices and buyers in `/config` are **example data**.\n* The photo check is a **visual estimate**, not a food-safety assessment, and it\n  never decides alone: a batch from it enters stock only with the vendor's\n  confirmed condition (`confirmed_stage`). The engine is given that condition,\n  never the estimate; an estimate without a confirmation is refused with\n  `batch_unconfirmed`.\n* Every failure has one body: `{\"detail\": {\"code\": ..., \"message\": ...}}`.\n\n**Authentication.** Everything under `/batches` and `/impact` needs a vendor\ntoken: register with `POST /vendors` and send `Authorization: Bearer <token>`.\nA vendor can only reach its own batches; knowing another id does not help.\n",
     "title": "Salvage API",
     "version": "0.1.0"
   },
@@ -1185,6 +1234,24 @@
     "/batches": {
       "get": {
         "operationId": "list_batches",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -1195,6 +1262,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Stock, most money at risk from waiting first. Every listed batch has a vendor-confirmed condition.",
@@ -1204,6 +1281,24 @@
       },
       "post": {
         "operationId": "create_batch",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -1265,6 +1360,22 @@
               "title": "Reason",
               "type": "string"
             }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
           }
         ],
         "responses": {
@@ -1318,6 +1429,22 @@
               "title": "Batch Id",
               "type": "string"
             }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
           }
         ],
         "responses": {
@@ -1368,6 +1495,22 @@
             "schema": {
               "title": "Batch Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
             }
           }
         ],
@@ -1440,6 +1583,22 @@
             "schema": {
               "title": "Batch Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
             }
           }
         ],
@@ -1522,6 +1681,22 @@
             "schema": {
               "title": "Batch Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
             }
           }
         ],
@@ -1615,6 +1790,22 @@
               "description": "What-if: multiply the sell-through boost of every discount.",
               "title": "Sell Through Boost"
             }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
           }
         ],
         "responses": {
@@ -1678,6 +1869,7 @@
     },
     "/demo/reset": {
       "post": {
+        "description": "Re-mark the sample stock unhandled and withdraw the actions recorded on it.\n\nThe demo batches are no longer re-created (they are seeded once, at start), so\nthis is the reset that matters: it clears the *session* the demo depends on\nwithout touching the vendor's own batches.",
         "operationId": "reset_demo",
         "parameters": [
           {
@@ -1694,6 +1886,22 @@
                 }
               ],
               "title": "X-Demo-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
             }
           }
         ],
@@ -1733,6 +1941,7 @@
     },
     "/health": {
       "get": {
+        "description": "Liveness *and* storage readiness.\n\n`storage_ready` is the part that matters: a process can be up while its\ndatabase is missing, corrupt, or from a newer build, and the app would then\nanswer every stock read with an error. A deploy should check this field\nrather than treating a 200 as \"ready\".",
         "operationId": "health",
         "responses": {
           "200": {
@@ -1746,7 +1955,7 @@
             "description": "Successful Response"
           }
         },
-        "summary": "Warm-up ping. Call on app load so a sleeping free-tier backend wakes early.",
+        "summary": "Warm-up ping and readiness check. Call on app load so a sleeping free-tier backend wakes early.",
         "tags": [
           "health"
         ]
@@ -1755,6 +1964,24 @@
     "/impact": {
       "get": {
         "operationId": "get_impact",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -1765,6 +1992,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Simulated headline plus the actions recorded in this session. Each entry is the engine's estimate of the option the vendor marked as handled for the confirmed condition: the app does not check that the action was carried out and records no sale.",
@@ -1846,7 +2083,7 @@
     },
     "/simulate": {
       "post": {
-        "description": "A reduced live run (default N=200). All arms meet the changed world.\n\nEach open batch is decided again on every day of the horizon, so a\ndefault-size run takes on the order of twenty seconds, not the two seconds\nthe build plan allowed for.",
+        "description": "A reduced live run (default N=200). All arms meet the changed world.\n\nEach open batch is decided again on every day of the horizon, so a\ndefault-size run takes on the order of twenty seconds, not the two seconds\nthe build plan allowed for. That cost is why the endpoint is bounded: one run\nat a time per process, and `n_runs` capped (see `app/throttle.py`).",
         "operationId": "run_simulation",
         "requestBody": {
           "content": {
@@ -1879,20 +2116,47 @@
             },
             "description": "Error 422: {code, message}"
           },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            },
-            "description": "Error 503: {code, message}"
+          "429": {
+            "description": "A simulation is already running in this process."
           }
         },
         "summary": "Run the vendor simulation with what-if overrides. The committed full-size results are the fallback.",
         "tags": [
           "simulate"
+        ]
+      }
+    },
+    "/vendors": {
+      "post": {
+        "operationId": "register_vendor",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VendorIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "The name is missing or too long."
+          }
+        },
+        "summary": "Register a vendor and receive its bearer token. The token is shown once.",
+        "tags": [
+          "vendors"
         ]
       }
     }
