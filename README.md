@@ -56,6 +56,10 @@ py -3.11 -m venv .venv
 .venv/Scripts/python.exe -m pip install -r ./api/requirements.txt
 
 # 2. Serve the API (needs ml/artifacts/model.onnx, which is committed)
+#    The API needs a vendor token: open the web app and register, or create one
+#    with `curl -X POST localhost:8000/vendors -H 'Content-Type: application/json' -d '{"name":"My stall"}'`.
+#    For a throwaway local demo you can instead set SALVAGE_ALLOW_ANONYMOUS=1,
+#    which resolves an anonymous caller to the sample inventory's vendor.
 cd api
 SALVAGE_DATA_DIR=../data .venv/Scripts/python.exe -m uvicorn app.main:app --port 8000
 
@@ -64,6 +68,10 @@ cd web
 npm install
 npm run dev          # http://localhost:5173
 ```
+
+The SQLite file is created under `SALVAGE_DATA_DIR` on first start, so stock and
+recorded decisions survive a restart. `SALVAGE_DB_PATH=:memory:` gives a
+throwaway database instead (that is what the tests use).
 
 `api/requirements.txt` is the single runtime dependency list: the `Dockerfile`,
 this step and the clean-environment test all read it, so a package the API
@@ -297,8 +305,17 @@ the archive's SHA-256 before extracting anything.
   inspecting produce, and the engine's 3-day retail window is shorter than the
   fortnight the simulated vendor sells over. See
   [What the simulation does not show](#what-the-simulation-does-not-show).
-- No accounts, no marketplace, no multi-produce support, no offline mode. Those
-  are listed under what we would build next.
+- **Accounts are minimal, and their limits are real.** A vendor registers once
+  and gets a bearer token; stock is scoped to it, so one stall cannot read
+  another's batches or photos. But there is **no token recovery** (a lost token
+  means a new account and the old records are unreachable), **no server-side
+  revocation** (signing out deletes the token from the browser, not from the
+  database), and the token lives in `localStorage`, so an XSS bug on the app's
+  origin could read it. An httpOnly cookie would be safer and needs a
+  same-origin deploy plus CSRF handling. Details in `docs/deploy.md`.
+- No marketplace, no multi-produce support, no offline mode, no payment or
+  sale-confirmation flow: the app records an expected value, never what a buyer
+  actually paid. Those are listed under what we would build next.
 
 ## The honesty rules, in the build
 
