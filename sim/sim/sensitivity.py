@@ -7,6 +7,11 @@ Three separate questions, three separate answers:
                    is the "is the simulation rigged?" test.
 * value of model    how many RWF the vision model itself is worth: no model,
                    the real confusion matrix, or an oracle.
+
+All three are about the earlier design (see `simulate.simulated_design`): the
+engine on the photo check's probabilities, with no vendor. The sentences these
+functions write name it "the earlier design" and never "Salvage", which on the
+Impact screen is the app.
 """
 
 from __future__ import annotations
@@ -158,14 +163,14 @@ def misspecification(
     if worst > 0:
         # One decimal: a small gain must not round to "recovered 0% more".
         headline = (
-            f"Even when the engine's assumptions are wrong by 25%, Salvage still recovered "
+            f"Even when the engine's assumptions are wrong by 25%, the earlier design still recovered "
             f"{worst:.1f}% more than selling and binning."
         )
     else:
         # Never dress a loss up as a gain: say which error broke it and by how much.
         headline = (
             f"The gain does not survive every 25% error: when {_MISSPECIFIED[worst_name]}, "
-            f"Salvage recovered {abs(worst):.1f}% less than selling and binning."
+            f"the earlier design recovered {abs(worst):.1f}% less than selling and binning."
         )
     return {
         "cases": {name: round(value, 2) for name, value in cases.items()},
@@ -205,25 +210,27 @@ def value_of_model(
     # Both differences are reported with their sign. A perfect classifier can earn
     # less than the real one in this world, and the sentence has to say so.
     # The period is named because a run is one vendor for HORIZON_DAYS, not a week.
+    # The sentence names the earlier design, because "the classifier is worth" would
+    # read as a claim about the app, whose engine now runs on the vendor's confirmation.
     worth = values["model_worth_rwf_vs_no_model"]
     perfect_edge = values["oracle"]["revenue_mean"] - values["real_model"]["revenue_mean"]
-    scope = f"Across {n_runs} simulated vendors, each followed for {HORIZON_DAYS} days,"
+    scope = f"across {n_runs} simulated vendors, each followed for {HORIZON_DAYS} days"
     if worth >= 0:
         lead = (
-            f"{scope} the classifier is worth {worth:,.0f} RWF per vendor "
-            f"over assuming every batch is deteriorating"
+            f"In the earlier design, {scope}, giving the engine the photo check's probabilities "
+            f"was worth {worth:,.0f} RWF per vendor over assuming every batch is deteriorating"
         )
     else:
         lead = (
-            f"{scope} the classifier did not pay off: "
-            f"{-worth:,.0f} RWF per vendor less than assuming every batch is deteriorating"
+            f"In the earlier design, {scope}, giving the engine the photo check's probabilities "
+            f"did not pay off: {-worth:,.0f} RWF per vendor less than assuming every batch is deteriorating"
         )
     if perfect_edge >= 0:
-        tail = f"and a perfect model would be worth {perfect_edge:,.0f} RWF more."
+        tail = f"and telling it the true condition every time was worth {perfect_edge:,.0f} RWF more."
     else:
         tail = (
-            "and a perfect model did not earn more: "
-            f"it made {-perfect_edge:,.0f} RWF less than the real one in this simulation."
+            "and telling it the true condition every time did not earn more: "
+            f"it made {-perfect_edge:,.0f} RWF less in this simulation."
         )
     values["headline"] = f"{lead}, {tail}"
     return values

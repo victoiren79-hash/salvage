@@ -1,6 +1,15 @@
 """In-memory store, seeded with the demo vendor's batches.
 
 Enough for the demo. SQLite only if persistence between restarts is needed.
+
+A batch keeps two things apart: what the photo check estimated, and the
+condition the vendor confirmed. Only the second is ever recommended or valued.
+
+Seed entries say which is which (``source`` and ``confirmed_stage``). An entry
+written before confirmation existed has neither, only probabilities. It is a
+photo check that nobody confirmed, so it loads as unconfirmed: it is kept, and
+it is never recommended or valued. Its probabilities are never read as the
+vendor's confirmation.
 """
 
 from __future__ import annotations
@@ -9,38 +18,124 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 
-from salvage_engine import StageBelief
-
-from .schemas import ActOut, BatchIn, BatchOut, StageProbs
+from .assessment import assess_photo
+from .schemas import ActOut, BatchIn, BatchOut, BatchSource, StageName, StageProbs
 from .seed_loader import load_seed
 
-STAGES = ("fresh", "deteriorating", "severe")
+AI_SCAN: BatchSource = "ai_scan"
+MANUAL: BatchSource = "manual"
 
 
 @dataclass
 class Batch:
     batch_id: str
     qty_kg: float
-    stage_probs: StageProbs
     mold_flag: bool
     photo_thumb: str | None
     created_on: date
+    source: BatchSource
+    confirmed_stage: StageName | None
+    """The condition the vendor confirmed. None until they do."""
+    # The photo check's estimate, kept as it was. All four are None for a manual entry.
+    stage_probs: StageProbs | None
+    ai_stage: StageName | None
+    ai_confidence: float | None
+    needs_human_check: bool | None
+    confirmed_at: datetime | None = None
     handled_at: datetime | None = None
     handled_strategy: str | None = None
+
+    def __post_init__(self) -> None:
+        estimate = (self.stage_probs, self.ai_stage, self.ai_confidence, self.needs_human_check)
+        if self.source == AI_SCAN and any(value is None for value in estimate):
+            raise ValueError(f"batch {self.batch_id} is a photo check and must keep its estimate")
+        if self.source == MANUAL and any(value is not None for value in estimate):
+            # Nothing was estimated for a manual entry, so nothing may be recorded as if it were.
+            raise ValueError(f"batch {self.batch_id} was entered by hand and has no photo check estimate")
+        if self.source == MANUAL and self.confirmed_stage is None:
+            raise ValueError(f"batch {self.batch_id} was entered by hand: the vendor's choice is its condition")
+
+    @classmethod
+    def manual(
+        cls,
+        *,
+        batch_id: str,
+        qty_kg: float,
+        stage: StageName,
+        mold_flag: bool,
+        photo_thumb: str | None,
+        created_on: date,
+        confirmed_at: datetime,
+    ) -> Batch:
+        """The vendor's own entry. There was no photo check, so no estimate is recorded."""
+        return cls(
+            batch_id=batch_id,
+            qty_kg=qty_kg,
+            mold_flag=mold_flag,
+            photo_thumb=photo_thumb,
+            created_on=created_on,
+            source=MANUAL,
+            confirmed_stage=stage,
+            confirmed_at=confirmed_at,
+            stage_probs=None,
+            ai_stage=None,
+            ai_confidence=None,
+            needs_human_check=None,
+        )
+
+    @classmethod
+    def scanned(
+        cls,
+        *,
+        batch_id: str,
+        qty_kg: float,
+        probs: StageProbs,
+        confirmed_stage: StageName | None,
+        human_check_below: float,
+        mold_flag: bool,
+        photo_thumb: str | None,
+        created_on: date,
+        confirmed_at: datetime | None,
+    ) -> Batch:
+        """A photo check's estimate, and the condition the vendor confirmed (none yet, if `confirmed_stage` is None).
+
+        The two never overwrite each other: the vendor may confirm a different stage.
+        """
+        assessment = assess_photo(probs, human_check_below)
+        return cls(
+            batch_id=batch_id,
+            qty_kg=qty_kg,
+            mold_flag=mold_flag,
+            photo_thumb=photo_thumb,
+            created_on=created_on,
+            source=AI_SCAN,
+            confirmed_stage=confirmed_stage,
+            confirmed_at=confirmed_at if confirmed_stage is not None else None,
+            stage_probs=probs,
+            ai_stage=assessment.stage,  # type: ignore[arg-type]
+            ai_confidence=assessment.confidence,
+            needs_human_check=assessment.needs_human_check,
+        )
 
     @property
     def handled(self) -> bool:
         return self.handled_at is not None
 
+    @property
+    def confirmed(self) -> bool:
+        return self.confirmed_stage is not None
+
     def out(self, today: date) -> BatchOut:
-        belief = StageBelief.create(
-            self.stage_probs.fresh, self.stage_probs.deteriorating, self.stage_probs.severe
-        )
         return BatchOut(
             batch_id=self.batch_id,
             qty_kg=self.qty_kg,
+            source=self.source,
+            confirmed_stage=self.confirmed_stage,
+            confirmed_at=self.confirmed_at,
             stage_probs=self.stage_probs,
-            top_stage=belief.top,
+            ai_stage=self.ai_stage,
+            ai_confidence=self.ai_confidence,
+            needs_human_check=self.needs_human_check,
             mold_flag=self.mold_flag,
             days_since_scan=max(0, (today - self.created_on).days),
             handled=self.handled,
@@ -50,7 +145,8 @@ class Batch:
 
 
 class Store:
-    def __init__(self, clock: Callable[[], datetime] | None = None) -> None:
+    def __init__(self, *, human_check_below: float, clock: Callable[[], datetime] | None = None) -> None:
+        self._human_check_below = human_check_below
         self._clock = clock or (lambda: datetime.now(UTC))
         self.batches: dict[str, Batch] = {}
         self.ledger: list[ActOut] = []
@@ -64,51 +160,99 @@ class Store:
         self.batches = {}
         self.ledger = []
         for entry in load_seed()["batches"]:
-            self._add(
-                entry["batch_id"],
-                entry["qty_kg"],
-                StageProbs(**entry["stage_probs"]),
-                entry["mold_flag"],
-                None,
-            )
+            batch = self._from_seed(entry)
+            self.batches[batch.batch_id] = batch
         return len(self.batches)
 
-    def _add(
-        self,
-        batch_id: str,
-        qty_kg: float,
-        probs: StageProbs,
-        mold_flag: bool,
-        photo_thumb: str | None,
-    ) -> Batch:
-        batch = Batch(
-            batch_id=batch_id,
-            qty_kg=qty_kg,
-            stage_probs=probs,
-            mold_flag=mold_flag,
-            photo_thumb=photo_thumb,
-            created_on=self.now().date(),
-        )
-        self.batches[batch_id] = batch
-        return batch
+    def _from_seed(self, entry: dict) -> Batch:
+        """One seed entry, read as it is written (see the module docstring for entries from before confirmation).
+
+        Example batches enter the store on the clock's today: `created_on` and, when the entry is
+        confirmed, `confirmed_at` are both the moment it is loaded.
+        """
+        batch_id = entry["batch_id"]
+        source = entry.get("source", AI_SCAN)
+        probs = StageProbs(**entry["stage_probs"]) if entry.get("stage_probs") is not None else None
+        confirmed = entry.get("confirmed_stage")
+        qty_kg, mold_flag = entry["qty_kg"], entry["mold_flag"]
+        created_on, confirmed_at = self.now().date(), self.now()
+        if source == AI_SCAN:
+            if probs is None:
+                raise ValueError(f"seed batch {batch_id!r} is a photo check and needs stage_probs")
+            return Batch.scanned(
+                batch_id=batch_id,
+                qty_kg=qty_kg,
+                probs=probs,
+                confirmed_stage=confirmed,
+                human_check_below=self._human_check_below,
+                mold_flag=mold_flag,
+                photo_thumb=None,
+                created_on=created_on,
+                confirmed_at=confirmed_at,
+            )
+        if source == MANUAL:
+            if confirmed is None or probs is not None:
+                raise ValueError(
+                    f"seed batch {batch_id!r} is entered by hand: it needs confirmed_stage and no stage_probs"
+                )
+            return Batch.manual(
+                batch_id=batch_id,
+                qty_kg=qty_kg,
+                stage=confirmed,
+                mold_flag=mold_flag,
+                photo_thumb=None,
+                created_on=created_on,
+                confirmed_at=confirmed_at,
+            )
+        raise ValueError(f"seed batch {batch_id!r} has unknown source {source!r}")
 
     def create(self, payload: BatchIn) -> Batch:
-        if payload.stage_override is not None:
-            override = payload.stage_override
-            probs = StageProbs(**{stage: 1.0 if stage == override else 0.0 for stage in STAGES})
-        else:
-            assert payload.stage_probs is not None  # BatchIn guarantees one source
-            probs = payload.stage_probs
         number = len(self.batches) + 1
         while f"b_{number:03d}" in self.batches:
             number += 1
-        return self._add(f"b_{number:03d}", payload.qty_kg, probs, payload.mold_flag, payload.photo_thumb)
+        batch_id = f"b_{number:03d}"
+        now = self.now()
+        if payload.stage_override is not None:
+            # Entered by hand: the vendor's own choice, with no photo check behind it.
+            batch = Batch.manual(
+                batch_id=batch_id,
+                qty_kg=payload.qty_kg,
+                stage=payload.stage_override,
+                mold_flag=payload.mold_flag,
+                photo_thumb=payload.photo_thumb,
+                created_on=now.date(),
+                confirmed_at=now,
+            )
+        elif payload.stage_probs is not None and payload.confirmed_stage is not None:
+            batch = Batch.scanned(
+                batch_id=batch_id,
+                qty_kg=payload.qty_kg,
+                probs=payload.stage_probs,
+                confirmed_stage=payload.confirmed_stage,
+                human_check_below=self._human_check_below,
+                mold_flag=payload.mold_flag,
+                photo_thumb=payload.photo_thumb,
+                created_on=now.date(),
+                confirmed_at=now,
+            )
+        else:
+            # BatchIn refuses this at the request boundary. Said again here, so that
+            # no batch can be stored on the photo check's estimate alone.
+            raise ValueError("a batch from the photo check needs the vendor's confirmed stage")
+        self.batches[batch_id] = batch
+        return batch
 
     def list_sorted(self) -> list[Batch]:
-        """Unhandled batches first. Within that, P(severe) descending as a
-        stand-in for urgency until the engine supplies RWF at risk."""
+        """Batches with a confirmed condition, unhandled first. The route orders them by money at risk."""
         return sorted(
-            self.batches.values(), key=lambda b: (b.handled, -b.stage_probs.severe, b.batch_id)
+            (batch for batch in self.batches.values() if batch.confirmed),
+            key=lambda b: (b.handled, b.batch_id),
+        )
+
+    def unconfirmed(self) -> list[Batch]:
+        """Batches whose condition nobody confirmed. They are never recommended and never valued."""
+        return sorted(
+            (batch for batch in self.batches.values() if not batch.confirmed), key=lambda b: b.batch_id
         )
 
     def mark_handled(self, batch: Batch, strategy: str, label: str | None, net_value: float | None) -> ActOut:

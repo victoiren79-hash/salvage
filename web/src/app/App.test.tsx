@@ -60,6 +60,6 @@ describe("app shell", () => {
 
   it("always shows the honesty line on the Scan page", () => {
     renderAt("/scan");
-    expect(screen.getByText("This is a visual check, not a food-safety test.")).toBeVisible();
+    expect(screen.getByText("The photo check is a visual estimate, not a food-safety assessment.")).toBeVisible();
   });
 });

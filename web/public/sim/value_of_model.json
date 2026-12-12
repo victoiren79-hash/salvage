@@ -1,5 +1,10 @@
 {
   "simulated": true,
+  "design": {
+    "id": "engine_on_photo_check_probabilities",
+    "label": "Earlier design",
+    "description": "The engine used the photo check's probabilities directly, with no vendor confirmation. The app now asks the vendor to confirm the condition and gives the engine that instead."
+  },
   "n_runs": 60,
   "no_model": {
     "revenue_mean": 138127.0,
@@ -17,5 +22,5 @@
     "gain_vs_baseline_pct": 1.35
   },
   "model_worth_rwf_vs_no_model": 13569.48,
-  "headline": "Across 60 simulated vendors, each followed for 14 days, the classifier is worth 13,569 RWF per vendor over assuming every batch is deteriorating, and a perfect model did not earn more: it made 3,831 RWF less than the real one in this simulation."
+  "headline": "In the earlier design, across 60 simulated vendors, each followed for 14 days, giving the engine the photo check's probabilities was worth 13,569 RWF per vendor over assuming every batch is deteriorating, and telling it the true condition every time did not earn more: it made 3,831 RWF less in this simulation."
 }

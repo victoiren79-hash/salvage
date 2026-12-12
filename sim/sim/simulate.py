@@ -24,6 +24,15 @@ stall only when it is resolved: it sells out, it turns severe and is binned, or
 
 A reroute is a physical sale of the remaining kg, valued at the buyer's flat price
 minus transport. Compost pays nothing; it only avoids the disposal fee.
+
+Which workflow the `salvage` arm models
+---------------------------------------
+The earlier design of the product: the engine is driven by the photo check's
+probabilities, re-drawn every morning, and no vendor confirms anything. The app
+now asks the vendor to confirm the condition and gives the engine that instead.
+That workflow is not simulated here, because how often a vendor confirms
+correctly has never been measured. Every file this package writes says which one
+it is (`design`), and the Impact screen reads that rather than assume it.
 """
 
 from __future__ import annotations
@@ -49,6 +58,21 @@ from salvage_engine.models import Strategy
 HORIZON_DAYS = 14
 RULE_DISCOUNT = 20
 WORLD_DEFAULT_SEED = 20261209
+
+SIMULATED_DESIGN_ID = "engine_on_photo_check_probabilities"
+"""The workflow every result describes: the engine on the photo check's probabilities, with no vendor."""
+
+
+def simulated_design() -> dict:
+    """What every result file says about the workflow it simulates."""
+    return {
+        "id": SIMULATED_DESIGN_ID,
+        "label": "Earlier design",
+        "description": (
+            "The engine used the photo check's probabilities directly, with no vendor confirmation. "
+            "The app now asks the vendor to confirm the condition and gives the engine that instead."
+        ),
+    }
 
 
 @dataclass(frozen=True)

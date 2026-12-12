@@ -1,0 +1,206 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Batch, BatchList, ConfirmedBatch } from "../../api/types";
+import { StockPage } from "./StockPage";
+
+/**
+ * Stock lists only batches whose condition the vendor confirmed, and says for each
+ * one where that condition came from. Records that were never confirmed are shown
+ * apart, with no recommendation and outside every total.
+ *
+ * The batches below are stand-ins with the API's shape, not vendor data.
+ */
+
+const reply = (ok: boolean, status: number, body: unknown) =>
+  ({ ok, status, json: async () => body }) as unknown as Response;
+
+const fetchMock = vi.fn<(input: string | URL | Request, init?: RequestInit) => Promise<Response>>();
+
+const base = {
+  confirmed_at: "2026-12-11T10:00:00Z",
+  mold_flag: false,
+  days_since_scan: 0,
+  handled: false,
+  handled_strategy: null,
+  photo_thumb: null,
+} as const;
+
+/** The photo check said fresh, and the vendor confirmed it. */
+const agreed: ConfirmedBatch = {
+  ...base,
+  batch_id: "b_001",
+  qty_kg: 30,
+  source: "ai_scan",
+  confirmed_stage: "fresh",
+  stage_probs: { fresh: 0.92, deteriorating: 0.06, severe: 0.02 },
+  ai_stage: "fresh",
+  ai_confidence: 0.92,
+  needs_human_check: false,
+  best_move: { strategy: "full_price", label: "Sell at full price", net_value: 16454.41, allowed: true, reason: null, buyer_id: null },
+  loss_if_wait_1d_rwf: 2781.61,
+};
+
+/** The photo check said fresh at 61%. The vendor looked and confirmed it spoiled. */
+const overruled: ConfirmedBatch = {
+  ...base,
+  batch_id: "b_002",
+  qty_kg: 8,
+  source: "ai_scan",
+  confirmed_stage: "severe",
+  stage_probs: { fresh: 0.61, deteriorating: 0.24, severe: 0.15 },
+  ai_stage: "fresh",
+  ai_confidence: 0.61,
+  needs_human_check: false,
+  best_move: { strategy: "compost", label: "Compost", net_value: 400, allowed: true, reason: null, buyer_id: "compost_example" },
+  loss_if_wait_1d_rwf: 0,
+};
+
+/** No photo check at all: the vendor's own entry. */
+const byHand: ConfirmedBatch = {
+  ...base,
+  batch_id: "b_003",
+  qty_kg: 20,
+  source: "manual",
+  confirmed_stage: "deteriorating",
+  stage_probs: null,
+  ai_stage: null,
+  ai_confidence: null,
+  needs_human_check: null,
+  best_move: { strategy: "discount_20", label: "Discount 20% and sell", net_value: 3820.61, allowed: true, reason: null, buyer_id: null },
+  loss_if_wait_1d_rwf: 2401.02,
+};
+
+/** A record written before confirmation existed: an estimate, and no confirmation. */
+const never: Batch = {
+  ...base,
+  batch_id: "b_900",
+  qty_kg: 25,
+  source: "ai_scan",
+  confirmed_stage: null,
+  confirmed_at: null,
+  stage_probs: { fresh: 0.62, deteriorating: 0.3, severe: 0.08 },
+  ai_stage: "fresh",
+  ai_confidence: 0.62,
+  needs_human_check: false,
+  best_move: null,
+  loss_if_wait_1d_rwf: null,
+};
+
+function stock(partial: Partial<BatchList>): BatchList {
+  return {
+    batches: [agreed],
+    unconfirmed: [],
+    money_at_risk_tomorrow_rwf: 2781.61,
+    sort: "Most money at risk from waiting one day, highest first",
+    urgent_count: 1,
+    urgent_value_rwf: 16454.41,
+    ...partial,
+  };
+}
+
+function serve(list: BatchList) {
+  const acted: string[] = [];
+  fetchMock.mockImplementation(async (input, init) => {
+    const url = String(input);
+    if (init?.method === "POST" && url.endsWith("/act")) {
+      acted.push(url);
+      return reply(true, 200, { batch_id: "x", strategy: "compost", label: "Compost", net_value: 400, handled_at: "2026-12-11T10:00:01Z" });
+    }
+    if (url.endsWith("/batches")) return reply(true, 200, list);
+    throw new Error(`unexpected request: ${url}`);
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return acted;
+}
+
+function renderStock() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter>
+        <StockPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  fetchMock.mockReset();
+});
+
+describe("Stock: where each condition came from", () => {
+  it("says for every batch what was confirmed, and whether a photo check or the vendor set it", async () => {
+    serve(stock({ batches: [agreed, byHand, overruled] }));
+    renderStock();
+
+    const open = await screen.findByRole("list", { name: "Open batches" });
+    expect(within(open).getAllByRole("listitem")).toHaveLength(3);
+    expect(within(open).getByText("The photo check said Fresh (92% sure). You confirmed it.")).toBeVisible();
+    expect(
+      within(open).getByText(
+        "The photo check said Fresh (61% sure). You confirmed Severely deteriorated instead. Your choice is used.",
+      ),
+    ).toBeVisible();
+    expect(within(open).getByText("Condition entered by hand. No photo check was used.")).toBeVisible();
+    // The condition shown is the vendor's, including where it differs from the estimate.
+    expect(within(open).getByText("Severely deteriorated")).toBeVisible();
+    expect(within(open).getAllByText("Fresh")).toHaveLength(1);
+  });
+
+  it("shows nothing about a photo check when there was none", async () => {
+    serve(stock({ batches: [byHand] }));
+    renderStock();
+    const open = await screen.findByRole("list", { name: "Open batches" });
+    expect(within(open).queryByText(/% sure/)).toBeNull();
+  });
+});
+
+describe("Stock: records that were never confirmed", () => {
+  it("lists them apart, with no recommendation and outside the money at risk", async () => {
+    serve(
+      stock({
+        batches: [agreed, byHand],
+        unconfirmed: [never],
+        money_at_risk_tomorrow_rwf: 5182.63,
+        urgent_count: 2,
+        urgent_value_rwf: 20275.02,
+      }),
+    );
+    renderStock();
+
+    const open = await screen.findByRole("list", { name: "Open batches" });
+    expect(within(open).getAllByRole("listitem")).toHaveLength(2);
+    expect(screen.queryByRole("link", { name: /25 kg/ })).toBeNull();
+
+    const notice = screen.getByRole("region", { name: "1 batch has no confirmed condition" });
+    expect(notice.textContent).toContain("The photo check said Fresh (62% sure). The condition was never confirmed");
+    expect(notice.textContent).toContain("They get no recommendation and are not counted in the money at risk.");
+    expect(screen.getByText(/across 2 open batches/)).toBeVisible();
+    expect(screen.getByText("5 183 RWF")).toBeVisible(); // the two confirmed batches only
+  });
+
+  it("never acts on them, even from 'act on all urgent'", async () => {
+    const user = userEvent.setup();
+    const acted = serve(
+      stock({ batches: [agreed, byHand], unconfirmed: [never], urgent_count: 2, urgent_value_rwf: 20275.02 }),
+    );
+    renderStock();
+    await user.click(await screen.findByRole("button", { name: /Act on all 2 urgent/ }));
+
+    await waitFor(() => expect(acted).toHaveLength(2));
+    expect(acted).toEqual(["http://localhost:8000/batches/b_001/act", "http://localhost:8000/batches/b_003/act"]);
+  });
+
+  it("does not call the stock empty when it holds only such records", async () => {
+    serve(stock({ batches: [], unconfirmed: [never], money_at_risk_tomorrow_rwf: 0, urgent_count: 0, urgent_value_rwf: 0 }));
+    renderStock();
+
+    expect(await screen.findByRole("region", { name: "1 batch has no confirmed condition" })).toBeVisible();
+    expect(screen.queryByText("No batches yet")).toBeNull();
+    expect(screen.getByText("0 RWF")).toBeVisible();
+  });
+});

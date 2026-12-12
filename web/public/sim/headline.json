@@ -1,8 +1,13 @@
 {
   "simulated": true,
+  "design": {
+    "id": "engine_on_photo_check_probabilities",
+    "label": "Earlier design",
+    "description": "The engine used the photo check's probabilities directly, with no vendor confirmation. The app now asks the vendor to confirm the condition and gives the engine that instead."
+  },
   "n_runs": 1000,
   "seed": 20261209,
-  "notes": "Simulated, based on stated assumptions. Prices and buyers are example data. The classifier's real confusion matrix drives the belief Salvage sees.",
+  "notes": "Simulated, based on stated assumptions. Prices and buyers are example data. No vendor took part.",
   "summary": {
     "runs": 1000,
     "revenue_rwf": {

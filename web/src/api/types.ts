@@ -35,11 +35,23 @@ export interface Option {
   buyer_id: string | null;
 }
 
+/** Where a batch's condition came from. */
+export type BatchSource = "ai_scan" | "manual";
+
 export interface Batch {
   batch_id: string;
   qty_kg: number;
-  stage_probs: StageProbs;
-  top_stage: Stage;
+  /** "ai_scan": a photo check, then the vendor confirmed a condition. "manual": the vendor's own entry. */
+  source: BatchSource;
+  /** The condition the vendor confirmed. Every recommendation uses this one. Null when it was never confirmed. */
+  confirmed_stage: Stage | null;
+  confirmed_at: string | null;
+  /** The photo check's probabilities, as it gave them. Null for a manual entry: nothing was estimated. */
+  stage_probs: StageProbs | null;
+  ai_stage: Stage | null;
+  ai_confidence: number | null;
+  /** True when the photo check's confidence was under the configured threshold. Null for a manual entry. */
+  needs_human_check: boolean | null;
   mold_flag: boolean;
   days_since_scan: number;
   handled: boolean;
@@ -49,8 +61,14 @@ export interface Batch {
   loss_if_wait_1d_rwf: number | null;
 }
 
+/** A batch whose condition the vendor confirmed: the only kind that is recommended or valued. */
+export type ConfirmedBatch = Batch & { confirmed_stage: Stage };
+
 export interface BatchList {
-  batches: Batch[];
+  /** Every batch with a vendor-confirmed condition. */
+  batches: ConfirmedBatch[];
+  /** Scanned batches nobody confirmed: no recommendation, no value, in no total. */
+  unconfirmed: Batch[];
   money_at_risk_tomorrow_rwf: number | null;
   sort: string;
   urgent_count: number;
@@ -122,8 +140,20 @@ export interface Stat {
   p95: number;
 }
 
+/**
+ * Which workflow a simulation result describes. Every result file says so, and the
+ * Impact screen reads it from the file instead of assuming it.
+ */
+export interface SimDesign {
+  /** The earlier design: the engine used the photo check's probabilities directly, with no vendor. */
+  id: "engine_on_photo_check_probabilities";
+  label: string;
+  description: string;
+}
+
 export interface SimHeadline {
   simulated: boolean;
+  design: SimDesign;
   n_runs: number;
   notes: string;
   summary: {
@@ -155,12 +185,14 @@ export interface SensitivityRow {
 
 export interface Sensitivity {
   simulated: boolean;
+  design: SimDesign;
   n_runs: number;
   rows: SensitivityRow[];
 }
 
 export interface Misspecification {
   simulated: boolean;
+  design: SimDesign;
   n_runs: number;
   cases: Record<string, number>;
   worst_case_gain_pct: number;
@@ -169,6 +201,7 @@ export interface Misspecification {
 
 export interface ValueOfModel {
   simulated: boolean;
+  design: SimDesign;
   n_runs: number;
   no_model: { revenue_mean: number; binned_mean: number; gain_vs_baseline_pct: number };
   real_model: { revenue_mean: number; binned_mean: number; gain_vs_baseline_pct: number };

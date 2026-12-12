@@ -56,17 +56,3 @@ def _resize_and_crop(image: Image.Image, size: int) -> Image.Image:
     left = (resized.width - size) // 2
     top = (resized.height - size) // 2
     return resized.crop((left, top, left + size, top + size))
-
-
-def stage_note(top_stage: str, confidence: float, threshold: float) -> tuple[bool, str]:
-    """Needs-human-check flag and the one-line observation for a result."""
-    notes = {
-        "fresh": "Firm, even colour, no soft spots visible.",
-        "deteriorating": "Soft spots or wrinkled skin visible.",
-        "severe": "Clearly spoiled: discoloured, collapsed or mouldy.",
-    }
-    needs_check = confidence < threshold
-    note = notes[top_stage]
-    if needs_check:
-        note = f"{note} The photo is not clear enough to be sure."
-    return needs_check, note

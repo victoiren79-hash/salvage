@@ -57,23 +57,39 @@ the covered ones are more accurate:
 | 0.7 | 25% | 56% |
 | 0.8 | 8% | 62% |
 
-Below the threshold the app says *"Needs a human check"* and the vendor picks the
-stage. In a real deployment this curve is how you would choose the threshold
-against the cost of a wrong call.
+Below the threshold the app says *The AI is not sure* and asks the vendor to look
+at the produce and choose the condition themselves. In the app the vendor
+confirms the stage for every batch, sure or not, so the threshold only makes the
+warning stronger; it is no longer what stands between an unsure estimate and a
+recommendation. In a real deployment this curve is how you would choose the
+threshold against the cost of a wrong call.
 
 ## Calibration
 
 Temperature scaling is fitted on validation by negative log-likelihood and folded
-into the exported ONNX graph, so the probabilities the engine consumes are already
-calibrated. ECE falls from 0.41 to 0.16, which matters because the engine treats
-the three probabilities as a belief over stages, not a label.
+into the exported ONNX graph, so the probabilities are already calibrated where
+they are shown to the vendor and where the simulation consumes them. ECE falls
+from 0.41 to 0.16, which matters because the simulation treats the three
+probabilities as a belief over stages, not a label, and because the confidence
+the vendor is shown should mean what it says.
 
 ## How this is used
 
-The engine does not use the label. It feeds `stage_probs` into the value functions
-and computes expected revenue over the belief. `sim/classifier_bootstrap.py` then
-replays the **real confusion matrix** in the simulation, so the Impact numbers
-already include the model's mistakes. The value-of-model analysis
+The engine never works from a bare label: it computes expected revenue over a
+belief about the stage. Where that belief comes from differs.
+
+- **In the app** it is the condition the vendor confirmed after seeing the photo
+  check's estimate. `stage_probs` is kept on the batch for the record, and an
+  estimate that arrives without a confirmation is refused (`batch_unconfirmed`).
+  The engine's advice is therefore only as good as the vendor's confirmation; the
+  model's uncertainty does not enter it.
+- **In the simulation** it is the model's `stage_probs` itself.
+  `sim/classifier_bootstrap.py` replays the **real confusion matrix**, so the
+  Impact numbers already include the model's mistakes. That is the earlier
+  design of the product, so those numbers are a benchmark of it and not a
+  result of the app's confirmation workflow.
+
+The value-of-model analysis
 (`sim/out/value_of_model.json`, 60 simulated vendor-runs of 14 days each on the
 committed seed) compares no model, this model and an oracle. Everything in this
 table is **simulated** under placeholder prices; none of it is measured:
@@ -84,8 +100,13 @@ table is **simulated** under placeholder prices; none of it is measured:
 | **This model** | **151,696 RWF** | **+4.0%** |
 | Perfect model (oracle) | 147,866 RWF | +1.4% |
 
-So the classifier is worth about **13,569 RWF per vendor-run** (14 days) over
-assuming every batch is deteriorating. Two things this table does not say:
+So, in that earlier design, the photo check is worth about **13,569 RWF per
+vendor-run** (14 days) over assuming every batch is deteriorating. The last row
+gives the engine one condition treated as certain, as the app does with the
+vendor's confirmation, but it assumes that condition is always right and that
+the top recommendation is always followed. How often a vendor confirms
+correctly has not been measured, so it is not a result for the app either. Two
+things this table does not say:
 
 - **It does not say a better classifier would earn more.** The perfect model
   earned *less* than the real one here (3,831 RWF less), and on five other seeds
@@ -136,8 +157,11 @@ Two honest readings:
    vendor shooting in a dark stall will get worse readings.
 2. **The uncertainty gate partly compensates**: under motion blur the model asks
    for a human check on 64% of photos, up from 51% at baseline. It tends to say
-   "I can't tell" rather than a confident wrong answer — which is why the app's
-   primary action becomes *Retake photo* below the threshold.
+   "I can't tell" rather than a confident wrong answer. Below the threshold the
+   Scan screen says *The AI is not sure* and offers *Retake photo*, but that is a
+   secondary option: the primary action is still the vendor's confirmation.
+   They look at the produce and choose the condition, and *Confirm and add to
+   stock* is what the screen asks for, whether the photo check was sure or not.
 
 The honest gap that remains: this test cannot tell us what a real tomato on a
 real stall looks like to the model. That needs 15–30 photos taken at a market,

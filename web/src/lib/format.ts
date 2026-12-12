@@ -29,12 +29,6 @@ export const STAGE_LABEL: Record<string, string> = {
   severe: "Severely deteriorated",
 };
 
-export const STAGE_NOTE: Record<string, string> = {
-  fresh: "Firm, even colour, no soft spots visible.",
-  deteriorating: "Soft spots or wrinkled skin visible.",
-  severe: "Clearly spoiled: discoloured, collapsed or mouldy.",
-};
-
 export const STRATEGY_ICON: Record<string, string> = {
   full_price: "tag",
   discount_10: "discount",

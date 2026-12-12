@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { apiGet, apiPost } from "../../api/client";
 import type { Batch, BatchList } from "../../api/types";
+import { ConditionNote, conditionNote } from "../../components/ConditionNote";
 import { EmptyState } from "../../components/EmptyState";
 import { ErrorState } from "../../components/ErrorState";
 import { SkeletonScreen } from "../../components/Skeleton";
@@ -70,6 +71,7 @@ export function StockPage() {
   const data = query.data;
   const open = data.batches.filter((batch) => !batch.handled);
   const handled = data.batches.filter((batch) => batch.handled);
+  const unconfirmed = data.unconfirmed;
 
   return (
     <section aria-labelledby="stock-heading" className="flex flex-col gap-4">
@@ -113,7 +115,31 @@ export function StockPage() {
         ) : null}
       </div>
 
-      {open.length === 0 && handled.length === 0 ? (
+      {unconfirmed.length > 0 ? (
+        <section
+          aria-labelledby="unconfirmed-heading"
+          className="rounded-card border border-amber bg-amber/15 p-4 text-sm text-ink"
+        >
+          <h2 id="unconfirmed-heading" className="font-semibold">
+            {unconfirmed.length === 1
+              ? "1 batch has no confirmed condition"
+              : `${unconfirmed.length} batches have no confirmed condition`}
+          </h2>
+          <ul className="mt-2 flex flex-col gap-1">
+            {unconfirmed.map((batch) => (
+              <li key={batch.batch_id}>
+                {kg(batch.qty_kg)} · {conditionNote(batch).note}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2">
+            They get no recommendation and are not counted in the money at risk. Scan the produce
+            again and confirm the condition to add it.
+          </p>
+        </section>
+      ) : null}
+
+      {open.length === 0 && handled.length === 0 && unconfirmed.length === 0 ? (
         <EmptyState
           icon={
             <svg viewBox="0 0 24 24" className="h-10 w-10" aria-hidden="true" focusable="false">
@@ -139,9 +165,10 @@ export function StockPage() {
                 className="flex min-h-tap flex-col gap-2 rounded-card bg-paper p-4 ring-1 ring-line"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <StageChip stage={batch.top_stage} />
+                  <StageChip stage={batch.confirmed_stage} />
                   <span className="tabular text-sm font-semibold text-ink">{kg(batch.qty_kg)}</span>
                 </div>
+                <ConditionNote batch={batch} />
                 <div className="flex items-baseline justify-between gap-2">
                   <p className="text-sm text-ink">
                     Best move: <span className="font-semibold">{batch.best_move?.label ?? "—"}</span>
@@ -172,7 +199,7 @@ export function StockPage() {
                 <span>
                   {kg(batch.qty_kg)} · {batch.handled_strategy ?? "handled"}
                 </span>
-                <StageChip stage={batch.top_stage} muted />
+                <StageChip stage={batch.confirmed_stage} muted />
               </li>
             ))}
           </ul>

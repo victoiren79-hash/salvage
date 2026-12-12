@@ -5,21 +5,39 @@ import { apiPostPhoto, apiPost, ApiError, compressPhoto } from "../../api/client
 import type { Batch, ScanResult, Stage } from "../../api/types";
 import { ConfidenceBar } from "../../components/ConfidenceBar";
 import { StageChip } from "../../components/StageChip";
-import { STAGE_LABEL, STAGE_NOTE } from "../../lib/format";
+import { STAGE_LABEL } from "../../lib/format";
 
 const STAGES: Stage[] = ["fresh", "deteriorating", "severe"];
 
-type Phase = "empty" | "photo" | "analyzing" | "result" | "error";
+type Phase = "empty" | "photo" | "analyzing" | "result";
 
+/** What to say when the photo check gave no estimate, by the server's own code. */
+function checkFailure(err: unknown): string {
+  if (err instanceof ApiError && err.code === "model_unavailable") return "The photo check is not available right now.";
+  if (err instanceof ApiError && err.code === "photo_unreadable") return "That photo could not be read.";
+  return "The photo check did not answer.";
+}
+
+/**
+ * Photo -> the photo check's estimate -> the vendor confirms a condition -> stock.
+ *
+ * The estimate is shown, never chosen: no condition is selected until the vendor
+ * taps one, and nothing is sent until they have. The server refuses a batch that
+ * arrives any other way (`batch_unconfirmed`), so the off button is not the only guard.
+ */
 export function ScanPage() {
   const [phase, setPhase] = useState<Phase>("empty");
   const [preview, setPreview] = useState<string | null>(null);
   const [file, setFile] = useState<File | null>(null);
-  const [result, setResult] = useState<ScanResult | null>(null);
+  /** What the photo check estimated. Null when there was no usable photo check. */
+  const [estimate, setEstimate] = useState<ScanResult | null>(null);
+  /** Why there is no estimate, in the vendor's words. Null while there may still be one. */
+  const [checkNote, setCheckNote] = useState<string | null>(null);
+  /** The condition the vendor explicitly confirmed. Never filled in from the estimate. */
+  const [confirmed, setConfirmed] = useState<Stage | null>(null);
   const [qty, setQty] = useState(20);
   const [mold, setMold] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [override, setOverride] = useState<Stage | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -30,52 +48,68 @@ export function ScanPage() {
       return apiPostPhoto<ScanResult>("/scan", compressed, "batch.jpg");
     },
     onMutate: () => {
+      // A new photo is a new estimate: the vendor's earlier choice does not carry over to it.
       setPhase("analyzing");
+      setEstimate(null);
+      setCheckNote(null);
+      setConfirmed(null);
       setError(null);
-      setOverride(null);
     },
     onSuccess: (data) => {
-      setResult(data);
+      setEstimate(data);
       setPhase("result");
     },
     onError: (err) => {
-      setError(
-        err instanceof ApiError && err.code === "model_unavailable"
-          ? "The photo check is not available right now. Pick the stage by hand below."
-          : "Couldn't read that photo. Try again in better light.",
-      );
+      // No estimate. The batch can still be entered by hand, on the vendor's own choice.
+      setCheckNote(checkFailure(err));
       setPhase("result");
     },
   });
 
   const addToStock = useMutation({
-    mutationFn: () =>
-      apiPost<Batch>("/batches", {
-        stage_probs: override ? undefined : result?.stage_probs,
-        stage_override: override ?? undefined,
-        qty_kg: qty,
-        mold_flag: mold,
-        photo_thumb: preview ?? undefined,
-      }),
+    mutationFn: () => {
+      // Unreachable while nothing is chosen (the button is off); the server refuses it as well.
+      if (!confirmed) return Promise.reject(new Error("Choose the condition first."));
+      const condition = estimate
+        ? // The estimate and the confirmation travel as two fields. Neither stands in for the other.
+          { stage_probs: estimate.stage_probs, confirmed_stage: confirmed, photo_thumb: preview ?? undefined }
+        : { stage_override: confirmed };
+      return apiPost<Batch>("/batches", { ...condition, qty_kg: qty, mold_flag: mold });
+    },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["batches"] });
       navigate("/stock");
     },
-    onError: () => setError("Couldn't add this batch. Check the quantity and try again."),
+    onError: (err) => {
+      setError(
+        err instanceof ApiError && err.code === "batch_unconfirmed"
+          ? "Confirm the condition first: choose what the tomatoes are like."
+          : "Couldn't add this batch. Check the quantity and try again.",
+      );
+    },
   });
 
   function pick(chosen: File | null) {
     if (!chosen) return;
     setFile(chosen);
     setPreview(URL.createObjectURL(chosen));
-    setResult(null);
     setPhase("photo");
     scan.mutate(chosen);
   }
 
   const showResult = phase === "result" || phase === "analyzing";
-  const low = result?.needs_human_check ?? false;
-  const effectiveStage: Stage | null = override ?? result?.top_stage ?? null;
+  const unsure = estimate?.needs_human_check ?? false;
+  const checkFailed = showResult && phase === "result" && !estimate;
+
+  function confirmationStatus(): string | null {
+    if (!confirmed) return null;
+    if (!estimate) return `Entered by hand: ${STAGE_LABEL[confirmed]}. No photo check was used.`;
+    if (confirmed === estimate.top_stage) {
+      return `You confirmed ${STAGE_LABEL[confirmed]}, as the photo check estimated.`;
+    }
+    return `You confirmed ${STAGE_LABEL[confirmed]}. The photo check estimated ${STAGE_LABEL[estimate.top_stage]}. Your choice is used.`;
+  }
+  const status = confirmationStatus();
 
   return (
     <section aria-labelledby="scan-heading" className="flex flex-col gap-4">
@@ -116,57 +150,76 @@ export function ScanPage() {
       </button>
 
       {showResult ? (
-        <div className="flex flex-col gap-3 rounded-card bg-paper p-4 shadow-sm ring-1 ring-line">
+        <div
+          className="flex flex-col gap-3 rounded-card bg-paper p-4 shadow-sm ring-1 ring-line"
+          aria-label="Photo check result"
+        >
           {phase === "analyzing" ? (
             <div className="flex flex-col gap-2" role="status">
               <p className="text-sm font-semibold text-ink">Checking your tomatoes…</p>
               <div className="h-3 w-2/3 animate-pulse rounded bg-card" />
               <div className="h-2 w-full animate-pulse rounded bg-card" />
             </div>
-          ) : error && !result ? (
-            <div role="alert" className="text-sm text-tomato-deep">
-              {error}
-            </div>
-          ) : (
+          ) : estimate ? (
             <>
+              <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">Photo check: AI estimate</p>
               <div className="flex items-center justify-between gap-2">
-                {effectiveStage ? <StageChip stage={effectiveStage} /> : null}
-                {low ? (
-                  <span className="text-xs font-semibold text-amber-deep">Needs a human check</span>
-                ) : null}
+                <StageChip stage={estimate.top_stage} />
+                {unsure ? <span className="text-xs font-semibold text-amber-deep">AI is unsure</span> : null}
               </div>
-              {result ? (
-                <>
-                  <ConfidenceBar value={result.confidence} caution={low} />
-                  <p className="text-sm text-ink-muted">{STAGE_NOTE[effectiveStage ?? result.top_stage]}</p>
-                  <div className="text-xs text-ink-muted">
-                    {override
-                      ? "You set this stage by hand. The engine uses your choice."
-                      : "Not the right stage? Tap one to override."}
-                  </div>
-                  <div className="flex flex-wrap gap-2" role="group" aria-label="Override the stage">
-                    {STAGES.map((stage) => (
-                      <button
-                        key={stage}
-                        type="button"
-                        aria-pressed={effectiveStage === stage}
-                        onClick={() => setOverride(stage)}
-                        className={`min-h-tap rounded-control border px-3 text-xs font-semibold ${
-                          effectiveStage === stage
-                            ? "border-brand bg-brand text-white"
-                            : "border-line bg-paper text-ink"
-                        }`}
-                      >
-                        {STAGE_LABEL[stage]}
-                      </button>
-                    ))}
-                  </div>
-                </>
+              <ConfidenceBar value={estimate.confidence} label="How sure the AI is" caution={unsure} />
+              <p className="text-sm text-ink-muted">{estimate.note}</p>
+              {unsure ? (
+                // Amber tint with ink text, as the theme requires: amber-deep on amber fails contrast.
+                <p
+                  role="alert"
+                  className="rounded-control border border-amber bg-amber/15 px-3 py-2 text-sm font-semibold text-ink"
+                >
+                  The AI is not sure. Look at the tomatoes and choose the condition yourself.
+                </p>
               ) : null}
+              <p className="text-xs text-ink-muted">
+                It does not decide anything until you confirm the condition below.
+              </p>
             </>
+          ) : (
+            <div role="alert" className="text-sm text-tomato-deep">
+              <p>{checkNote}</p>
+              <p className="mt-1">You can still enter the condition by hand below.</p>
+            </div>
           )}
         </div>
       ) : null}
+
+      {/* The fieldset is the group; its legend names it. The chips say which one is chosen through aria-pressed. */}
+      <fieldset className="rounded-card bg-card p-4">
+        <legend className="px-1 text-sm font-semibold text-ink">Confirm the condition</legend>
+        <p className="text-sm text-ink-muted">
+          {estimate
+            ? "Look at the tomatoes, then choose their condition. Nothing is added until you do."
+            : "Choose the condition you see."}
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {STAGES.map((stage) => (
+            <button
+              key={stage}
+              type="button"
+              aria-pressed={confirmed === stage}
+              onClick={() => setConfirmed(stage)}
+              className={`min-h-tap rounded-control border px-3 text-xs font-semibold ${
+                confirmed === stage ? "border-brand bg-brand text-white" : "border-line bg-paper text-ink"
+              }`}
+            >
+              {STAGE_LABEL[stage]}
+            </button>
+          ))}
+        </div>
+        {status ? (
+          <p role="status" className="mt-3 text-sm text-ink">
+            {status}
+          </p>
+        ) : null}
+      </fieldset>
 
       <fieldset className="rounded-card bg-card p-4">
         <legend className="px-1 text-sm font-semibold text-ink">Quantity</legend>
@@ -201,26 +254,30 @@ export function ScanPage() {
         />
       </label>
 
-      {low ? (
+      {unsure || checkFailed ? (
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
-          className="min-h-tap rounded-control bg-brand px-4 text-sm font-semibold text-white"
+          className="min-h-tap rounded-control border border-line bg-paper px-4 text-sm font-semibold text-brand-deep"
         >
           Retake photo
         </button>
       ) : null}
       <button
         type="button"
-        disabled={addToStock.isPending || (!result && !override)}
+        disabled={addToStock.isPending || !confirmed}
         onClick={() => addToStock.mutate()}
         className="min-h-tap rounded-control bg-brand px-4 text-sm font-semibold text-white disabled:opacity-40"
       >
-        {addToStock.isPending ? "Adding…" : "Add to stock"}
+        {addToStock.isPending ? "Adding…" : "Confirm and add to stock"}
       </button>
-      {error ? <p className="text-center text-sm text-tomato-deep">{error}</p> : null}
+      {error ? (
+        <p role="alert" className="text-center text-sm text-tomato-deep">
+          {error}
+        </p>
+      ) : null}
       <p className="text-center text-xs text-ink-muted">
-        This is a visual check, not a food-safety test.
+        The photo check is a visual estimate, not a food-safety assessment.
       </p>
       {file ? <span className="sr-only">Selected photo: {file.name}</span> : null}
     </section>

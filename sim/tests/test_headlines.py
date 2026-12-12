@@ -71,7 +71,7 @@ class TestMisspecificationSentence:
         result = misspecification_with(monkeypatch, [5.63, 5.7, 1.4, 3.0, 16.58])
         assert result["worst_case_gain_pct"] == 1.4
         assert result["headline"] == (
-            "Even when the engine's assumptions are wrong by 25%, Salvage still recovered "
+            "Even when the engine's assumptions are wrong by 25%, the earlier design still recovered "
             "1.4% more than selling and binning."
         )
 
@@ -85,7 +85,7 @@ class TestMisspecificationSentence:
         assert result["worst_case_gain_pct"] == -5.32
         assert result["headline"] == (
             "The gain does not survive every 25% error: when the processor pays 25% less "
-            "than the engine assumes, Salvage recovered 5.3% less than selling and binning."
+            "than the engine assumes, the earlier design recovered 5.3% less than selling and binning."
         )
 
     def test_a_slower_world_can_be_the_error_that_breaks_it(self, monkeypatch):
@@ -111,9 +111,10 @@ class TestValueOfModelSentence:
         result = value_of_model_with(monkeypatch, {0: 100_000.0, 1: 95_000.0, 2: 108_000.0, 3: 106_000.0})
         assert result["model_worth_rwf_vs_no_model"] == 13_000.0
         assert result["headline"] == (
-            "Across 5 simulated vendors, each followed for 14 days, the classifier is worth 13,000 RWF per vendor "
-            "over assuming every batch is deteriorating, and a perfect model did not earn more: "
-            "it made 2,000 RWF less than the real one in this simulation."
+            "In the earlier design, across 5 simulated vendors, each followed for 14 days, giving the engine "
+            "the photo check's probabilities was worth 13,000 RWF per vendor over assuming every batch is "
+            "deteriorating, and telling it the true condition every time did not earn more: "
+            "it made 2,000 RWF less in this simulation."
         )
 
     def test_a_run_is_never_called_a_week(self, monkeypatch):
@@ -125,10 +126,34 @@ class TestValueOfModelSentence:
 
     def test_a_perfect_model_that_earns_more_is_reported_as_earning_more(self, monkeypatch):
         result = value_of_model_with(monkeypatch, {0: 100_000.0, 1: 95_000.0, 2: 108_000.0, 3: 112_000.0})
-        assert result["headline"].endswith("and a perfect model would be worth 4,000 RWF more.")
+        assert result["headline"].endswith("and telling it the true condition every time was worth 4,000 RWF more.")
 
     def test_a_classifier_that_loses_to_no_model_is_not_called_worth_something(self, monkeypatch):
         result = value_of_model_with(monkeypatch, {0: 100_000.0, 1: 95_000.0, 2: 93_000.0, 3: 100_000.0})
         assert result["model_worth_rwf_vs_no_model"] == -2_000.0
         assert "did not pay off: 2,000 RWF per vendor less" in result["headline"]
         assert "is worth" not in result["headline"]
+
+
+class TestWhichWorkflowTheSentencesDescribe:
+    """On the Impact screen "Salvage" is the app. The simulated arm is the earlier design,
+    the engine on the photo check's probabilities, and every sentence has to say so."""
+
+    @pytest.mark.parametrize("gains", [[5.63, 5.7, 1.4, 3.0, 16.58], [5.63, 5.7, 0.28, -5.32, 16.58]])
+    def test_the_misspecification_sentence_names_the_earlier_design_and_never_salvage(self, monkeypatch, gains):
+        headline = misspecification_with(monkeypatch, gains)["headline"]
+        assert "the earlier design" in headline
+        assert "salvage" not in headline.lower()
+
+    @pytest.mark.parametrize(
+        "totals",
+        [
+            {0: 100_000.0, 1: 95_000.0, 2: 108_000.0, 3: 106_000.0},
+            {0: 100_000.0, 1: 95_000.0, 2: 108_000.0, 3: 112_000.0},
+            {0: 100_000.0, 1: 95_000.0, 2: 93_000.0, 3: 100_000.0},
+        ],
+    )
+    def test_the_value_sentence_names_the_earlier_design_and_never_salvage(self, monkeypatch, totals):
+        headline = value_of_model_with(monkeypatch, totals)["headline"]
+        assert headline.startswith("In the earlier design, across 5 simulated vendors")
+        assert "salvage" not in headline.lower()

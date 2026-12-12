@@ -35,11 +35,33 @@ def batch_or_404(store: Store, batch_id: str) -> Batch:
     return batch
 
 
+def confirmed_or_422(store: Store, batch_id: str) -> Batch:
+    """A batch the engine may be asked about: it exists, and the vendor confirmed its condition.
+
+    This is the boundary for both the recommendation and recording an action. A
+    batch whose condition nobody confirmed is refused here whatever the client asks for.
+    """
+    batch = batch_or_404(store, batch_id)
+    if batch.confirmed_stage is None:
+        api_error(
+            422,
+            "batch_unconfirmed",
+            f"{batch_id} has no confirmed condition. The vendor confirms the condition "
+            "before any recommendation is made.",
+        )
+    return batch
+
+
 def _enriched(batch: Batch, store: Store, config: Config) -> BatchOut:
-    """The batch with its best move and what waiting a day would cost."""
+    """The batch with its best move and what waiting a day would cost.
+
+    A batch whose condition nobody confirmed gets neither: the engine is not asked about it.
+    """
+    out = batch.out(store.now().date())
+    if batch.confirmed_stage is None:
+        return out
     from ..service import best_move
 
-    out = batch.out(store.now().date())
     top, loss = best_move(config, out)
     out.best_move = _option_out(top) if top is not None else None
     out.loss_if_wait_1d_rwf = round(loss, 2) if loss is not None else None
@@ -50,7 +72,7 @@ def _enriched(batch: Batch, store: Store, config: Config) -> BatchOut:
     "",
     response_model=BatchListOut,
     operation_id="list_batches",
-    summary="Stock, most money at risk from waiting first.",
+    summary="Stock, most money at risk from waiting first. Every listed batch has a vendor-confirmed condition.",
 )
 def list_batches(
     store: Store = Depends(get_store), config: Config = Depends(get_config)
@@ -65,6 +87,8 @@ def list_batches(
     ]
     return BatchListOut(
         batches=batches,
+        # Kept and shown, so that nothing disappears; never recommended, never valued.
+        unconfirmed=[_enriched(batch, store, config) for batch in store.unconfirmed()],
         money_at_risk_tomorrow_rwf=money_at_risk(config, batches),
         sort=SORT_DESCRIPTION,
         urgent_count=len(urgent),
@@ -77,7 +101,10 @@ def list_batches(
     response_model=BatchOut,
     status_code=201,
     operation_id="create_batch",
-    summary="Add a scanned batch to stock.",
+    summary=(
+        "Add a batch to stock: a photo check's estimate plus the vendor's confirmed condition, "
+        "or the vendor's own condition. An estimate without a confirmation is refused."
+    ),
     responses=error_responses(422),
 )
 def create_batch(
@@ -90,6 +117,7 @@ def create_batch(
     "/{batch_id}",
     response_model=BatchOut,
     operation_id="get_batch",
+    summary="One batch: what the photo check estimated, what the vendor confirmed, and the best move for that.",
     responses=error_responses(404, 422),
 )
 def get_batch(
@@ -102,7 +130,10 @@ def get_batch(
     "/{batch_id}/recommendation",
     response_model=RecommendationOut,
     operation_id="get_recommendation",
-    summary="Ranked options, the recommended one, why, what waiting costs, and where the answer flips.",
+    summary=(
+        "Ranked options for the condition the vendor confirmed, the recommended one, why, "
+        "what waiting costs, and where the answer flips."
+    ),
     responses=error_responses(404, 422),
 )
 def get_recommendation(
@@ -120,11 +151,12 @@ def get_recommendation(
 
     from ..service import to_engine_batch
 
-    batch = batch_or_404(store, batch_id)
+    batch = confirmed_or_422(store, batch_id)
+    # The engine is given the confirmed condition and nothing about the photo check's estimate.
     engine_batch = to_engine_batch(
         batch.batch_id,
         batch.qty_kg,
-        batch.stage_probs,
+        batch.confirmed_stage,
         batch.mold_flag,
         (store.now().date() - batch.created_on).days,
     )
@@ -137,7 +169,10 @@ def get_recommendation(
     "/{batch_id}/act",
     response_model=ActOut,
     operation_id="act_on_batch",
-    summary="Record what the vendor did. Marks the batch handled and updates the session ledger.",
+    summary=(
+        "Record what the vendor did. Marks the batch handled and updates the session ledger. "
+        "Refused for a batch whose condition was never confirmed."
+    ),
     responses=error_responses(404, 409, 422),
 )
 def act_on_batch(
@@ -146,7 +181,7 @@ def act_on_batch(
     store: Store = Depends(get_store),
     config: Config = Depends(get_config),
 ) -> ActOut:
-    batch = batch_or_404(store, batch_id)
+    batch = confirmed_or_422(store, batch_id)
     if batch.handled:
         api_error(409, "batch_already_handled", f"{batch_id} is already marked as handled.")
     out = batch.out(store.now().date())

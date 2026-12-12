@@ -1,5 +1,10 @@
 {
   "simulated": true,
+  "design": {
+    "id": "engine_on_photo_check_probabilities",
+    "label": "Earlier design",
+    "description": "The engine used the photo check's probabilities directly, with no vendor confirmation. The app now asks the vendor to confirm the condition and gives the engine that instead."
+  },
   "n_runs": 60,
   "rows": [
     {

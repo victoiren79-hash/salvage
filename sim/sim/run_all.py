@@ -23,6 +23,7 @@ from .simulate import (
     WORLD_DEFAULT_SEED,
     sample_stock,
     simulate_arm,
+    simulated_design,
     world_from_assumptions,
 )
 
@@ -48,6 +49,9 @@ def run(n_runs: int, seed: int, *, quick: bool = False) -> None:
     assumptions, buyers = _load_config()
     world = world_from_assumptions(assumptions, seed=seed)
     classifier = ClassifierBootstrap.from_artifacts(seed=seed)
+    # Every file says which workflow it simulates: the salvage arm below is the
+    # engine on the classifier's probabilities, with no vendor (see simulate.py).
+    design = simulated_design()
 
     stock = sample_stock(world, n_runs)
     arms = {
@@ -59,11 +63,12 @@ def run(n_runs: int, seed: int, *, quick: bool = False) -> None:
         "headline.json",
         {
             "simulated": True,
+            "design": design,
             "n_runs": n_runs,
             "seed": seed,
             "notes": (
                 "Simulated, based on stated assumptions. Prices and buyers are example data. "
-                "The classifier's real confusion matrix drives the belief Salvage sees."
+                "No vendor took part."
             ),
             "summary": summarise(arms),
             "timeline": timeline(arms, run_index=0),
@@ -75,17 +80,28 @@ def run(n_runs: int, seed: int, *, quick: bool = False) -> None:
         "sensitivity.json",
         {
             "simulated": True,
+            "design": design,
             "n_runs": small,
             "rows": sensitivity(world, assumptions, buyers, small, classifier),
         },
     )
     _write(
         "misspecification.json",
-        {"simulated": True, "n_runs": small, **misspecification(world, assumptions, buyers, small, classifier)},
+        {
+            "simulated": True,
+            "design": design,
+            "n_runs": small,
+            **misspecification(world, assumptions, buyers, small, classifier),
+        },
     )
     _write(
         "value_of_model.json",
-        {"simulated": True, "n_runs": small, **value_of_model(world, assumptions, buyers, small, classifier)},
+        {
+            "simulated": True,
+            "design": design,
+            "n_runs": small,
+            **value_of_model(world, assumptions, buyers, small, classifier),
+        },
     )
 
 

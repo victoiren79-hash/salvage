@@ -80,8 +80,25 @@
         "type": "object"
       },
       "BatchIn": {
-        "description": "Add a batch to stock from a scan result, or from the vendor's own stage choice.",
+        "description": "Add a batch to stock: from a photo check plus the vendor's confirmation, or from the vendor's own choice.\n\nThe photo check's estimate and the vendor's confirmation are two fields, and\nneither is ever filled in from the other.",
         "properties": {
+          "confirmed_stage": {
+            "anyOf": [
+              {
+                "enum": [
+                  "fresh",
+                  "deteriorating",
+                  "severe"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The condition the vendor explicitly confirmed after looking at the produce and at the photo check's estimate. Required with stage_probs. The engine is given this stage, never the estimate.",
+            "title": "Confirmed Stage"
+          },
           "mold_flag": {
             "default": false,
             "description": "Visible mold on any fruit.",
@@ -122,7 +139,7 @@
                 "type": "null"
               }
             ],
-            "description": "The vendor's manual choice; the belief becomes one-hot on it.",
+            "description": "Manual entry, when there was no photo check: the vendor's own stage choice.",
             "title": "Stage Override"
           },
           "stage_probs": {
@@ -134,7 +151,7 @@
                 "type": "null"
               }
             ],
-            "description": "The scan result. Omit when using stage_override."
+            "description": "The photo check's estimate, as POST /scan returned it. The estimate alone: it enters stock only together with confirmed_stage."
           }
         },
         "required": [
@@ -144,7 +161,7 @@
         "type": "object"
       },
       "BatchListOut": {
-        "description": "Batches sorted by urgency, most urgent first.",
+        "description": "Batches sorted by urgency, most urgent first. Every one has a vendor-confirmed condition.",
         "properties": {
           "batches": {
             "items": {
@@ -170,6 +187,14 @@
             "title": "Sort",
             "type": "string"
           },
+          "unconfirmed": {
+            "description": "Scanned batches whose condition nobody confirmed. They hold the photo check's estimate and nothing else: no recommendation, no value at risk, not in any total. Only records written before confirmation was required can be here.",
+            "items": {
+              "$ref": "#/components/schemas/BatchOut"
+            },
+            "title": "Unconfirmed",
+            "type": "array"
+          },
           "urgent_count": {
             "default": 0,
             "description": "Open batches whose best value falls by at least the urgent threshold when waiting a day.",
@@ -192,6 +217,35 @@
       },
       "BatchOut": {
         "properties": {
+          "ai_confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The photo check's confidence in ai_stage, 0 to 1. Null for a manual entry: no estimate was made, so none is recorded.",
+            "title": "Ai Confidence"
+          },
+          "ai_stage": {
+            "anyOf": [
+              {
+                "enum": [
+                  "fresh",
+                  "deteriorating",
+                  "severe"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The stage the photo check named. Null for a manual entry.",
+            "title": "Ai Stage"
+          },
           "batch_id": {
             "title": "Batch Id",
             "type": "string"
@@ -205,7 +259,37 @@
                 "type": "null"
               }
             ],
-            "description": "The engine's recommendation. Null until the engine is wired to the API."
+            "description": "The engine's recommendation for the confirmed condition. Null when the condition was never confirmed."
+          },
+          "confirmed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the vendor confirmed the condition.",
+            "title": "Confirmed At"
+          },
+          "confirmed_stage": {
+            "anyOf": [
+              {
+                "enum": [
+                  "fresh",
+                  "deteriorating",
+                  "severe"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The condition the vendor confirmed. Every recommendation uses this one. Null when it was never confirmed: such a batch is listed under `unconfirmed` and gets no recommendation and no value.",
+            "title": "Confirmed Stage"
           },
           "days_since_scan": {
             "title": "Days Since Scan",
@@ -244,12 +328,24 @@
                 "type": "null"
               }
             ],
-            "description": "Expected value lost by waiting one day. Null until the engine is wired.",
+            "description": "Expected value lost by waiting one day. Null when the condition was never confirmed.",
             "title": "Loss If Wait 1D Rwf"
           },
           "mold_flag": {
             "title": "Mold Flag",
             "type": "boolean"
+          },
+          "needs_human_check": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "True when the photo check's confidence was below the configured threshold. Null for a manual entry.",
+            "title": "Needs Human Check"
           },
           "photo_thumb": {
             "anyOf": [
@@ -266,24 +362,33 @@
             "title": "Qty Kg",
             "type": "number"
           },
-          "stage_probs": {
-            "$ref": "#/components/schemas/StageProbs"
-          },
-          "top_stage": {
+          "source": {
+            "description": "'ai_scan': a photo check, then the vendor confirmed a condition. 'manual': the vendor entered the condition; there was no photo check.",
             "enum": [
-              "fresh",
-              "deteriorating",
-              "severe"
+              "ai_scan",
+              "manual"
             ],
-            "title": "Top Stage",
+            "title": "Source",
             "type": "string"
+          },
+          "stage_probs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StageProbs"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The photo check's probabilities, kept as they were. Null for a manual entry."
           }
         },
         "required": [
           "batch_id",
           "qty_kg",
-          "stage_probs",
-          "top_stage",
+          "source",
+          "confirmed_stage",
+          "confirmed_at",
           "mold_flag",
           "days_since_scan",
           "handled"
@@ -432,7 +537,7 @@
       "ErrorDetail": {
         "properties": {
           "code": {
-            "description": "Machine-readable code: not_implemented, batch_not_found, batch_already_handled, invalid_request, model_unavailable, photo_unreadable, photo_too_large, unsupported_image_type.",
+            "description": "Machine-readable code: not_implemented, batch_not_found, batch_already_handled, batch_unconfirmed, invalid_request, model_unavailable, photo_unreadable, photo_too_large, unsupported_image_type.",
             "title": "Code",
             "type": "string"
           },
@@ -852,7 +957,7 @@
     }
   },
   "info": {
-    "description": "\nSalvage looks at a vendor's produce photo, tells them how fresh it is, and\nrecommends the most profitable move before the produce loses its value.\n\nNumbers to know before reading any response:\n\n* Every aggregate saving comes from a **simulation** and is tagged `simulated`.\n  It is never presented as a measured result from real vendors.\n* Prices and buyers in `/config` are **example data**.\n* The photo check is a **visual assessment**, not a food-safety test.\n* Every failure has one body: `{\"detail\": {\"code\": ..., \"message\": ...}}`.\n",
+    "description": "\nSalvage looks at a vendor's produce photo, tells them how fresh it is, and\nrecommends the most profitable move before the produce loses its value.\n\nNumbers to know before reading any response:\n\n* Every aggregate saving comes from a **simulation** and is tagged `simulated`.\n  It is never presented as a measured result from real vendors.\n* Prices and buyers in `/config` are **example data**.\n* The photo check is a **visual estimate**, not a food-safety assessment, and it\n  never decides alone: a batch from it enters stock only with the vendor's\n  confirmed condition (`confirmed_stage`). The engine is given that condition,\n  never the estimate; an estimate without a confirmation is refused with\n  `batch_unconfirmed`.\n* Every failure has one body: `{\"detail\": {\"code\": ..., \"message\": ...}}`.\n",
     "title": "Salvage API",
     "version": "0.1.0"
   },
@@ -873,7 +978,7 @@
             "description": "Successful Response"
           }
         },
-        "summary": "Stock, most money at risk from waiting first.",
+        "summary": "Stock, most money at risk from waiting first. Every listed batch has a vendor-confirmed condition.",
         "tags": [
           "batches"
         ]
@@ -912,7 +1017,7 @@
             "description": "Error 422: {code, message}"
           }
         },
-        "summary": "Add a scanned batch to stock.",
+        "summary": "Add a batch to stock: a photo check's estimate plus the vendor's confirmed condition, or the vendor's own condition. An estimate without a confirmation is refused.",
         "tags": [
           "batches"
         ]
@@ -964,7 +1069,7 @@
             "description": "Error 422: {code, message}"
           }
         },
-        "summary": "Get Batch",
+        "summary": "One batch: what the photo check estimated, what the vendor confirmed, and the best move for that.",
         "tags": [
           "batches"
         ]
@@ -1036,7 +1141,7 @@
             "description": "Error 422: {code, message}"
           }
         },
-        "summary": "Record what the vendor did. Marks the batch handled and updates the session ledger.",
+        "summary": "Record what the vendor did. Marks the batch handled and updates the session ledger. Refused for a batch whose condition was never confirmed.",
         "tags": [
           "batches"
         ]
@@ -1128,7 +1233,7 @@
             "description": "Error 422: {code, message}"
           }
         },
-        "summary": "Ranked options, the recommended one, why, what waiting costs, and where the answer flips.",
+        "summary": "Ranked options for the condition the vendor confirmed, the recommended one, why, what waiting costs, and where the answer flips.",
         "tags": [
           "batches"
         ]
@@ -1212,7 +1317,7 @@
             "description": "Successful Response"
           }
         },
-        "summary": "Simulated headline plus what the vendor actually acted on this session.",
+        "summary": "Simulated headline plus the actions recorded in this session. Each entry is the engine's estimate of the option the vendor marked as handled for the confirmed condition: the app does not check that the action was carried out and records no sale.",
         "tags": [
           "impact"
         ]

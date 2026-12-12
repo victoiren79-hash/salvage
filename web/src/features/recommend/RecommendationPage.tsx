@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router";
-import { apiGet, apiPost } from "../../api/client";
+import { ApiError, apiGet, apiPost } from "../../api/client";
 import type { Act, Batch, Recommendation } from "../../api/types";
+import { ConditionNote } from "../../components/ConditionNote";
 import { ErrorState } from "../../components/ErrorState";
 import { OptionCard } from "../../components/OptionCard";
 import { SimulatedTag } from "../../components/SimulatedTag";
@@ -54,10 +55,16 @@ export function RecommendationPage() {
     );
   }
   if (batchQuery.isError || recQuery.isError || !batchQuery.data || !recQuery.data) {
+    // The server refuses to recommend for a batch whose condition nobody confirmed.
+    const unconfirmed = recQuery.error instanceof ApiError && recQuery.error.code === "batch_unconfirmed";
     return (
       <section className="flex flex-col gap-3">
         <ErrorState
-          message="Couldn't load this batch's recommendation."
+          message={
+            unconfirmed
+              ? "This batch has no confirmed condition, so there is no recommendation for it. Scan the produce again and confirm the condition."
+              : "Couldn't load this batch's recommendation."
+          }
           onRetry={() => {
             void batchQuery.refetch();
             void recQuery.refetch();
@@ -119,8 +126,10 @@ export function RecommendationPage() {
           <h1 id="rec-heading" className="text-lg font-bold text-ink">
             {kg(batch.qty_kg)} of tomatoes
           </h1>
-          <StageChip stage={batch.top_stage} />
+          {batch.confirmed_stage ? <StageChip stage={batch.confirmed_stage} /> : null}
         </div>
+        {/* The condition this recommendation is built on: what the vendor confirmed, and what the photo check had estimated. */}
+        <ConditionNote batch={batch} />
       </header>
 
       <div className="rounded-card bg-brand-deep p-5 text-white shadow-md">

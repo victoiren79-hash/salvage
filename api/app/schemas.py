@@ -11,8 +11,12 @@ from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, model_validator
+from pydantic_core import PydanticCustomError
 
 StageName = Literal["fresh", "deteriorating", "severe"]
+
+BatchSource = Literal["ai_scan", "manual"]
+"""Where a batch's condition came from: a photo check the vendor then confirmed, or the vendor's own entry."""
 
 StrategyId = Literal[
     "full_price", "discount_10", "discount_20", "discount_30", "processor", "feed", "compost"
@@ -54,13 +58,30 @@ class ScanOut(BaseModel):
 
 
 class BatchIn(BaseModel):
-    """Add a batch to stock from a scan result, or from the vendor's own stage choice."""
+    """Add a batch to stock: from a photo check plus the vendor's confirmation, or from the vendor's own choice.
+
+    The photo check's estimate and the vendor's confirmation are two fields, and
+    neither is ever filled in from the other.
+    """
 
     stage_probs: StageProbs | None = Field(
-        default=None, description="The scan result. Omit when using stage_override."
+        default=None,
+        description=(
+            "The photo check's estimate, as POST /scan returned it. The estimate alone: "
+            "it enters stock only together with confirmed_stage."
+        ),
     )
     stage_override: StageName | None = Field(
-        default=None, description="The vendor's manual choice; the belief becomes one-hot on it."
+        default=None,
+        description="Manual entry, when there was no photo check: the vendor's own stage choice.",
+    )
+    confirmed_stage: StageName | None = Field(
+        default=None,
+        description=(
+            "The condition the vendor explicitly confirmed after looking at the produce "
+            "and at the photo check's estimate. Required with stage_probs. The engine is "
+            "given this stage, never the estimate."
+        ),
     )
     qty_kg: float = Field(gt=0, le=10000, description="Quantity in kilograms.")
     mold_flag: bool = Field(default=False, description="Visible mold on any fruit.")
@@ -74,6 +95,18 @@ class BatchIn(BaseModel):
     def _exactly_one_stage_source(self) -> BatchIn:
         if (self.stage_probs is None) == (self.stage_override is None):
             raise ValueError("provide exactly one of stage_probs or stage_override")
+        return self
+
+    @model_validator(mode="after")
+    def _photo_check_needs_confirmation(self) -> BatchIn:
+        if self.stage_probs is not None and self.confirmed_stage is None:
+            raise PydanticCustomError(
+                "batch_unconfirmed",
+                "confirm the condition: a batch from the photo check needs confirmed_stage, "
+                "the condition the vendor chose",
+            )
+        if self.stage_override is not None and self.confirmed_stage is not None:
+            raise ValueError("confirmed_stage goes with stage_probs; a manual entry needs none")
         return self
 
 
@@ -92,8 +125,41 @@ class OptionOut(BaseModel):
 class BatchOut(BaseModel):
     batch_id: str
     qty_kg: float
-    stage_probs: StageProbs
-    top_stage: StageName
+    source: BatchSource = Field(
+        description=(
+            "'ai_scan': a photo check, then the vendor confirmed a condition. "
+            "'manual': the vendor entered the condition; there was no photo check."
+        ),
+    )
+    confirmed_stage: StageName | None = Field(
+        description=(
+            "The condition the vendor confirmed. Every recommendation uses this one. "
+            "Null when it was never confirmed: such a batch is listed under `unconfirmed` "
+            "and gets no recommendation and no value."
+        ),
+    )
+    confirmed_at: datetime | None = Field(description="When the vendor confirmed the condition.")
+    stage_probs: StageProbs | None = Field(
+        default=None,
+        description="The photo check's probabilities, kept as they were. Null for a manual entry.",
+    )
+    ai_stage: StageName | None = Field(
+        default=None, description="The stage the photo check named. Null for a manual entry."
+    )
+    ai_confidence: float | None = Field(
+        default=None,
+        description=(
+            "The photo check's confidence in ai_stage, 0 to 1. Null for a manual entry: "
+            "no estimate was made, so none is recorded."
+        ),
+    )
+    needs_human_check: bool | None = Field(
+        default=None,
+        description=(
+            "True when the photo check's confidence was below the configured threshold. "
+            "Null for a manual entry."
+        ),
+    )
     mold_flag: bool
     days_since_scan: int
     handled: bool
@@ -101,18 +167,31 @@ class BatchOut(BaseModel):
     photo_thumb: str | None = None
     best_move: OptionOut | None = Field(
         default=None,
-        description="The engine's recommendation. Null until the engine is wired to the API.",
+        description=(
+            "The engine's recommendation for the confirmed condition. "
+            "Null when the condition was never confirmed."
+        ),
     )
     loss_if_wait_1d_rwf: float | None = Field(
         default=None,
-        description="Expected value lost by waiting one day. Null until the engine is wired.",
+        description=(
+            "Expected value lost by waiting one day. Null when the condition was never confirmed."
+        ),
     )
 
 
 class BatchListOut(BaseModel):
-    """Batches sorted by urgency, most urgent first."""
+    """Batches sorted by urgency, most urgent first. Every one has a vendor-confirmed condition."""
 
     batches: list[BatchOut]
+    unconfirmed: list[BatchOut] = Field(
+        default_factory=list,
+        description=(
+            "Scanned batches whose condition nobody confirmed. They hold the photo check's "
+            "estimate and nothing else: no recommendation, no value at risk, not in any total. "
+            "Only records written before confirmation was required can be here."
+        ),
+    )
     money_at_risk_tomorrow_rwf: float | None = Field(
         default=None,
         description="Sum over unhandled batches of what waiting one day loses.",
@@ -222,8 +301,8 @@ class ErrorDetail(BaseModel):
     code: str = Field(
         description=(
             "Machine-readable code: not_implemented, batch_not_found, batch_already_handled, "
-            "invalid_request, model_unavailable, photo_unreadable, photo_too_large, "
-            "unsupported_image_type."
+            "batch_unconfirmed, invalid_request, model_unavailable, photo_unreadable, "
+            "photo_too_large, unsupported_image_type."
         )
     )
     message: str

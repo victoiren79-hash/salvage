@@ -18,6 +18,10 @@ def api_error(status_code: int, code: str, message: str) -> NoReturn:
     raise HTTPException(status_code=status_code, detail={"code": code, "message": message})
 
 
+REQUEST_ERROR_CODES = frozenset({"batch_unconfirmed"})
+"""Codes a request model raises for itself, kept in the error body instead of invalid_request."""
+
+
 async def http_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     # Starlette's base class covers its own routing errors and FastAPI's subclass alike.
     assert isinstance(exc, StarletteHTTPException)
@@ -34,6 +38,6 @@ async def validation_exception_handler(request: Request, exc: Exception) -> JSON
     message = str(first.get("msg", "Invalid request")).removeprefix("Value error, ")
     if where:
         message = f"{where}: {message}"
-    return JSONResponse(
-        status_code=422, content={"detail": {"code": "invalid_request", "message": message}}
-    )
+    # A request model may name its own code (PydanticCustomError); the rest are invalid_request.
+    code = str(first.get("type")) if first.get("type") in REQUEST_ERROR_CODES else "invalid_request"
+    return JSONResponse(status_code=422, content={"detail": {"code": code, "message": message}})

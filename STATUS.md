@@ -1,9 +1,12 @@
 # STATUS
 
 Last updated: 2026-12-11 (build session; the simulation was corrected and all
-of its outputs regenerated the same day, and the Impact screen's labels were
-audited against their calculations). This file records what is done, what is
-blocked, and what is next, plus the decisions worth knowing.
+of its outputs regenerated the same day, the Impact screen's labels were
+audited against their calculations, a batch from the photo check was made to
+enter stock only on the vendor's confirmed condition, and the Impact screen was
+made to say that its figures describe an earlier design, not that workflow).
+This file records what is done, what is blocked, and what is next, plus the
+decisions worth knowing.
 
 ## Done
 
@@ -23,25 +26,39 @@ blocked, and what is next, plus the decisions worth knowing.
   colour-histogram baseline, ONNX export (0.38 MB, verified against PyTorch).
   Test accuracy 44.8% vs 13.6% baseline on the held-out January batch; per-class
   recall 81% / 52% / 35%. Artifacts committed.
-- **API** (`api/`, 32 tests): `/scan` (ONNX), `/batches` sorted by RWF at risk,
+- **API** (`api/`, 71 tests): `/scan` (ONNX), `/batches` sorted by RWF at risk,
   `/recommendation` with what-if parameters, `/act`, `/impact`, `/config`,
   `/demo/reset`, live `/simulate`. One error shape; committed `openapi.json`
-  with a drift test.
-- **Simulation** (`sim/`, 34 tests): three arms on the same stock, classifier
+  with a drift test. `/batches` refuses a photo check's estimate that arrives
+  without the vendor's `confirmed_stage` (422 `batch_unconfirmed`), and so do
+  `/recommendation` and `/act` for a stored batch with no confirmation.
+- **Simulation** (`sim/`, 44 tests): three arms on the same stock, classifier
   bootstrap from the real confusion matrix, sensitivity, misspecification,
   value-of-model. Every open batch is offered again each day. `sim/out/*.json`
   regenerated (a repeat run reproduces them byte for byte) and mirrored to
-  `web/public/sim/` for the Impact screen.
-- **Frontend** (`web/`, 22 tests, build and typecheck clean): Scan, Stock,
+  `web/public/sim/` for the Impact screen. Every result file states which
+  workflow it simulates (`design`): the earlier design, with the engine on the
+  photo check's probabilities and no vendor. The generated sentences name that
+  design, never the app.
+- **Frontend** (`web/`, 59 tests, build and typecheck clean): Scan, Stock,
   Recommendation and Impact fully wired to the API, with empty, loading and error
   states, 48px targets, AA-safe palette, safe-area padding. The Impact screen's
-  labels and figures are pinned by 18 tests that render it against the committed
-  simulation files.
-- **End-to-end verified in a browser** at 390×844: scan a real dataset photo →
-  89.6% deteriorating → the batch lands first in Stock with its best move →
-  "Do this" → "Marked as handled, 15,357 RWF" → the session ledger on Impact
-  updates. Also verified: "Act on all 2 urgent (18,412 RWF)" marks both batches
-  and drops money at risk to zero.
+  labels and figures are pinned by 31 tests that render it against the committed
+  simulation files; 16 of them fail on the screen and files as they were before
+  it said which workflow it describes. The Scan screen adds nothing until the
+  vendor confirms a condition; 17 screen tests fail on the previous screens.
+- **End-to-end verified in a browser** at 390×844 on the new flow: a real
+  dataset photo of a spoiled tomato, which the photo check calls *Fresh, 61%* →
+  the Scan screen shows the estimate, selects nothing and keeps its button off →
+  confirm *Severely deteriorated* → Stock lists it as severely deteriorated,
+  "The photo check said Fresh (61% sure). You confirmed Severely deteriorated
+  instead", best move *Compost 1 000 RWF* → "Do this" → "Marked as handled,
+  Compost, 1 000 RWF" → the session ledger on Impact shows "b_004: Compost,
+  1 000 RWF". Before the change, the same photo was added with one tap as
+  *Fresh — Sell at full price 6 342 RWF*. Also verified in the browser: the
+  warning on a 57% photo, a batch entered by hand with no photo, and that the
+  Stock header's "Act on all 2 urgent (20 275 RWF)" is the sum of the two urgent
+  seed batches' best moves (16,454 and 3,821 RWF).
 - **Polish and deploy prep.** All six routes audited in the running app at
   390×844: no tap target under 44px, no horizontal overflow. Dockerfile,
   render.yaml, vercel.json, CORS env, /health warm-up ping and `docs/deploy.md`.
@@ -49,6 +66,64 @@ blocked, and what is next, plus the decisions worth knowing.
 
 ## Decisions worth knowing
 
+- **A batch from the photo check enters stock only on the vendor's confirmed
+  condition** (2026-12-11). Before, the Scan screen preselected the estimate and
+  "Add to stock" sent it straight to the engine; a manual entry was stored as a
+  100% confident reading of the model. Now the estimate and the confirmation are
+  two fields on the batch (`ai_stage`, `ai_confidence`, `needs_human_check`
+  beside `confirmed_stage`, `confirmed_at`, `source`), the API refuses an
+  estimate without a confirmation, and the engine is handed the confirmed stage
+  as certain. Two consequences:
+  - **Demo figures changed, with the engine untouched.** The 30 kg fresh seed
+    batch used to be sent to the processor (15,357 RWF, against 15,076 at full
+    price) because the 92/6/2 estimate held back the stall; told the batch is
+    fresh, the engine prefers full price (16,454 RWF against 16,236). Money at
+    risk 5,915 → **5,183 RWF**; the two urgent seed batches 18,412 →
+    **20,275 RWF**. The demo script and README examples say so.
+  - **The app no longer hedges its advice with the model's uncertainty.** The
+    engine answers for the condition the vendor confirmed, so a vendor who
+    confirms *fresh* on partly spoiled produce gets advice for fresh produce.
+    The simulation still runs on the model's probability vector, so the Impact
+    figures describe the earlier behaviour; the screen and every document say
+    so (next entry). What to do about it is listed under Next.
+  - The seed file was migrated explicitly (`source` and `confirmed_stage` on
+    every entry). A seed entry from before this rule, which has probabilities and
+    nothing else, loads as unconfirmed: it is listed apart, never recommended,
+    never valued, and its probabilities are never read as a confirmation.
+- **The Impact screen says which workflow its numbers describe** (2026-12-11).
+  Every simulated figure comes from an arm with no vendor in it: the engine is
+  given the photo check's probabilities, drawn afresh each morning, and the top
+  recommendation is carried out automatically. The app instead gives the engine
+  the condition the vendor confirmed, once, and records one action per batch
+  without carrying anything out. The screen used to call that arm "Salvage" and
+  to introduce the simulated difference in binned kilograms as "Estimated waste
+  prevented". Now:
+  - Every result file carries a `design` block
+    (`engine_on_photo_check_probabilities`, labelled *Earlier design*) with a
+    one-sentence description, and the generated sentences name the earlier
+    design. All 131 numbers in the four files are unchanged; only that block
+    and three sentences differ.
+  - The screen opens with "A benchmark of the earlier design, not a result of
+    this app", takes the arm's name from the files, tags every simulated card,
+    and refuses to show a result file that does not declare the earlier design.
+  - "What the AI is worth" is "What the engine was told", with rows that say
+    what each arm is given. The last row (the true condition, treated as
+    certain) is the closest match to the app's engine input: +1.4% income vs
+    sell-and-bin, against +4.0% for the photo check's probabilities. It assumes
+    the condition is always right and the recommendation always followed, so
+    the screen says it is not a result for the app.
+  - The key's "Estimated waste prevented" is "Simulated difference in binned
+    kilograms", with "It is not a measure of waste the app has prevented." The
+    ledger total is "Estimated value of these actions", and its text says the
+    app does not check that an action was carried out and records no sale.
+  - **The existing simulation cannot represent the current workflow
+    honestly.** That would take a rate at which vendors confirm correctly,
+    which has never been measured, so no replacement result was manufactured.
+    README, writeup, theme paragraph, demo script and evaluation report
+    attribute the figures to the earlier design the same way.
+  - Not changed: `POST /simulate`, which nothing in the UI calls, runs the
+    same earlier-design arm, and its response does not carry the `design`
+    block.
 - **The simulation overstated every Salvage figure until 2026-12-11.** It
   offered each batch only on its arrival day, so unsold stock was written off
   as waste; and it counted binned kilograms after emptying the batch, so they
@@ -99,7 +174,10 @@ blocked, and what is next, plus the decisions worth knowing.
   eval report lead with per-class recall and the coverage curve, and the product
   is built to work when the model is wrong.
 - `salvage_dump.txt` (2.9 MB, created 2026-12-09 before this session) was left
-  untouched and is not committed.
+  untouched, but it **is** committed: commit 230bc59 (2026-12-11, the frontend
+  wiring) picked it up by accident. It is a scratch dump, not an input to
+  anything in the repo. Left in place rather than rewritten out of history;
+  removing it in a later commit is safe and does not affect any code.
 
 ## Blocked / not done
 
@@ -134,3 +212,21 @@ blocked, and what is next, plus the decisions worth knowing.
    stopped showing it), and decide whether the dark outline on *Does it hold
    up?* is meant. It is the one card whose ring has no colour
    (`ring-1 border-line`), unlike every other card's `ring-1 ring-line`.
+7. Decide how the simulation should represent the app's workflow. Today the app
+   treats the confirmed stage as certain, and the Impact screen shows only a
+   benchmark of the earlier design (the engine on the model's probabilities). A
+   simulation of the app needs a stated rate at which vendors confirm
+   correctly, which has never been measured: any rate would be an assumption to
+   declare, not a result. The alternative is an engine that accepts a confirmed
+   stage with a stated uncertainty. Both are simulation or engine changes, so
+   neither was made here.
+8. There is no way to confirm or remove an unconfirmed record from Stock. None
+   can be created through the app any more (only a pre-rule seed entry can
+   produce one), so the gap only matters if such a seed file is loaded again.
+9. `salvage_build_plan.md` and `salvage.md` still describe the earlier flow (an
+   optional override, "Needs a human check", `POST /batches` without
+   `confirmed_stage`). They were left as written; the README, the writeup, the
+   evaluation report and `api/openapi.json` describe the current behaviour.
+10. `POST /simulate` runs the same earlier-design arm as the committed files,
+   and its response has no `design` block. Nothing in the UI calls it, so it
+   was left alone; add the block if it gets a consumer.

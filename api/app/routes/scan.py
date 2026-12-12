@@ -1,7 +1,8 @@
 from fastapi import APIRouter, File, Request, UploadFile
 
+from ..assessment import assess_photo
 from ..errors import api_error
-from ..inference import InferenceError, stage_note
+from ..inference import InferenceError
 from ..schemas import ScanOut, StageProbs
 from . import error_responses
 
@@ -36,16 +37,15 @@ async def scan_photo(
         api_error(422, "photo_unreadable", "Couldn't read that photo. Try again in better light.")
 
     probabilities = {stage: float(value) for stage, value in zip(classifier.stages, probs, strict=True)}
-    top_stage = max(probabilities, key=probabilities.get)
-    confidence = probabilities[top_stage]
-    needs_check, note = stage_note(
-        top_stage, confidence, request.app.state.config.assumptions.human_check_below_confidence
+    stage_probs = StageProbs(**probabilities)
+    assessment = assess_photo(
+        stage_probs, request.app.state.config.assumptions.human_check_below_confidence
     )
     return ScanOut(
-        stage_probs=StageProbs(**probabilities),
-        top_stage=top_stage,  # type: ignore[arg-type]
-        confidence=round(confidence, 4),
-        needs_human_check=needs_check,
-        note=note,
+        stage_probs=stage_probs,
+        top_stage=assessment.stage,  # type: ignore[arg-type]
+        confidence=assessment.confidence,
+        needs_human_check=assessment.needs_human_check,
+        note=assessment.note,
         model_version="mobilenet_v3_small-tomato-v1",
     )
