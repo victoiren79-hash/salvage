@@ -2,7 +2,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, useRoutes } from "react-router";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
+import { clearSession, saveSession } from "../api/session";
 import { routes } from "./routes";
 
 /**
@@ -10,6 +11,9 @@ import { routes } from "./routes";
  * used in production builds undici Request objects whose AbortSignal fails
  * jsdom's realm checks on Node >= 20, which would crash every navigation.
  * `useRoutes` exercises the same route components and links synchronously.
+ *
+ * The shell now requires a signed-in vendor, so these tests sign in first. What
+ * the shell does *without* a session is asserted separately, at the bottom.
  */
 function AppRoutes() {
   return useRoutes(routes);
@@ -27,6 +31,12 @@ function renderAt(initialPath: string) {
     </QueryClientProvider>,
   );
 }
+
+beforeEach(() => {
+  clearSession();
+  // A token-shaped string is enough: nothing in these tests reaches the network.
+  saveSession({ token: "slv_test_token", name: "Test stall" });
+});
 
 describe("app shell", () => {
   it("lands on Scan with three tabs in order", () => {
@@ -60,6 +70,32 @@ describe("app shell", () => {
 
   it("always shows the honesty line on the Scan page", () => {
     renderAt("/scan");
-    expect(screen.getByText("This is a visual check, not a food-safety test.")).toBeVisible();
+    expect(screen.getByText("The photo check is a visual estimate, not a food-safety assessment.")).toBeVisible();
+  });
+
+  it("names the signed-in stall and offers a way out", () => {
+    renderAt("/scan");
+    expect(screen.getByText("Test stall")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeVisible();
+  });
+});
+
+describe("without a session", () => {
+  it("shows the sign-in page instead of an empty stock list", () => {
+    clearSession();
+    renderAt("/stock");
+    // The audit's problem in one line: no identity used to mean no data. It must now
+    // mean "sign in", never "you have no stock".
+    expect(screen.getByRole("heading", { name: "Salvage" })).toBeVisible();
+    expect(screen.queryByRole("navigation", { name: "Main" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Stock" })).toBeNull();
+  });
+
+  it("signing out returns to the sign-in page and forgets the token", async () => {
+    const user = userEvent.setup();
+    renderAt("/scan");
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(screen.queryByRole("navigation", { name: "Main" })).toBeNull();
+    expect(window.localStorage.getItem("salvage.vendor.token")).toBeNull();
   });
 });

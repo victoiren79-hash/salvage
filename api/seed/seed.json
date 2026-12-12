@@ -1,5 +1,6 @@
 {
   "label": "Example data",
+  "note": "Example data, not real vendors or real offers. Each batch keeps two things apart: what the photo check estimated (stage_probs) and the condition the vendor confirmed (confirmed_stage).",
   "vendor": {
     "vendor_id": "demo_vendor",
     "name": "Example market stall",
@@ -9,19 +10,25 @@
     {
       "batch_id": "b_001",
       "qty_kg": 30.0,
+      "source": "ai_scan",
       "stage_probs": { "fresh": 0.92, "deteriorating": 0.06, "severe": 0.02 },
+      "confirmed_stage": "fresh",
       "mold_flag": false
     },
     {
       "batch_id": "b_002",
       "qty_kg": 20.0,
+      "source": "ai_scan",
       "stage_probs": { "fresh": 0.10, "deteriorating": 0.72, "severe": 0.18 },
+      "confirmed_stage": "deteriorating",
       "mold_flag": false
     },
     {
       "batch_id": "b_003",
       "qty_kg": 8.0,
+      "source": "ai_scan",
       "stage_probs": { "fresh": 0.02, "deteriorating": 0.13, "severe": 0.85 },
+      "confirmed_stage": "severe",
       "mold_flag": false
     }
   ]

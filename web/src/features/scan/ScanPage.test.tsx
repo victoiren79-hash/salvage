@@ -1,0 +1,400 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ScanResult } from "../../api/types";
+import { ScanPage } from "./ScanPage";
+
+/**
+ * The Scan screen is where the vendor confirms a condition. These tests check
+ * what the screen shows and what it sends: that the photo check's estimate is
+ * never taken as the vendor's choice, that nothing is sent until they choose,
+ * and that the estimate and the confirmation travel as two fields.
+ *
+ * The server's own answers are stubbed here (as stand-ins, not as vendor data).
+ * That the server itself refuses an unconfirmed batch is proved in api/tests.
+ */
+
+vi.mock("../../api/client", async (importOriginal) => {
+  // The real request code runs against the stubbed fetch. The photo path is replaced:
+  // it needs a canvas and `createImageBitmap`, which jsdom does not have. What these
+  // tests check is the *shape* of what is sent (a data URL carrying the bytes), not
+  // the JPEG encoding itself.
+  return {
+    ...(await importOriginal<typeof import("../../api/client")>()),
+    compressPhoto: async (file: File) => new Blob([file], { type: "image/jpeg" }),
+    asDataUrl: async (file: File) => {
+      const bytes = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(new Error("unreadable"));
+        reader.readAsDataURL(file);
+      });
+      return bytes;
+    },
+  };
+});
+
+/** A photo check's answer. A stand-in for the server, with the shape of `ScanOut`. */
+const SAYS_FRESH: ScanResult = {
+  stage_probs: { fresh: 0.72, deteriorating: 0.21, severe: 0.07 },
+  top_stage: "fresh",
+  confidence: 0.72,
+  needs_human_check: false,
+  note: "Firm, even colour, no soft spots visible.",
+  model_version: "mobilenet_v3_small-tomato-v1",
+};
+
+const IS_UNSURE: ScanResult = {
+  stage_probs: { fresh: 0.45, deteriorating: 0.35, severe: 0.2 },
+  top_stage: "fresh",
+  confidence: 0.45,
+  needs_human_check: true,
+  note: "Firm, even colour, no soft spots visible. The photo is not clear enough to be sure.",
+  model_version: "mobilenet_v3_small-tomato-v1",
+};
+
+const REFUSED_UNCONFIRMED = { detail: { code: "batch_unconfirmed", message: "confirm the condition" } };
+const NO_PHOTO_CHECK = { detail: { code: "model_unavailable", message: "The photo check is not loaded." } };
+
+const reply = (ok: boolean, status: number, body: unknown) =>
+  ({ ok, status, json: async () => body }) as unknown as Response;
+
+const fetchMock = vi.fn<(input: string | URL | Request, init?: RequestInit) => Promise<Response>>();
+
+/** The JSON body of every POST the screen sent that is not the photo upload. */
+function sentBatches(): Array<Record<string, unknown>> {
+  return fetchMock.mock.calls
+    .filter(([, init]) => typeof init?.body === "string")
+    .map(([, init]) => JSON.parse(init?.body as string) as Record<string, unknown>);
+}
+
+/** A server that answers `/scan` with `estimate`, and `/batches` with whatever `added` replies. */
+function server(estimate: ScanResult | "unavailable", added: () => Response = () => reply(true, 201, { batch_id: "b_004" })) {
+  fetchMock.mockImplementation(async (input, init) => {
+    void init; // recorded by the mock for sentBatches(); the throwaway arg keeps the signature
+    const url = String(input);
+    if (url.endsWith("/scan")) {
+      return estimate === "unavailable" ? reply(false, 503, NO_PHOTO_CHECK) : reply(true, 200, estimate);
+    }
+    if (url.endsWith("/batches")) return added();
+    throw new Error(`unexpected request: ${url}`);
+  });
+}
+
+function renderScan() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter>
+        <ScanPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+async function uploadPhoto(user: ReturnType<typeof userEvent.setup>, name = "tomato.jpg") {
+  await user.upload(screen.getByLabelText("Photo of the tomato batch"), new File(["photo"], name, { type: "image/jpeg" }));
+}
+
+function choice() {
+  return within(screen.getByRole("group", { name: "Confirm the condition" }));
+}
+
+function addButton() {
+  return screen.getByRole("button", { name: "Confirm and add to stock" });
+}
+
+/** `aria-pressed` of the three condition chips, best to worst. */
+function pressed(): string[] {
+  return choice().getAllByRole("button").map((chip) => chip.getAttribute("aria-pressed") ?? "");
+}
+
+beforeEach(() => {
+  // The photo preview is an object URL; jsdom has no createObjectURL.
+  Object.defineProperty(URL, "createObjectURL", { configurable: true, value: vi.fn(() => "blob:preview") });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  fetchMock.mockReset();
+});
+
+describe("Scan screen: the estimate is shown, never chosen", () => {
+  it("shows what the photo check estimated and how sure it is, and says it decides nothing by itself", async () => {
+    const user = userEvent.setup();
+    server(SAYS_FRESH);
+    vi.stubGlobal("fetch", fetchMock);
+    renderScan();
+    await uploadPhoto(user);
+
+    const result = await screen.findByLabelText("Photo check result");
+    expect(within(result).getByText("Fresh")).toBeVisible();
+    expect(within(result).getByRole("progressbar", { name: "How sure the AI is" })).toHaveAttribute("aria-valuenow", "72");
+    expect(within(result).getByText("72%")).toBeVisible();
+    expect(result.textContent).toContain("Firm, even colour, no soft spots visible.");
+    expect(result.textContent).toContain("It does not decide anything until you confirm the condition below.");
+    expect(screen.getByText("The photo check is a visual estimate, not a food-safety assessment.")).toBeVisible();
+  });
+
+  it("does not take the estimate as the vendor's choice, and adds nothing until they choose", async () => {
+    const user = userEvent.setup();
+    server(SAYS_FRESH);
+    vi.stubGlobal("fetch", fetchMock);
+    renderScan();
+    await uploadPhoto(user);
+    await screen.findByLabelText("Photo check result");
+
+    // The estimate says fresh; no chip is selected for it, and nothing says one was.
+    expect(pressed()).toEqual(["false", "false", "false"]);
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(addButton()).toBeDisabled();
+
+    await user.click(addButton());
+    expect(sentBatches()).toEqual([]);
+  });
+
+  it("sends the vendor's confirmation beside the estimate once they choose", async () => {
+    const user = userEvent.setup();
+    server(SAYS_FRESH);
+    vi.stubGlobal("fetch", fetchMock);
+    renderScan();
+    await uploadPhoto(user);
+    await screen.findByLabelText("Photo check result");
+
+    await user.click(choice().getByRole("button", { name: "Deteriorating" }));
+    expect(pressed()).toEqual(["false", "true", "false"]);
+    expect(addButton()).toBeEnabled();
+    await user.click(addButton());
+
+    await waitFor(() => expect(sentBatches()).toHaveLength(1));
+    // The photo travels as the bytes themselves. A `blob:` URL used to be sent here,
+    // and it is local to one page load: the server could not read it, so no photo was
+    // ever stored. The exact base64 is jsdom's File implementation, not the point.
+    const sent = sentBatches()[0];
+    expect(String(sent.photo_thumb)).toMatch(/^data:image\/jpeg;base64,/);
+    expect(sent).toEqual({
+      stage_probs: SAYS_FRESH.stage_probs,
+      confirmed_stage: "deteriorating",
+      photo_thumb: expect.stringMatching(/^data:image\/jpeg;base64,/),
+      qty_kg: 20,
+      mold_flag: false,
+    });
+  });
+
+  it("keeps the estimate on record when the vendor confirms a different condition", async () => {
+    const user = userEvent.setup();
+    server(SAYS_FRESH);
+    vi.stubGlobal("fetch", fetchMock);
+    renderScan();
+    await uploadPhoto(user);
+    const result = await screen.findByLabelText("Photo check result");
+
+    await user.click(choice().getByRole("button", { name: "Severely deteriorated" }));
+    // Both are on screen, said separately.
+    expect(within(result).getByText("Fresh")).toBeVisible();
+    expect(screen.getByText("You confirmed Severely deteriorated. The photo check estimated Fresh. Your choice is used.")).toBeVisible();
+    await user.click(addButton());
+
+    await waitFor(() => expect(sentBatches()).toHaveLength(1));
+    const body = sentBatches()[0];
+    expect(body.confirmed_stage).toBe("severe");
+    expect(body.stage_probs).toEqual(SAYS_FRESH.stage_probs); // the estimate, unchanged
+    expect(body).not.toHaveProperty("stage_override");
+  });
+});
+
+describe("Scan screen: an unsure photo check", () => {
+  it("warns clearly, and still waits for the vendor's choice", async () => {
+    const user = userEvent.setup();
+    server(IS_UNSURE);
+    vi.stubGlobal("fetch", fetchMock);
+    renderScan();
+    await uploadPhoto(user);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The AI is not sure. Look at the tomatoes and choose the condition yourself.",
+    );
+    expect(screen.getByLabelText("Photo check result").textContent).toContain("AI is unsure");
+    expect(screen.getByRole("button", { name: "Retake photo" })).toBeVisible();
+
+    expect(pressed()).toEqual(["false", "false", "false"]);
+    expect(addButton()).toBeDisabled();
+    expect(sentBatches()).toEqual([]);
+
+    // The vendor's choice is what is confirmed, with the unsure estimate kept as it was.
+    await user.click(choice().getByRole("button", { name: "Deteriorating" }));
+    await user.click(addButton());
+    await waitFor(() => expect(sentBatches()).toHaveLength(1));
+    expect(sentBatches()[0]).toMatchObject({ stage_probs: IS_UNSURE.stage_probs, confirmed_stage: "deteriorating" });
+  });
+});
+
+describe("Scan screen: no usable photo check", () => {
+  it("lets the vendor enter the condition by hand when the photo check is unavailable", async () => {
+    const user = userEvent.setup();
+    server("unavailable");
+    vi.stubGlobal("fetch", fetchMock);
+    renderScan();
+    await uploadPhoto(user);
+
+    expect(await screen.findByText("The photo check is not available right now.")).toBeVisible();
+    expect(screen.getByText("You can still enter the condition by hand below.")).toBeVisible();
+    expect(pressed()).toEqual(["false", "false", "false"]);
+    expect(addButton()).toBeDisabled();
+
+    await user.click(choice().getByRole("button", { name: "Fresh" }));
+    expect(screen.getByText("Entered by hand: Fresh. No photo check was used.")).toBeVisible();
+    await user.click(addButton());
+
+    // A manual entry: the vendor's condition only. No estimate, no confidence, nothing invented.
+    await waitFor(() => expect(sentBatches()).toHaveLength(1));
+    expect(sentBatches()[0]).toEqual({ stage_override: "fresh", qty_kg: 20, mold_flag: false });
+  });
+
+  it("can enter a batch by hand without taking a photo at all", async () => {
+    const user = userEvent.setup();
+    server("unavailable");
+    vi.stubGlobal("fetch", fetchMock);
+    renderScan();
+
+    expect(addButton()).toBeDisabled();
+    await user.click(choice().getByRole("button", { name: "Deteriorating" }));
+    await user.click(addButton());
+
+    await waitFor(() => expect(sentBatches()).toHaveLength(1));
+    expect(sentBatches()[0]).toEqual({ stage_override: "deteriorating", qty_kg: 20, mold_flag: false });
+    expect(fetchMock).toHaveBeenCalledTimes(1); // nothing was sent to /scan
+  });
+
+  it("starts the confirmation again when a new photo is taken", async () => {
+    const user = userEvent.setup();
+    server(SAYS_FRESH);
+    vi.stubGlobal("fetch", fetchMock);
+    renderScan();
+    await uploadPhoto(user, "first.jpg");
+    await screen.findByLabelText("Photo check result");
+    await user.click(choice().getByRole("button", { name: "Fresh" }));
+    expect(addButton()).toBeEnabled();
+
+    await uploadPhoto(user, "second.jpg");
+    await screen.findByLabelText("Photo check result");
+    expect(pressed()).toEqual(["false", "false", "false"]);
+    expect(addButton()).toBeDisabled();
+  });
+});
+
+describe("Scan screen: the server's refusal", () => {
+  it("tells the vendor to confirm when the server refuses the batch as unconfirmed", async () => {
+    const user = userEvent.setup();
+    server(SAYS_FRESH, () => reply(false, 422, REFUSED_UNCONFIRMED));
+    vi.stubGlobal("fetch", fetchMock);
+    renderScan();
+    await uploadPhoto(user);
+    await screen.findByLabelText("Photo check result");
+    await user.click(choice().getByRole("button", { name: "Fresh" }));
+    await user.click(addButton());
+
+    expect(await screen.findByText("Confirm the condition first: choose what the tomatoes are like.")).toBeVisible();
+    expect(addButton()).toBeEnabled(); // they can choose again
+  });
+});
+
+/**
+ * Quantity entry.
+ *
+ * The audit found the ± buttons made 4 kg cost sixteen taps and 250 kg
+ * impossible, because the control stopped at 1000 and started at 20. The field
+ * now takes a direct number inside the API's own bounds, with presets for the
+ * common sizes.
+ */
+describe("Scan: entering the batch weight", () => {
+  async function renderAndConfirm() {
+    const user = userEvent.setup();
+    server(SAYS_FRESH);
+    vi.stubGlobal("fetch", fetchMock);
+    renderScan();
+    await user.click(choice().getByRole("button", { name: "Severely deteriorated" }));
+    return user;
+  }
+
+  it("accepts a small batch that the buttons could not have reached", async () => {
+    const user = await renderAndConfirm();
+    const field = screen.getByLabelText("Quantity in kilograms");
+    await user.clear(field);
+    await user.type(field, "4");
+
+    await user.click(screen.getByRole("button", { name: "Confirm and add to stock" }));
+    await waitFor(() => expect(sentBatches()).toHaveLength(1));
+    expect(sentBatches()[0].qty_kg).toBe(4);
+  });
+
+  it("accepts a large batch directly", async () => {
+    const user = await renderAndConfirm();
+    const field = screen.getByLabelText("Quantity in kilograms");
+    await user.clear(field);
+    await user.type(field, "250");
+
+    await user.click(screen.getByRole("button", { name: "Confirm and add to stock" }));
+    await waitFor(() => expect(sentBatches()).toHaveLength(1));
+    expect(sentBatches()[0].qty_kg).toBe(250);
+  });
+
+  it("fills the field from a preset", async () => {
+    const user = await renderAndConfirm();
+    await user.click(screen.getByRole("button", { name: "100 kg" }));
+
+    const field = screen.getByLabelText("Quantity in kilograms") as HTMLInputElement;
+    expect(field.value).toBe("100");
+    await user.click(screen.getByRole("button", { name: "Confirm and add to stock" }));
+    await waitFor(() => expect(sentBatches()).toHaveLength(1));
+    expect(sentBatches()[0].qty_kg).toBe(100);
+  });
+
+  it("marks the preset that matches the typed value", async () => {
+    const user = await renderAndConfirm();
+    await user.click(screen.getByRole("button", { name: "20 kg" }));
+    expect(screen.getByRole("button", { name: "20 kg" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "50 kg" })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("refuses zero and explains why, without sending anything", async () => {
+    const user = await renderAndConfirm();
+    const field = screen.getByLabelText("Quantity in kilograms");
+    await user.clear(field);
+    await user.type(field, "0");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/must be more than 0 kg/i);
+    expect(screen.getByRole("button", { name: "Confirm and add to stock" })).toBeDisabled();
+    expect(sentBatches()).toHaveLength(0);
+  });
+
+  it("refuses a weight above the API limit rather than letting the server reject it", async () => {
+    const user = await renderAndConfirm();
+    const field = screen.getByLabelText("Quantity in kilograms");
+    await user.clear(field);
+    await user.type(field, "10001");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/more than 10000 kg/i);
+    expect(screen.getByRole("button", { name: "Confirm and add to stock" })).toBeDisabled();
+  });
+
+  it("refuses an empty field instead of sending zero", async () => {
+    const user = await renderAndConfirm();
+    await user.clear(screen.getByLabelText("Quantity in kilograms"));
+    expect(screen.getByRole("button", { name: "Confirm and add to stock" })).toBeDisabled();
+    expect(sentBatches()).toHaveLength(0);
+  });
+
+  it("accepts a fractional weight", async () => {
+    const user = await renderAndConfirm();
+    const field = screen.getByLabelText("Quantity in kilograms");
+    await user.clear(field);
+    await user.type(field, "12.5");
+
+    await user.click(screen.getByRole("button", { name: "Confirm and add to stock" }));
+    await waitFor(() => expect(sentBatches()).toHaveLength(1));
+    expect(sentBatches()[0].qty_kg).toBe(12.5);
+  });
+});

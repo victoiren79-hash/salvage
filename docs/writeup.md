@@ -15,20 +15,30 @@ third. The decision is the hard part, and it is where we put the engineering.
 
 ## What we built
 
-A mobile-first web app with three tabs:
+A mobile-first web app with three navigation tabs — **Scan**, **Stock** and
+**Impact** — plus a recommendation screen that is a separate route, opened from a
+batch in Stock:
 
-1. **Scan** — photograph a batch, get a freshness **belief** (three
-   probabilities), a confidence bar, a one-line observation, and a manual
-   override. Low confidence says *Needs a human check* instead of guessing.
+1. **Scan** — photograph a batch and get the photo check's **estimate** (three
+   probabilities), a confidence bar and a one-line observation. Nothing is added
+   until the vendor confirms a condition; the estimate and the confirmation are
+   kept side by side. Low confidence says *The AI is not sure* instead of
+   guessing.
 2. **Stock** — every batch, sorted by **money at risk from waiting one day**,
    with its best move and expected RWF. The header is the total at risk tomorrow.
-3. **Recommendation** — the hero screen: the recommended move and its expected
-   value as the largest number, a plain explanation, a **cost-of-waiting** strip,
-   the alternative options (with *why not?* on the gated ones), the **break-even**
-   sentence, what-if sliders, and the assumptions used. One tap marks it handled.
-4. **Impact** — the simulation behind the numbers, always tagged *Simulated*:
-   baseline vs Salvage, the value of the AI in RWF, a sensitivity table, a
-   misspecification test and a 14-day timeline.
+3. **Impact** — the simulation behind the numbers, always tagged *Simulated*
+   and introduced as a benchmark of an earlier design, not a result of the
+   app: sell-and-bin against that design, what the engine was told in each
+   arm, a sensitivity table, a misspecification test and a 14-day timeline;
+   then the actions recorded in the session, each with the engine's estimate.
+
+The **Recommendation** screen is not a tab: it is the route `/batch/:batchId`,
+opened by tapping one batch in Stock. It is the hero screen: the recommended
+move and its expected value as the largest number, a plain explanation, a
+**cost-of-waiting** strip, the alternative options (with *why not?* on the gated
+ones), the **break-even** sentence, what-if sliders, and the assumptions used.
+One tap marks it handled, which records the action in the session ledger that
+Impact shows.
 
 ## The decision engine (the core)
 
@@ -54,9 +64,14 @@ an option disappeared.
 
 Three things make the decision better than a label:
 
-- **Uncertainty-aware economics.** The classifier's full probability vector is the
-  belief. Expected value is computed over it, so a confident reading and an unsure
-  one produce different money.
+- **A person confirms the condition.** In the app the engine is given the
+  condition the vendor confirmed after seeing the photo check's estimate, never
+  the estimate itself, which stays on the batch for the record. In the
+  simulation, where there is no vendor, the classifier's full probability vector
+  is the belief and expected value is computed over it, so a confident reading
+  and an unsure one produce different money. So the simulation describes an
+  earlier design of the product, not the app's current workflow, and none of
+  its figures is a result for the app.
 - **Cost of waiting.** The engine reruns the whole decision with the belief aged
   by one and two days and reports the best value at each point. That is what the
   Stock list sorts by.
@@ -81,60 +96,72 @@ We temperature-scale on validation (expected calibration error 0.41 → 0.16),
 threshold the top probability for abstention, and export to ONNX so the API needs
 no PyTorch at serving time. On the held-out January batch the model reaches 44.8%
 accuracy against a 13.6% colour-histogram baseline, with per-class recall of 81% /
-52% / 35% on fresh / deteriorating / severe. That is modest, and we say so. It is
-enough to be useful because the engine consumes a belief and the product is built
-to work when the model is wrong: manual override, the human-check path, and safety
-gates that never let severe produce into food or feed.
+52% / 35% on fresh / deteriorating / severe. That is modest, and we say so. It
+is modest enough that we do not let it decide: in the app the vendor confirms
+every condition before the engine is asked, a wrong estimate stays on record
+beside the vendor's choice, and safety gates never send produce confirmed as
+severe to food or feed.
 
 ## The simulation (and what it does not show)
 
-All savings are simulated from stated assumptions, and the simulation is designed
-to be argued with:
+All savings are simulated from stated assumptions. They describe the earlier
+design, in which the engine used the classifier's probabilities directly: there
+is no vendor in the simulation, so the app's confirmation step is in none of
+them. The simulation is designed to be argued with:
 
 - **Three arms** on the same stock, one vendor over 14 days per run:
-  sell-and-bin, a rule-of-thumb vendor who discounts by feel, and Salvage. The
-  arms do not share random draws, so the gap in any one run is part luck; read
-  the averages.
-- **The classifier's real confusion matrix** drives the belief Salvage sees, so
-  the result already includes the model's mistakes. A separate analysis on 60
-  vendor-runs compares no model / this model / an oracle: this model is worth
-  about **13,569 RWF per vendor-run** (14 days) over assuming every batch is
-  deteriorating.
+  sell-and-bin, a rule-of-thumb vendor who discounts by feel, and the earlier
+  design. The arms do not share random draws, so the gap in any one run is part
+  luck; read the averages.
+- **The classifier's real confusion matrix** drives the belief the engine is
+  given, so the result already includes the model's mistakes. A separate
+  analysis on 60 vendor-runs compares no model / this model / an oracle: in
+  that design the photo check is worth **nothing measurable** over assuming
+  every batch is deteriorating (**−343 RWF** per vendor-run, inside the sampling
+  error).
 - **Misspecification test**: the world moves by ±25% while the engine keeps its
   nominal assumptions. The gain does **not** survive all of them: with the
-  processor paying 25% less, Salvage recovers **5.3% less** than selling and
-  binning.
+  processor paying 25% less, the earlier design recovers **6.1% less** than
+  selling and binning.
 - **Sensitivity table**: how fast produce spoils, how much a discount lifts
   sales and the processor price are each swept, with every arm and the engine's
   own expectations meeting the changed world.
 
-Headline, across 1,000 simulated vendor-runs: Salvage earns **+9.6%** more than
-sell-and-bin on average (5th–95th percentile −18.15% to +43.28%) and bins **31.8%**
-less. Against the discount-by-feel vendor it is **+2.8%** on income and 21.7%
-less binned. These are simulation outcomes under placeholder prices, not
-measurements from vendors.
+Headline, across 1,000 simulated vendor-runs: the earlier design earns
+**+22.5%** more than sell-and-bin on average (5th–95th percentile −10.68% to
++74.80%) and bins **61.2%** less. Against the discount-by-feel vendor it is
+**+14.4%** on income and **56.0%** less binned. These are simulation outcomes for
+that design under placeholder prices, not measurements from vendors and not a
+result for the app as it now works.
 
 Two results are worth calling out because they are the opposite of flattering.
 
-**The first published numbers were an artefact of a bug.** The simulation used
-to offer each batch on its arrival day only, so unsold stock was written off as
-waste and bulk routes looked far better than the stall. It reported +34.4%. With
-the lifecycle fixed the gain is +9.6% and the misspecification claim reversed.
-The smaller number is the honest one.
+**The first published numbers were an artefact of a bug, and so were the
+second.** The simulation used to offer each batch on its arrival day only, so
+unsold stock was written off as waste and bulk routes looked far better than the
+stall. It reported +34.4%. Fixing the lifecycle gave +9.6%. Then the functional
+audit found two defects in the *engine's* processor model: its flat offer was
+discounted by the stall's soft-produce price factor, and a batch confirmed
+deteriorating was refused the processor entirely because the gate aged the
+belief before comparing it. With both fixed the same simulation gives **+22.5%**.
+The direction is what the fix implies — an engine that could barely use its only
+bulk buyer understated by construction. The number is larger, but it is larger
+because a configured buyer is now reachable, and the sensitivity table shows it
+collapses to a **6.1% loss** if the processor pays a quarter less.
 
-**A perfect classifier did not beat the real one.** Told the true stage of every
-batch, the same engine earned about 3,800 RWF per vendor-run *less* than with
-the real classifier, and 2–3% less than the rule of thumb. The gap sits entirely
-on soft produce: the real model misreads about a fifth of it as fresh, which
-sends it to a simulated processor that pays its flat price without inspecting
-anything. Told the truth, the engine's own safety gate keeps soft produce on a
-slow discounted stall sale. The edge is leniency in the world model, not skill in
-the classifier, and it points at two things to fix: buyers that inspect produce,
-and the engine's 3-day retail window, which counts unsold stock as nothing while
-the vendor goes on selling for a fortnight.
+**Reading freshness is worth little; choosing the route is worth a lot.** Told
+the true stage of every batch, the engine earns only about 1.7% more than with
+the real classifier — inside the sampling error of 60 runs. The gain comes from
+sending produce to the processor at its price rather than letting it rot at the
+stall, and from the discount schedule, not from the label. That is an honest and
+slightly uncomfortable finding: the vision model is the least valuable part of
+the decision. It is reported here rather than buried, because the product's
+claim is a better *decision*, and this is what the simulation says about where
+the decision's value comes from.
 
-A third result, from the same simulation, changed the design itself. Our first
-simulation run had Salvage *underperform* a no-model baseline. The cause was the
+A fourth result, from the same simulation, changed the design itself. Our first
+simulation run had the engine *underperform* a no-model baseline. The cause was
+the
 build plan's placeholder sell-through table: its discount boost was the same for
 every freshness stage, so the engine concluded that discounting always beats full
 price, even for fresh produce. That made freshness irrelevant to the decision and
@@ -147,9 +174,12 @@ assumption instead of hiding it.
 
 ## Honesty
 
-- The Scan screen says it is a visual check, not a food-safety test.
+- The Scan screen says the photo check is a visual estimate, not a food-safety
+  assessment.
 - Every aggregate is tagged *Simulated*, and prices and buyers are example data.
-- Low confidence says *Needs a human check*.
+- Low confidence says *The AI is not sure*.
+- No batch enters stock on the photo check's estimate alone. The vendor confirms
+  the condition, and the API refuses a batch that arrives any other way.
 - Severe produce gets only Compost.
 - The assumptions shown in the app come from the same JSON the engine uses.
 - The evaluation reports per-class numbers and a coverage curve, not one

@@ -23,14 +23,24 @@ from .schemas import (
     CostOfWaitingOut,
     OptionOut,
     RecommendationOut,
-    StageProbs,
+    StageName,
+    WhatIf,
 )
 
 
-def to_engine_batch(batch_id: str, qty_kg: float, probs: StageProbs, mold_flag: bool, days_since_scan: int) -> Batch:
+def to_engine_batch(
+    batch_id: str, qty_kg: float, confirmed_stage: StageName | None, mold_flag: bool, days_since_scan: int
+) -> Batch:
+    """The batch as the engine sees it: certain of the one condition the vendor confirmed.
+
+    The photo check's probabilities never get this far. Without a confirmed
+    condition there is nothing to value, so this raises rather than assume one.
+    """
+    if confirmed_stage is None:
+        raise ValueError(f"batch {batch_id} has no vendor-confirmed condition to value")
     return Batch(
         qty_kg=qty_kg,
-        stage_belief=StageBelief.create(probs.fresh, probs.deteriorating, probs.severe),
+        stage_belief=StageBelief.one_hot(confirmed_stage),
         mold_flag=mold_flag,
         days_since_scan=days_since_scan,
         batch_id=batch_id,
@@ -124,9 +134,12 @@ def price_what_if(config: Config, processor_price: float | None, sell_through_bo
 
 
 def best_move(config: Config, batch: BatchOut) -> tuple[Option | None, float | None]:
-    """The recommended option and the RWF lost by waiting one day, for the Stock list."""
+    """The recommended option and the RWF lost by waiting one day, for the Stock list.
+
+    For a batch with a confirmed condition only; the route keeps unconfirmed batches away.
+    """
     engine_batch = to_engine_batch(
-        batch.batch_id, batch.qty_kg, batch.stage_probs, batch.mold_flag, batch.days_since_scan
+        batch.batch_id, batch.qty_kg, batch.confirmed_stage, batch.mold_flag, batch.days_since_scan
     )
     context = context_for(config)
     rec = recommend(engine_batch, context)
@@ -136,10 +149,10 @@ def best_move(config: Config, batch: BatchOut) -> tuple[Option | None, float | N
 def money_at_risk(config: Config, batches: list[BatchOut]) -> float:
     total = 0.0
     for batch in batches:
-        if batch.handled:
+        if batch.handled or batch.confirmed_stage is None:
             continue
         engine_batch = to_engine_batch(
-            batch.batch_id, batch.qty_kg, batch.stage_probs, batch.mold_flag, batch.days_since_scan
+            batch.batch_id, batch.qty_kg, batch.confirmed_stage, batch.mold_flag, batch.days_since_scan
         )
         total += value_lost_if_wait(engine_batch, context_for(config))
     return round(total, 2)
@@ -160,9 +173,36 @@ def strategy_label(strategy: str) -> str:
 def chosen_value(config: Config, batch: BatchOut, strategy: str) -> float:
     """The expected net value of the option the vendor picked (0 when not allowed)."""
     engine_batch = to_engine_batch(
-        batch.batch_id, batch.qty_kg, batch.stage_probs, batch.mold_flag, batch.days_since_scan
+        batch.batch_id, batch.qty_kg, batch.confirmed_stage, batch.mold_flag, batch.days_since_scan
     )
     context = context_for(config)
     rec = recommend(engine_batch, context)
     match = next((option for option in rec.options if option.strategy == strategy), None)
     return round(match.net_value, 2) if match is not None and match.allowed else 0.0
+
+
+def value_at(
+    config: Config, batch: BatchOut, strategy: str, what_if: WhatIf
+) -> tuple[float | None, dict[str, float | int | str | None]]:
+    """Value one option at the what-if parameters the vendor was shown.
+
+    Returns `(net_value, assumptions_used)`. `None` means the strategy is not an
+    option for this batch at all (unknown id, or not allowed for the confirmed
+    condition), which the route reports as a bad request rather than recording a
+    zero the vendor never saw.
+
+    This is the same `price_what_if` the recommendation endpoint uses, so the value
+    recorded is computed by the same code path as the value displayed.
+    """
+    engine_batch = to_engine_batch(
+        batch.batch_id, batch.qty_kg, batch.confirmed_stage, batch.mold_flag, batch.days_since_scan
+    )
+    context = price_what_if(config, what_if.processor_price_rwf_per_kg, what_if.sell_through_boost)
+    rec = recommend(engine_batch, context)
+    match = next((option for option in rec.options if option.strategy == strategy), None)
+    if match is None or not match.allowed:
+        return None, {}
+    assumptions: dict[str, float | int | str | None] = dict(rec.assumptions_used)
+    assumptions["what_if_processor_price_rwf_per_kg"] = what_if.processor_price_rwf_per_kg
+    assumptions["what_if_sell_through_boost"] = what_if.sell_through_boost
+    return round(match.net_value, 2), assumptions

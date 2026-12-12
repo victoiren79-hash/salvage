@@ -57,55 +57,83 @@ the covered ones are more accurate:
 | 0.7 | 25% | 56% |
 | 0.8 | 8% | 62% |
 
-Below the threshold the app says *"Needs a human check"* and the vendor picks the
-stage. In a real deployment this curve is how you would choose the threshold
-against the cost of a wrong call.
+Below the threshold the app says *The AI is not sure* and asks the vendor to look
+at the produce and choose the condition themselves. In the app the vendor
+confirms the stage for every batch, sure or not, so the threshold only makes the
+warning stronger; it is no longer what stands between an unsure estimate and a
+recommendation. In a real deployment this curve is how you would choose the
+threshold against the cost of a wrong call.
 
 ## Calibration
 
 Temperature scaling is fitted on validation by negative log-likelihood and folded
-into the exported ONNX graph, so the probabilities the engine consumes are already
-calibrated. ECE falls from 0.41 to 0.16, which matters because the engine treats
-the three probabilities as a belief over stages, not a label.
+into the exported ONNX graph, so the probabilities are already calibrated where
+they are shown to the vendor and where the simulation consumes them. ECE falls
+from 0.41 to 0.16, which matters because the simulation treats the three
+probabilities as a belief over stages, not a label, and because the confidence
+the vendor is shown should mean what it says.
 
 ## How this is used
 
-The engine does not use the label. It feeds `stage_probs` into the value functions
-and computes expected revenue over the belief. `sim/classifier_bootstrap.py` then
-replays the **real confusion matrix** in the simulation, so the Impact numbers
-already include the model's mistakes. The value-of-model analysis
+The engine never works from a bare label: it computes expected revenue over a
+belief about the stage. Where that belief comes from differs.
+
+- **In the app** it is the condition the vendor confirmed after seeing the photo
+  check's estimate. `stage_probs` is kept on the batch for the record, and an
+  estimate that arrives without a confirmation is refused (`batch_unconfirmed`).
+  The engine's advice is therefore only as good as the vendor's confirmation; the
+  model's uncertainty does not enter it.
+- **In the simulation** it is the model's `stage_probs` itself.
+  `sim/classifier_bootstrap.py` replays the **real confusion matrix**, so the
+  Impact numbers already include the model's mistakes. That is the earlier
+  design of the product, so those numbers are a benchmark of it and not a
+  result of the app's confirmation workflow.
+
+The value-of-model analysis
 (`sim/out/value_of_model.json`, 60 simulated vendor-runs of 14 days each on the
 committed seed) compares no model, this model and an oracle. Everything in this
 table is **simulated** under placeholder prices; none of it is measured:
 
 | Belief source | Income per vendor over 14 days | vs sell-and-bin |
 |---|---|---|
-| No model (always "deteriorating") | 138,127 RWF | −5.3% |
-| **This model** | **151,696 RWF** | **+4.0%** |
-| Perfect model (oracle) | 147,866 RWF | +1.4% |
+| No model (always "deteriorating") | 167,114 RWF | +14.6% |
+| **This model** | **166,771 RWF** | **+14.3%** |
+| Perfect model (oracle) | 169,799 RWF | +16.4% |
 
-So the classifier is worth about **13,569 RWF per vendor-run** (14 days) over
-assuming every batch is deteriorating. Two things this table does not say:
+So, in that earlier design, the photo check is worth **nothing measurable** per
+vendor-run over assuming every batch is deteriorating: **−343 RWF**, which is
+inside the sampling error of a 60-run estimate. The last row gives the engine
+one condition treated as certain, as the app does with the vendor's
+confirmation, but it assumes that condition is always right and that the top
+recommendation is always followed. How often a vendor confirms correctly has not
+been measured, so it is not a result for the app either. Two things this table
+does not say:
 
-- **It does not say a better classifier would earn more.** The perfect model
-  earned *less* than the real one here (3,831 RWF less), and on five other seeds
-  (200 and 400 vendor-runs each) it earned 2,600–4,400 RWF less every time. The
-  whole gap sits on soft produce that the real model misreads as fresh: it is
-  sent to a simulated processor that pays its flat price without inspecting it,
-  where the engine, told the truth, keeps soft produce on a slow discounted
-  stall sale. The real model's edge is an artefact of that leniency.
-- **It is a 60-run estimate.** On larger samples the model's worth was
-  14,700–17,500 RWF per vendor-run, so the committed figure is, if anything,
-  low.
+- **It does not say a better classifier would earn much more.** The perfect model
+  earned 3,028 RWF more than the real one here, but all three arms sit within
+  about 2% of each other, which is inside the run-to-run variation of a 60-run
+  sample. With the processor's offer reachable and fairly priced, most of the
+  simulated gain comes from *where the engine sends produce*, not from how
+  accurately it reads freshness.
+- **It is a 60-run estimate.** Treat the model's worth as "not distinguished
+  from zero in this simulation", not as a measured gain or a loss.
+
+> These rows changed on 2026-12-12, when the audit's two engine defects were
+> fixed (the processor's flat offer was being discounted by the stall's
+> soft-produce price factor, and confirmed-deteriorating produce was refused the
+> processor). The earlier version of this table reported a model worth of
+> 13,569 RWF. That figure was an artefact of an engine that punished soft
+> produce so heavily that any freshness signal looked valuable.
 
 ## Known limitations
 
 - 44.8% is low in absolute terms; it is honest for a January batch of different
   tomatoes after a November training set. The baseline shows the model is not
   trivial, and the value-of-model analysis puts a simulated number on what it is
-  worth in RWF. That number is small (about 13,569 RWF per vendor-run on
-  60 vendor-runs) and it is an outcome of the simulation's world model, not a
-  measurement of the model in use.
+  worth in RWF. Since the 2026-12-12 engine corrections that number is **not
+  distinguishable from zero** on 60 runs: the engine's value in this simulation
+  is in its buyer prices and routing, not in the freshness estimate. It is an
+  outcome of the world model, not a measurement of the model in use.
 - The dataset's photo conditions differ from a live market (lighting, backgrounds,
   hands, bags). The training uses phone-style augmentation, but a real-photo check
   on a handful of market photos is still worth doing and is not in this run.
@@ -136,8 +164,11 @@ Two honest readings:
    vendor shooting in a dark stall will get worse readings.
 2. **The uncertainty gate partly compensates**: under motion blur the model asks
    for a human check on 64% of photos, up from 51% at baseline. It tends to say
-   "I can't tell" rather than a confident wrong answer — which is why the app's
-   primary action becomes *Retake photo* below the threshold.
+   "I can't tell" rather than a confident wrong answer. Below the threshold the
+   Scan screen says *The AI is not sure* and offers *Retake photo*, but that is a
+   secondary option: the primary action is still the vendor's confirmation.
+   They look at the produce and choose the condition, and *Confirm and add to
+   stock* is what the screen asks for, whether the photo check was sure or not.
 
 The honest gap that remains: this test cannot tell us what a real tomato on a
 real stall looks like to the model. That needs 15–30 photos taken at a market,

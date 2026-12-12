@@ -46,15 +46,30 @@ def _buyer_of(context: Context, kind: str) -> Buyer | None:
 
 
 def _gate_reasons(
-    batch: Batch, belief: StageBelief, buyer: Buyer, a: Assumptions, *, after_lag: bool
+    batch: Batch, belief: StageBelief, buyer: Buyer, a: Assumptions
 ) -> tuple[bool, str | None]:
     """The safety and eligibility gates for a buyer. Returns (allowed, reason).
+
+    Two different questions, kept apart:
+
+    * **Eligibility** -- does this buyer take produce in this condition at all?
+      Answered on `belief.top`, the condition we believe the batch is in now.
+      `buyers.json` says the processor takes `fresh` and `deteriorating`; a batch
+      confirmed deteriorating passes. The audit found the opposite: the gate
+      aged the belief by the pickup lag and then compared *that* against the
+      severe limit, so a confirmed-deteriorating batch read 40% severe after one
+      day and was refused at every quantity -- the configured offer was
+      unreachable for exactly the produce class it was written for.
+    * **Safety** -- has this batch already gone too far to be offered as food?
+      Also answered on the condition now, not a forecast of it. A batch that is
+      deteriorating today is still food today; offering it and letting the
+      processor inspect at pickup is what the offer means, and `processor_value`
+      prices the chance the batch spoils before then.
 
     The mold check comes first for feed: it is the most actionable rejection.
     """
     if buyer.kind == "feed" and batch.mold_flag:
         return False, "Visible mold rules out animal feed."
-    relevant = advance(belief, buyer.pickup_lag_days if after_lag else 0, a.stage_dynamics)
     if belief.top not in buyer.accepted_stages:
         accepted = " or ".join(sorted(buyer.accepted_stages))
         return False, (
@@ -63,9 +78,9 @@ def _gate_reasons(
         )
     if buyer.kind == "processor":
         gate = a.gates.processor_max_p_severe
-        if (p_severe := relevant["severe"]) >= gate:
+        if (p_severe := belief["severe"]) >= gate:
             return False, (
-                f"Too much of this batch could be severely spoiled by pickup "
+                f"Too much of this batch is severely spoiled to offer as food "
                 f"({p_severe:.0%} vs a {gate:.0%} limit)."
             )
     if buyer.kind == "feed":
@@ -114,7 +129,7 @@ def evaluate(batch: Batch, context: Context) -> _Ranked:
         buyer = _buyer_of(context, kind)
         if buyer is None:
             continue
-        allowed, reason = _gate_reasons(batch, belief, buyer, a, after_lag=(kind == "processor"))
+        allowed, reason = _gate_reasons(batch, belief, buyer, a)
         if severe_only:
             allowed, reason = False, "Not suitable for food or feed."
         options.append(value_of(batch, buyer, context, allowed, reason))

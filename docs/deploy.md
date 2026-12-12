@@ -12,7 +12,11 @@ works even if the API is asleep or broken.
    - health check on `/health`,
    - free plan, so it sleeps after idle.
 3. Note the URL (e.g. `https://salvage-api.onrender.com`) and check it:
-   `curl https://salvage-api.onrender.com/health` → `{"status":"ok","model_loaded":true}`.
+   `curl https://salvage-api.onrender.com/health` → `{"status":"ok","model_loaded":true,"storage_ready":true}`.
+   **Check `storage_ready`**, not just the 200: the process can be up while its
+   database is missing or unreadable, and then every stock read answers 503. On
+   the free plan the disk is ephemeral, so a restart wipes the database; attach a
+   disk at `SALVAGE_DATA_DIR` if records must survive.
 
 **Cold starts are real.** The app calls `/health` on load and shows a
 "Waking up the server…" note while it retries; the Impact tab never depends on
@@ -41,11 +45,63 @@ the API.
 | Render | `SALVAGE_CORS_ORIGINS` | Comma-separated origins allowed to call the API. |
 | Vercel | `VITE_API_URL` | API base URL baked into the web build. |
 | Render | `PORT` | Set by the host; the container binds to it. |
+| Render | `SALVAGE_DATA_DIR` | Directory holding the SQLite file. Defaults to `/app/data`; attach a disk there for durability across restarts. |
+| Render | `SALVAGE_DEMO_RESET_TOKEN` | Optional. Enables `POST /demo/reset`, which then requires the same value in an `X-Demo-Token` header. **Leave it unset on a public deployment**: the endpoint is disabled (503) and cannot wipe the demo. |
+| Render | `SALVAGE_ALLOW_ANONYMOUS` | Optional, **for local demos only**. When `1`, a request with no token resolves to the demo vendor that owns the sample inventory. Leave unset on a public deployment: it reopens the exact gap auth closed. |
+| Render | `SALVAGE_DB_PATH` | Optional. Overrides the database **file**; `:memory:` gives a throwaway database (used by tests). |
+
+## Vendor accounts and tokens
+
+There is no password and no email. A vendor registers once with
+`POST /vendors {"name": "..."}` and receives:
+
+```json
+{"vendor_id": "v_3f2a...", "name": "...", "token": "slv_..."}
+```
+
+The token is shown **once**, is stored server-side only as a SHA-256 hash, and is
+sent as `Authorization: Bearer <token>` on every `/batches` and `/impact` call.
+The web app saves it in this browser's `localStorage` and offers **Sign out**,
+which deletes it locally.
+
+Three limitations, stated plainly rather than papered over:
+
+1. **No recovery.** A lost token means registering again, and the old vendor's
+   batches become unreachable. Proving a stall is yours needs an email or phone
+   channel that this project does not have.
+2. **No server-side revocation.** Sign out removes the token from the browser; the
+   row stays valid. Revoking means deleting the vendor row.
+3. **`localStorage` is script-readable.** An XSS bug on this origin could read the
+   token. An httpOnly cookie would be safer but needs a same-origin deployment and
+   CSRF handling, which this split-origin deploy does not have. No secret is ever
+   in the frontend bundle.
+
+## The demo reset is off unless you turn it on
+
+`POST /demo/reset` reloads the seeded batches and clears the session ledger. It is
+destructive, so it is gated:
+
+- unset `SALVAGE_DEMO_RESET_TOKEN` → the endpoint answers 503 `demo_reset_disabled`;
+- set it → the request must carry `X-Demo-Token: <the same value>`, or it is 403.
+
+For a local demo, export any value you like. For a public deployment, leave it
+unset: a vendor who wants the sample inventory gone removes those batches one at
+a time from Stock, which is a normal, non-destructive operation.
 
 ## Notes
 
 - The Docker image installs only `onnxruntime`, not PyTorch: the model ships as
   a single self-contained `model.onnx` (~6 MB).
-- `data/` is never in the image; inference needs only `ml/artifacts/`.
+- Runtime dependencies come from `api/requirements.txt`, the same file local
+  setup uses; a clean-environment test installs it and imports `app.main`, so a
+  package missing there fails a test rather than the container.
+- `data/` is never in the image; inference needs only `ml/artifacts/`. The SQLite
+  database is created under `SALVAGE_DATA_DIR` on first start.
 - `sim/run_all.py` is not run in production: `/simulate` runs a reduced,
   seeded version on demand and the committed full results are served statically.
+- `POST /simulate` needs no credential and costs seconds of CPU per call, so it is
+  bounded: one run per process (`429 simulation_busy`) and `n_runs` capped at 400.
+  That is a cap, not rate limiting; **put a real limit at the reverse proxy** if
+  the API is public.
+- `GET /health` reports `storage_ready`. Point the platform's health check at
+  that field so a broken database does not pass as a healthy deploy.

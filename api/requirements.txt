@@ -1,0 +1,29 @@
+# Runtime dependencies of the Salvage API. This is the single list both the
+# Dockerfile and the local setup install, so a package missing here breaks
+# `docker build` and the clean-environment test alike, rather than only the
+# deployed container.
+#
+# `app.inference` imports Pillow at module scope to decode uploads, and
+# `app.inference` is imported by `app.main`, so a missing Pillow stops the whole
+# API from starting -- not just POST /scan. The engine and the simulator are
+# installed separately (editable, from this repo); they have no third-party
+# dependencies beyond numpy.
+
+fastapi>=0.115
+
+# FastAPI's own dependencies, but the app imports both directly:
+# `from starlette.exceptions import HTTPException` in errors.py/main.py, and
+# `pydantic` / `pydantic_core` in schemas.py. Declared so that a direct import
+# never relies on a transitive pin.
+starlette>=0.40
+pydantic>=2.7
+
+uvicorn[standard]>=0.30
+python-multipart>=0.0.9
+
+# ONNX Runtime serves the committed model.onnx; no torch at runtime.
+onnxruntime>=1.18
+numpy>=1.26
+
+# Image decoding and preprocessing for POST /scan.
+pillow>=10.0

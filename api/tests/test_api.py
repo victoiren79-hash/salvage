@@ -4,19 +4,12 @@ import json
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
 
-from app.main import create_app
 from app.openapi_export import render_openapi
 
 API_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = API_DIR.parent
 FRONTEND_ORIGIN = "http://localhost:5173"
-
-
-@pytest.fixture()
-def client() -> TestClient:
-    return TestClient(create_app())
 
 
 def error_code(response) -> str:
@@ -49,10 +42,12 @@ class TestHealthAndConfig:
 class TestBatches:
     def test_seeded_stock_is_sorted_by_money_at_risk(self, client):
         body = client.get("/batches").json()
-        assert [b["batch_id"] for b in body["batches"]] == ["b_001", "b_002", "b_003"]
         assert body["sort"] == "Most money at risk from waiting one day, highest first"
+        # The order is the money, not the batch number or the freshness label: the
+        # 20 kg deteriorating batch loses more per day than the 30 kg fresh one.
         losses = [b["loss_if_wait_1d_rwf"] for b in body["batches"]]
         assert losses == sorted(losses, reverse=True)
+        assert [b["batch_id"] for b in body["batches"]] == ["b_002", "b_001", "b_003"]
         assert body["money_at_risk_tomorrow_rwf"] == pytest.approx(sum(losses))
         assert all(b["best_move"] is not None for b in body["batches"])
         # Urgency is a money threshold, not a label.
@@ -63,26 +58,40 @@ class TestBatches:
     def test_create_from_scan_probabilities(self, client):
         response = client.post(
             "/batches",
-            json={"stage_probs": {"fresh": 0.7, "deteriorating": 0.2, "severe": 0.1}, "qty_kg": 12.5},
+            json={
+                "stage_probs": {"fresh": 0.7, "deteriorating": 0.2, "severe": 0.1},
+                "confirmed_stage": "fresh",
+                "qty_kg": 12.5,
+            },
         )
         assert response.status_code == 201
         body = response.json()
         assert body["batch_id"] == "b_004"
-        assert body["top_stage"] == "fresh"
+        assert body["confirmed_stage"] == "fresh"
         assert body["handled"] is False
 
     def test_tie_goes_to_the_worse_stage(self, client):
         response = client.post(
             "/batches",
-            json={"stage_probs": {"fresh": 0.5, "deteriorating": 0.5, "severe": 0.0}, "qty_kg": 5},
+            json={
+                "stage_probs": {"fresh": 0.5, "deteriorating": 0.5, "severe": 0.0},
+                "confirmed_stage": "fresh",
+                "qty_kg": 5,
+            },
         )
-        assert response.json()["top_stage"] == "deteriorating"
+        assert response.json()["ai_stage"] == "deteriorating"
 
-    def test_create_from_manual_override_is_one_hot(self, client):
+    def test_manual_entry_records_no_photo_check(self, client):
         response = client.post("/batches", json={"stage_override": "severe", "qty_kg": 5, "mold_flag": True})
         assert response.status_code == 201
         body = response.json()
-        assert body["stage_probs"] == {"fresh": 0.0, "deteriorating": 0.0, "severe": 1.0}
+        # Nothing was estimated, so nothing is reported as if it had been.
+        assert body["stage_probs"] is None
+        assert body["ai_stage"] is None
+        assert body["ai_confidence"] is None
+        assert body["needs_human_check"] is None
+        assert body["source"] == "manual"
+        assert body["confirmed_stage"] == "severe"
         assert body["mold_flag"] is True
 
     @pytest.mark.parametrize(
@@ -99,6 +108,12 @@ class TestBatches:
             {"stage_probs": {"fresh": 0.9, "deteriorating": 0.9, "severe": 0.0}, "qty_kg": 5},
             {"stage_probs": {"fresh": 1.5, "deteriorating": 0.0, "severe": 0.0}, "qty_kg": 5},
             {"stage_override": "bruised", "qty_kg": 5},
+            {"stage_override": "fresh", "confirmed_stage": "fresh", "qty_kg": 5},
+            {
+                "stage_probs": {"fresh": 0.7, "deteriorating": 0.2, "severe": 0.1},
+                "confirmed_stage": "bruised",
+                "qty_kg": 5,
+            },
         ],
     )
     def test_invalid_batch_is_rejected_with_one_error_shape(self, client, payload):
@@ -161,13 +176,15 @@ class TestActAndImpact:
     def test_each_app_starts_with_a_fresh_ledger(self, client):
         assert client.get("/impact").json()["session_ledger"] == []
 
-    def test_demo_reset_restores_the_seed(self, client):
+    def test_demo_reset_restores_the_seed(self, client, demo_headers):
         client.post("/batches/b_003/act", json={"strategy": "compost"})
         client.post("/batches", json={"stage_override": "fresh", "qty_kg": 4})
-        body = client.post("/demo/reset").json()
+        body = client.post("/demo/reset", headers=demo_headers).json()
         assert body["batches"] == 3
         assert client.get("/impact").json()["session_ledger"] == []
-        assert all(not b["handled"] for b in client.get("/batches").json()["batches"])
+        stock = client.get("/batches").json()
+        assert all(not b["handled"] for b in stock["batches"])
+        assert stock["unconfirmed"] == []
 
 
 class TestStubs:

@@ -78,12 +78,24 @@ class TestGating:
         assert option.net_value == 0.0
         assert f"{processor.min_kg:.0f}" in option.reason
 
-    def test_processor_gate_on_severe_after_pickup_lag(self):
-        # deteriorating one-hot: after the 1-day lag, P(severe) = 0.40 >= 0.15
+    def test_processor_gate_on_severe_condition_now(self):
+        """A batch already too spoiled to offer as food is gated -- on its condition now.
+
+        This test used to assert the opposite: a confirmed-deteriorating batch was
+        refused because the belief was aged by the pickup lag and *that* forecast
+        read 40% severe. That made the processor unreachable at every quantity for
+        the one produce class `buyers.json` says it accepts. Safety is now judged
+        on the condition the batch is in, and the chance it spoils before pickup
+        is priced into the offer instead.
+        """
         rec = recommend(Batch(30.0, StageBelief.one_hot("deteriorating")), CONTEXT)
         option = option_of(rec, "processor")
-        assert option.allowed is False
-        assert "pickup" in option.reason
+        assert option.allowed is True
+        assert option.net_value > 0
+
+        # What is still gated is a batch that is mostly spoiled already.
+        spoiled = recommend(Batch(30.0, StageBelief.create(0.0, 0.4, 0.6)), CONTEXT)
+        assert option_of(spoiled, "processor").allowed is False
 
     def test_fresh_batch_reaches_the_processor(self):
         rec = recommend(Batch(30.0, StageBelief.one_hot("fresh")), CONTEXT)
@@ -106,23 +118,40 @@ class TestRanking:
     def test_committed_worked_example(self):
         """The plan's worked example: 20 kg, deteriorating, 1,000 RWF/kg.
 
-        With the calibrated per-stage boosts the engine agrees with the plan's
-        example: discount 20% is the top option for a deteriorating batch, and
-        the processor is gated (P(severe) after pickup sits above its 15% limit).
+        The plan's ranking table puts the processor second for a deteriorating
+        batch, behind a discount. The engine now agrees, which it could not while
+        the processor was refused for produce the buyer accepts, and while its
+        flat offer was discounted by the stall's soft-produce price factor.
         """
         rec = recommend(Batch(20.0, StageBelief.one_hot("deteriorating")), CONTEXT)
-        assert rec.top.strategy == "discount_20"
         strategies = allowed_strategies(rec)
-        assert "processor" not in strategies
+        assert "processor" in strategies
         assert "feed" in strategies  # P(severe)=0 < 0.10, top = deteriorating, no mold
         assert "compost" in strategies
         assert option_of(rec, "full_price").net_value < option_of(rec, "discount_20").net_value
+        # The processor's offer is real and competitive, not a residual zero.
+        assert option_of(rec, "processor").net_value > option_of(rec, "compost").net_value
 
-    def test_fresh_batch_keeps_full_price(self):
-        """The other half of the worked example: fresh produce sells at full price."""
-        rec = recommend(Batch(30.0, StageBelief.one_hot("fresh")), CONTEXT)
+    def test_a_small_fresh_batch_stays_at_the_stall(self):
+        """Fresh produce sells at full price -- when the stall beats the processor.
+
+        A 20 kg fresh batch is below the 30 kg the processor's margin needs, so the
+        stall wins. At 30 kg the same batch is worth more to the processor, which is
+        a real economic result rather than a routing quirk: see
+        `test_a_large_fresh_batch_goes_to_the_processor`.
+        """
+        rec = recommend(Batch(20.0, StageBelief.one_hot("fresh")), CONTEXT)
         assert rec.top.strategy == "full_price"
         assert option_of(rec, "full_price").net_value > option_of(rec, "discount_20").net_value
+
+    def test_a_large_fresh_batch_goes_to_the_processor(self):
+        """At 30 kg a 640 RWF/kg offer beats the stall's 3-day window for fresh stock.
+
+        Pinned so a future change to either valuation is visible rather than silent.
+        """
+        rec = recommend(Batch(30.0, StageBelief.one_hot("fresh")), CONTEXT)
+        assert rec.top.strategy == "processor"
+        assert option_of(rec, "processor").net_value > option_of(rec, "full_price").net_value
 
     def test_full_price_caveat_when_not_clearly_fresh(self):
         rec = recommend(Batch(30.0, StageBelief.one_hot("fresh")), CONTEXT)

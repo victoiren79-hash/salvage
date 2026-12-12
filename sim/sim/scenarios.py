@@ -29,10 +29,11 @@ def summarise(results: dict[str, list[RunResult]]) -> dict:
             "revenue_pct": _stats(vs_baseline),
             "binned_reduction_pct": _stats(binned_reduction_pct(baseline)),
         },
-        # The same share as `binned_reduction_pct` under its older name, kept so
-        # existing readers of the summary keep working. The Impact screen shows
-        # the share once.
-        "at_risk_recovered_pct": _stats(100.0 * (baseline[:, 1] - salvage[:, 1]) / np.maximum(baseline[:, 1], 1.0)),
+        # `at_risk_recovered_pct` used to sit here. It was the same arithmetic as
+        # `binned_reduction_pct` under a name that suggested something different
+        # ("rescued" is not "not binned"), so a reader could count one result twice.
+        # The screen had already stopped showing it; the key is gone for the same
+        # reason, so no future page can reintroduce it by accident.
         "share_sold_at_discount_pct": _stats(100.0 * salvage[:, 2] / np.maximum(salvage[:, 3], 1.0)),
     }
     if "rule_of_thumb" in by_arm:

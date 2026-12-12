@@ -25,6 +25,8 @@ web/coverage/
 # Local environment and secrets (there should be none)
 .env
 .env.*
+# The checked-in example carries no secrets and documents the required vars.
+!.env.example
 
 # OS and editor noise
 .DS_Store

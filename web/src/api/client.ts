@@ -1,3 +1,5 @@
+import { authHeaders } from "./session";
+
 export const API_BASE_URL: string = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 
 export class ApiError extends Error {
@@ -33,17 +35,63 @@ async function parseError(response: Response): Promise<ApiError> {
   return new ApiError("http_error", "Request failed", response.status);
 }
 
+/**
+ * Every request carries the vendor's token when there is one.
+ *
+ * Centralised on purpose: the audit found calls that would have been unauthenticated
+ * even if a token had existed, had each caller added the header itself. One helper
+ * means there is no call site to forget.
+ */
+function headers(extra: Record<string, string> = {}): Record<string, string> {
+  return { ...authHeaders(), ...extra };
+}
+
+/**
+ * `fetch` itself throwing means the request never reached a server: wrong API URL,
+ * CORS refusal, no connection. The browser's own message ("Failed to fetch") names
+ * no cause and suggests no action, so it is replaced with one that does. `ApiError`
+ * keeps the code `network_unreachable` so callers can test it rather than match text.
+ */
+async function request(path: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(`${API_BASE_URL}${path}`, init);
+  } catch {
+    throw new ApiError(
+      "network_unreachable",
+      "Cannot reach the server. Check your connection, then try again.",
+      0,
+    );
+  }
+}
+
 export async function apiGet<T>(path: string): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`, { headers: { Accept: "application/json" } });
+  const response = await request(path, { headers: headers({ Accept: "application/json" }) });
   if (!response.ok) throw await parseError(response);
   return (await response.json()) as T;
 }
 
 export async function apiPost<T>(path: string, body?: unknown): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await request(path, {
     method: "POST",
-    headers: { Accept: "application/json", "Content-Type": "application/json" },
+    headers: headers({ Accept: "application/json", "Content-Type": "application/json" }),
     body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!response.ok) throw await parseError(response);
+  return (await response.json()) as T;
+}
+
+/** DELETE, for the endpoints that answer 204 with no body. */
+export async function apiDelete(path: string): Promise<void> {
+  const response = await request(path, { method: "DELETE", headers: headers() });
+  if (!response.ok) throw await parseError(response);
+}
+
+/** PATCH, for correcting a record in place. */
+export async function apiPatch<T>(path: string, body: unknown): Promise<T> {
+  const response = await request(path, {
+    method: "PATCH",
+    headers: headers({ Accept: "application/json", "Content-Type": "application/json" }),
+    body: JSON.stringify(body),
   });
   if (!response.ok) throw await parseError(response);
   return (await response.json()) as T;
@@ -52,13 +100,27 @@ export async function apiPost<T>(path: string, body?: unknown): Promise<T> {
 export async function apiPostPhoto<T>(path: string, file: Blob, filename: string): Promise<T> {
   const form = new FormData();
   form.append("file", file, filename);
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await request(path, {
     method: "POST",
-    headers: { Accept: "application/json" },
+    // No Content-Type: the browser sets the multipart boundary.
+    headers: headers({ Accept: "application/json" }),
     body: form,
   });
   if (!response.ok) throw await parseError(response);
   return (await response.json()) as T;
+}
+
+/**
+ * A photo as an object URL, for an `<img src>`.
+ *
+ * The endpoint needs the vendor's bearer token, so an `<img src="/batches/...">`
+ * cannot load it: the browser would send no header. This fetches with the token,
+ * then wraps the bytes. The caller must `URL.revokeObjectURL` the result.
+ */
+export async function fetchPhotoUrl(path: string): Promise<string> {
+  const response = await request(path, { headers: headers({ Accept: "image/jpeg" }) });
+  if (!response.ok) throw await parseError(response);
+  return URL.createObjectURL(await response.blob());
 }
 
 /** Client-side compression: long edge to ~800px, JPEG, so the upload is small on mobile data. */
@@ -72,4 +134,22 @@ export async function compressPhoto(file: File, maxEdge = 800, quality = 0.82): 
   if (!context) return file;
   context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   return new Promise((resolve) => canvas.toBlob((blob) => resolve(blob ?? file), "image/jpeg", quality));
+}
+
+/**
+ * A compressed photo as the data URL `BatchIn.photo_thumb` expects.
+ *
+ * The old code sent a `blob:` URL, which only exists for the lifetime of the page
+ * that created it: the server could not read it, nothing was stored, and the value
+ * was meaningless after a refresh. A data URL is self-contained, so the bytes
+ * actually reach the server, which stores its own re-encoded thumbnail.
+ */
+export async function asDataUrl(file: File, maxEdge = 800, quality = 0.82): Promise<string> {
+  const blob = await compressPhoto(file, maxEdge, quality);
+  return await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error("That photo could not be read."));
+    reader.readAsDataURL(blob);
+  });
 }

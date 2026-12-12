@@ -11,18 +11,44 @@ from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, model_validator
+from pydantic_core import PydanticCustomError
 
 StageName = Literal["fresh", "deteriorating", "severe"]
+
+BatchSource = Literal["ai_scan", "manual"]
+"""Where a batch's condition came from: a photo check the vendor then confirmed, or the vendor's own entry."""
 
 StrategyId = Literal[
     "full_price", "discount_10", "discount_20", "discount_30", "processor", "feed", "compost"
 ]
 
 
+class VendorIn(BaseModel):
+    """Register a vendor. The name is for display; the token is what authenticates."""
+
+    name: str = Field(min_length=1, max_length=120, description="Display name, e.g. 'Mukamana stall'.")
+
+
+class VendorOut(BaseModel):
+    vendor_id: str
+    name: str
+    token: str = Field(
+        description=(
+            "Bearer token, shown once. Store it on the device: only its hash is kept, "
+            "so it cannot be recovered if lost."
+        )
+    )
+
+
 class HealthOut(BaseModel):
+    """Readiness, not just liveness: does the model load, and can the database answer."""
+
     status: Literal["ok"] = "ok"
     version: str
     model_loaded: bool
+    storage_ready: bool = Field(
+        description="False when the database cannot answer a query, even if the process is up."
+    )
 
 
 class StageProbs(BaseModel):
@@ -54,26 +80,59 @@ class ScanOut(BaseModel):
 
 
 class BatchIn(BaseModel):
-    """Add a batch to stock from a scan result, or from the vendor's own stage choice."""
+    """Add a batch to stock: from a photo check plus the vendor's confirmation, or from the vendor's own choice.
+
+    The photo check's estimate and the vendor's confirmation are two fields, and
+    neither is ever filled in from the other.
+    """
 
     stage_probs: StageProbs | None = Field(
-        default=None, description="The scan result. Omit when using stage_override."
+        default=None,
+        description=(
+            "The photo check's estimate, as POST /scan returned it. The estimate alone: "
+            "it enters stock only together with confirmed_stage."
+        ),
     )
     stage_override: StageName | None = Field(
-        default=None, description="The vendor's manual choice; the belief becomes one-hot on it."
+        default=None,
+        description="Manual entry, when there was no photo check: the vendor's own stage choice.",
+    )
+    confirmed_stage: StageName | None = Field(
+        default=None,
+        description=(
+            "The condition the vendor explicitly confirmed after looking at the produce "
+            "and at the photo check's estimate. Required with stage_probs. The engine is "
+            "given this stage, never the estimate."
+        ),
     )
     qty_kg: float = Field(gt=0, le=10000, description="Quantity in kilograms.")
     mold_flag: bool = Field(default=False, description="Visible mold on any fruit.")
     photo_thumb: str | None = Field(
         default=None,
-        max_length=200_000,
-        description="Optional small JPEG data URL shown next to the batch in Stock.",
+        max_length=8_000_000,
+        description=(
+            "Optional JPEG data URL of the batch. The server decodes it with the same "
+            "limits as the photo check, re-encodes a 256px thumbnail (dropping EXIF), "
+            "stores only that, and never returns the bytes here: see `has_photo`."
+        ),
     )
 
     @model_validator(mode="after")
     def _exactly_one_stage_source(self) -> BatchIn:
         if (self.stage_probs is None) == (self.stage_override is None):
             raise ValueError("provide exactly one of stage_probs or stage_override")
+        return self
+
+    @model_validator(mode="after")
+    def _photo_check_needs_confirmation(self) -> BatchIn:
+        if self.stage_probs is not None and self.confirmed_stage is None:
+            raise PydanticCustomError(
+                "batch_unconfirmed",
+                "confirm the condition: a batch from the photo check needs confirmed_stage, "
+                "the condition the vendor chose",
+            )
+        if self.stage_override is not None and self.confirmed_stage is not None:
+            raise ValueError("confirmed_stage goes with stage_probs; a manual entry needs none")
         return self
 
 
@@ -92,27 +151,84 @@ class OptionOut(BaseModel):
 class BatchOut(BaseModel):
     batch_id: str
     qty_kg: float
-    stage_probs: StageProbs
-    top_stage: StageName
+    source: BatchSource = Field(
+        description=(
+            "'ai_scan': a photo check, then the vendor confirmed a condition. "
+            "'manual': the vendor entered the condition; there was no photo check."
+        ),
+    )
+    confirmed_stage: StageName | None = Field(
+        description=(
+            "The condition the vendor confirmed. Every recommendation uses this one. "
+            "Null when it was never confirmed: such a batch is listed under `unconfirmed` "
+            "and gets no recommendation and no value."
+        ),
+    )
+    confirmed_at: datetime | None = Field(description="When the vendor confirmed the condition.")
+    stage_probs: StageProbs | None = Field(
+        default=None,
+        description="The photo check's probabilities, kept as they were. Null for a manual entry.",
+    )
+    ai_stage: StageName | None = Field(
+        default=None, description="The stage the photo check named. Null for a manual entry."
+    )
+    ai_confidence: float | None = Field(
+        default=None,
+        description=(
+            "The photo check's confidence in ai_stage, 0 to 1. Null for a manual entry: "
+            "no estimate was made, so none is recorded."
+        ),
+    )
+    needs_human_check: bool | None = Field(
+        default=None,
+        description=(
+            "True when the photo check's confidence was below the configured threshold. "
+            "Null for a manual entry."
+        ),
+    )
     mold_flag: bool
     days_since_scan: int
     handled: bool
     handled_strategy: StrategyId | None = None
-    photo_thumb: str | None = None
+    is_demo: bool = Field(
+        default=False,
+        description="Seeded sample inventory: not the vendor's own produce. Removable via POST /demo/reset.",
+    )
+    has_photo: bool = Field(
+        default=False,
+        description=(
+            "True when a thumbnail is stored for this batch. Fetch it with "
+            "GET /batches/{batch_id}/photo, which is scoped to the same vendor. The "
+            "bytes are not inlined in this response."
+        ),
+    )
     best_move: OptionOut | None = Field(
         default=None,
-        description="The engine's recommendation. Null until the engine is wired to the API.",
+        description=(
+            "The engine's recommendation for the confirmed condition. "
+            "Null when the condition was never confirmed."
+        ),
     )
     loss_if_wait_1d_rwf: float | None = Field(
         default=None,
-        description="Expected value lost by waiting one day. Null until the engine is wired.",
+        description=(
+            "Expected value lost by waiting one day. Null when the condition was never confirmed."
+        ),
     )
 
 
 class BatchListOut(BaseModel):
-    """Batches sorted by urgency, most urgent first."""
+    """Batches sorted by urgency, most urgent first. Every one has a vendor-confirmed condition."""
 
     batches: list[BatchOut]
+    unconfirmed: list[BatchOut] = Field(
+        default_factory=list,
+        description=(
+            "Scanned batches whose condition nobody confirmed. They hold the photo check's "
+            "estimate and nothing else: no recommendation, no value at risk, not in any total. "
+            "Only records written before confirmation was required can be here."
+        ),
+    )
     money_at_risk_tomorrow_rwf: float | None = Field(
         default=None,
         description="Sum over unhandled batches of what waiting one day loses.",
@@ -152,8 +268,56 @@ class RecommendationOut(BaseModel):
     tags: list[str]
 
 
+class WhatIf(BaseModel):
+    """The two parameters the Recommendation screen's sliders change.
+
+    They are part of the *decision*, not a display detail: the screen shows the
+    recommendation computed at these values, so the action recorded against it
+    must be valued at the same values. `None` means the configured nominal value.
+    """
+
+    processor_price_rwf_per_kg: float | None = Field(
+        default=None, ge=0, le=100000, description="Override the price of every processor buyer."
+    )
+    sell_through_boost: float | None = Field(
+        default=None, gt=0, le=5, description="Multiply the sell-through boost of every discount."
+    )
+
+    def is_nominal(self) -> bool:
+        return self.processor_price_rwf_per_kg is None and self.sell_through_boost is None
+
+
 class ActIn(BaseModel):
+    """Record what the vendor did.
+
+    The what-if parameters the screen was showing travel with the action, so the
+    value recorded is the value the vendor saw. `expected_net_value` is the figure
+    the screen displayed: if the server's recomputation at those parameters
+    disagrees, the action is refused with `recommendation_changed` rather than
+    recording a number the vendor never saw.
+    """
+
     strategy: StrategyId
+    processor_price_rwf_per_kg: float | None = Field(
+        default=None, ge=0, le=100000, description="The processor price the vendor was shown."
+    )
+    sell_through_boost: float | None = Field(
+        default=None, gt=0, le=5, description="The discount-boost multiplier the vendor was shown."
+    )
+    expected_net_value: float | None = Field(
+        default=None,
+        description=(
+            "The expected value the screen displayed for this option. When given, the server "
+            "refuses the action if its own recomputation differs, so a stale screen cannot "
+            "record a figure the vendor did not see."
+        ),
+    )
+
+    def what_if(self) -> WhatIf:
+        return WhatIf(
+            processor_price_rwf_per_kg=self.processor_price_rwf_per_kg,
+            sell_through_boost=self.sell_through_boost,
+        )
 
 
 class ActOut(BaseModel):
@@ -161,9 +325,64 @@ class ActOut(BaseModel):
     strategy: StrategyId
     label: str | None = None
     net_value: float | None = Field(
-        default=None, description="Expected net value of the chosen option in RWF."
+        default=None,
+        description=(
+            "Expected net value of the chosen option in RWF, computed at the assumptions "
+            "recorded beside it. This is the figure the vendor saw when they acted."
+        ),
     )
     handled_at: datetime
+    assumptions_used: dict[str, float | int | str | None] = Field(
+        default_factory=dict,
+        description=(
+            "The economic parameters this action was valued at. `what_if` is true when they "
+            "differ from the configured nominal values, so the ledger never hides that an "
+            "action was recorded against a hypothetical price."
+        ),
+    )
+    what_if: bool = Field(
+        default=False, description="True when the action was recorded at non-nominal parameters."
+    )
+
+
+class BatchUpdateIn(BaseModel):
+    """Correct a batch's quantity or confirmed condition.
+
+    Only the fields the vendor can be wrong about. The photo check's estimate is
+    evidence and is never edited; the correction is recorded beside it. Both
+    fields are optional, but at least one must be present.
+    """
+
+    qty_kg: float | None = Field(default=None, gt=0, le=10000, description="Corrected weight.")
+    confirmed_stage: StageName | None = Field(
+        default=None, description="Corrected condition. The estimate stays as it was recorded."
+    )
+
+    @model_validator(mode="after")
+    def _something_to_change(self) -> BatchUpdateIn:
+        if self.qty_kg is None and self.confirmed_stage is None:
+            raise ValueError("give qty_kg or confirmed_stage to change")
+        return self
+
+
+class BatchEventOut(BaseModel):
+    """One thing that happened to a batch, in order.
+
+    Corrections append a `batch_corrected` event carrying what changed and why;
+    the previous value is in the event, so the history reads without diffing
+    snapshots. An action is never deleted: a corrected action appends a reversal.
+    """
+
+    at: datetime
+    kind: Literal[
+        "created", "confirmed", "corrected", "removed", "action_recorded", "action_reversed"
+    ]
+    detail: dict[str, Any] = Field(default_factory=dict)
+
+
+class BatchHistoryOut(BaseModel):
+    batch_id: str
+    events: list[BatchEventOut]
 
 
 class ImpactTotals(BaseModel):
@@ -194,7 +413,15 @@ class SimulateIn(BaseModel):
         default=1.0, gt=0, le=5, description="Multiplies the sell-through boost of every discount."
     )
     processor_price_rwf_per_kg: float | None = Field(default=None, ge=0, le=100000)
-    n_runs: int = Field(default=200, ge=1, le=1000)
+    n_runs: int = Field(
+        default=200,
+        ge=1,
+        le=400,
+        description=(
+            "How many vendor-days to simulate. Capped at 400 (app.throttle.MAX_N_RUNS): one run "
+            "already costs seconds of a core, and /simulate needs no credential."
+        ),
+    )
 
 
 class SimulateOut(BaseModel):
@@ -222,8 +449,8 @@ class ErrorDetail(BaseModel):
     code: str = Field(
         description=(
             "Machine-readable code: not_implemented, batch_not_found, batch_already_handled, "
-            "invalid_request, model_unavailable, photo_unreadable, photo_too_large, "
-            "unsupported_image_type."
+            "batch_unconfirmed, invalid_request, model_unavailable, photo_unreadable, "
+            "photo_too_large, unsupported_image_type."
         )
     )
     message: str

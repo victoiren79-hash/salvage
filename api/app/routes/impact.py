@@ -11,11 +11,17 @@ router = APIRouter(tags=["impact"])
     "/impact",
     response_model=ImpactOut,
     operation_id="get_impact",
-    summary="Simulated headline plus what the vendor actually acted on this session.",
+    summary=(
+        "Simulated headline plus the actions recorded in this session. Each entry is the "
+        "engine's estimate of the option the vendor marked as handled for the confirmed "
+        "condition: the app does not check that the action was carried out and records no sale."
+    ),
 )
 def get_impact(store: Store = Depends(get_store)) -> ImpactOut:
-    handled = [batch for batch in store.batches.values() if batch.handled]
-    ledger: list[ActOut] = list(store.ledger)
+    # This vendor's live actions, plus the batches they were recorded on. Both are
+    # scoped by the authenticated vendor, so the totals describe one vendor's work.
+    handled = [batch for batch in store.list_sorted() if batch.handled]
+    ledger: list[ActOut] = store.ledger()
     return ImpactOut(
         headline=None,
         totals=ImpactTotals(

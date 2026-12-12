@@ -50,13 +50,36 @@ def buyer_by_type(buyers: tuple[Buyer, ...], kind: str) -> Buyer | None:
 def processor_value(batch: Batch, buyer: Buyer, normal_price_rwf_per_kg: float, a: Assumptions) -> float:
     """Expected RWF from selling the whole batch to a processor.
 
-    The buyer assesses the batch after a pickup lag, so the price they pay
-    reflects how much of it they will still accept by then:
-    `qty * price * E[price factor after lag] - transport - handling`.
+    A processor's offer is one flat price per kilogram for produce that is still
+    acceptable when it inspects at pickup. `buyers.json` gives each buyer a single
+    `price_rwf_per_kg`, the same way it does for the feed buyer, whose valuation
+    already treats the price as flat.
+
+    Two things follow, and they are the two the audit found wrong:
+
+    * The stall's `price_factor` table does not apply. That table is the share of
+      the normal price a *market customer* pays for soft produce; charging it to
+      a processor's flat offer discounted the same deterioration twice, and
+      valued a 640 RWF/kg offer at 326 RWF/kg for a batch the buyer had agreed to
+      take.
+    * The pickup lag still matters, but as *acceptance odds*, not as a second
+      price cut: the buyer inspects at pickup and rejects a batch that has gone
+      severely spoiled, so the expected revenue is `qty * price * P(not severe at
+      pickup)`. A batch that is certain to survive the lag earns the full offer.
+
+    The food-safety question -- is this batch already too spoiled to offer as
+    food at all -- is the eligibility gate's job (`recommend._gate_reasons`),
+    and it is kept separate from this price.
     """
-    belief_after_lag = advance(current_belief(batch, a.stage_dynamics), buyer.pickup_lag_days, a.stage_dynamics)
-    price_factor = expected_price_factor(belief_after_lag, a.sell_through)
-    revenue = batch.qty_kg * buyer.price_rwf_per_kg * price_factor
+    belief_at_pickup = advance(
+        current_belief(batch, a.stage_dynamics), buyer.pickup_lag_days, a.stage_dynamics
+    )
+    # The share of the batch the buyer is expected to still accept at pickup: the
+    # probability mass in the stages this buyer takes. Read from its own
+    # `accepted_stages`, so a buyer that also takes severe produce is not penalised
+    # for it and a stricter one is.
+    acceptance = sum(belief_at_pickup[name] for name in buyer.accepted_stages)
+    revenue = batch.qty_kg * buyer.price_rwf_per_kg * acceptance
     costs = buyer.transport_rwf + a.costs.handling_rwf_per_kg * batch.qty_kg
     return revenue - costs
 

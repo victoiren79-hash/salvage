@@ -12,6 +12,8 @@
  *   white on tomato-deep #B23A28 ........ 5.95:1  ok
  *   tomato-deep as text on paper ........ 5.61:1  ok
  *   amber fill under white text ......... 2.18:1  FAILS: amber fills take ink text
+ *   amber-deep on a 15% amber tint ......  3.95:1  FAILS: a tint of amber takes ink text too
+ *   ink on a 15% amber tint over paper .. 11.12:1  ok (the "AI is not sure" warning)
  *   tomato #D64933 as text or under white  3.77-4.32:1  FAILS for small text:
  *     tomato is a fill/accent colour; small text on tomato fills uses
  *     tomato-deep, and tomato-coloured text uses tomato-deep.
