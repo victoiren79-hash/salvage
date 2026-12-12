@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { ApiError, apiDelete, apiGet, apiPost } from "../../api/client";
 import type { Batch, BatchList } from "../../api/types";
+import { BatchPhoto } from "../../components/BatchPhoto";
 import { ConditionNote, conditionNote } from "../../components/ConditionNote";
 import { EmptyState } from "../../components/EmptyState";
 import { ErrorState } from "../../components/ErrorState";
@@ -253,20 +254,27 @@ export function StockPage() {
                     </span>
                     <span className="tabular text-sm font-semibold text-ink">{kg(batch.qty_kg)}</span>
                   </div>
-                  <ConditionNote batch={batch} />
-                  <div className="flex items-baseline justify-between gap-2">
-                    <p className="text-sm text-ink">
-                      Best move: <span className="font-semibold">{batch.best_move?.label ?? "—"}</span>
-                    </p>
-                    <span className="tabular text-sm font-bold text-brand-deep">{money(batch.best_move?.net_value)}</span>
+                  <div className="flex items-start gap-3">
+                    {batch.has_photo ? (
+                      <BatchPhoto batchId={batch.batch_id} alt={`The batch of ${kg(batch.qty_kg)}`} />
+                    ) : null}
+                    <div className="min-w-0 flex-1">
+                      <ConditionNote batch={batch} />
+                      <div className="mt-2 flex items-baseline justify-between gap-2">
+                        <p className="text-sm text-ink">
+                          Best move: <span className="font-semibold">{batch.best_move?.label ?? "—"}</span>
+                        </p>
+                        <span className="tabular text-sm font-bold text-brand-deep">{money(batch.best_move?.net_value)}</span>
+                      </div>
+                      {batch.loss_if_wait_1d_rwf && batch.loss_if_wait_1d_rwf > 0 ? (
+                        <p className="text-xs font-semibold text-tomato-deep">
+                          Loses about {money(batch.loss_if_wait_1d_rwf)} per day it waits
+                        </p>
+                      ) : (
+                        <p className="text-xs text-ink-muted">Waiting costs nothing on this one.</p>
+                      )}
+                    </div>
                   </div>
-                  {batch.loss_if_wait_1d_rwf && batch.loss_if_wait_1d_rwf > 0 ? (
-                    <p className="text-xs font-semibold text-tomato-deep">
-                      Loses about {money(batch.loss_if_wait_1d_rwf)} per day it waits
-                    </p>
-                  ) : (
-                    <p className="text-xs text-ink-muted">Waiting costs nothing on this one.</p>
-                  )}
                 </Link>
                 <div className="flex justify-end border-t border-line px-4 py-1">
                   <button

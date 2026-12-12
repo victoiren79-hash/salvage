@@ -92,6 +92,19 @@ export async function apiPostPhoto<T>(path: string, file: Blob, filename: string
   return (await response.json()) as T;
 }
 
+/**
+ * A photo as an object URL, for an `<img src>`.
+ *
+ * The endpoint needs the vendor's bearer token, so an `<img src="/batches/...">`
+ * cannot load it: the browser would send no header. This fetches with the token,
+ * then wraps the bytes. The caller must `URL.revokeObjectURL` the result.
+ */
+export async function fetchPhotoUrl(path: string): Promise<string> {
+  const response = await fetch(`${API_BASE_URL}${path}`, { headers: headers({ Accept: "image/jpeg" }) });
+  if (!response.ok) throw await parseError(response);
+  return URL.createObjectURL(await response.blob());
+}
+
 /** Client-side compression: long edge to ~800px, JPEG, so the upload is small on mobile data. */
 export async function compressPhoto(file: File, maxEdge = 800, quality = 0.82): Promise<Blob> {
   const bitmap = await createImageBitmap(file);
@@ -103,4 +116,22 @@ export async function compressPhoto(file: File, maxEdge = 800, quality = 0.82): 
   if (!context) return file;
   context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   return new Promise((resolve) => canvas.toBlob((blob) => resolve(blob ?? file), "image/jpeg", quality));
+}
+
+/**
+ * A compressed photo as the data URL `BatchIn.photo_thumb` expects.
+ *
+ * The old code sent a `blob:` URL, which only exists for the lifetime of the page
+ * that created it: the server could not read it, nothing was stored, and the value
+ * was meaningless after a refresh. A data URL is self-contained, so the bytes
+ * actually reach the server, which stores its own re-encoded thumbnail.
+ */
+export async function asDataUrl(file: File, maxEdge = 800, quality = 0.82): Promise<string> {
+  const blob = await compressPhoto(file, maxEdge, quality);
+  return await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error("That photo could not be read."));
+    reader.readAsDataURL(blob);
+  });
 }

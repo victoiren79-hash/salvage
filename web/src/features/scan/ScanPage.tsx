@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
-import { apiPostPhoto, apiPost, ApiError, compressPhoto } from "../../api/client";
+import { apiPostPhoto, apiPost, ApiError, asDataUrl, compressPhoto } from "../../api/client";
 import type { Batch, ScanResult, Stage } from "../../api/types";
 import { ConfidenceBar } from "../../components/ConfidenceBar";
 import { StageChip } from "../../components/StageChip";
@@ -91,12 +91,18 @@ export function ScanPage() {
   });
 
   const addToStock = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
       // Unreachable while nothing is chosen (the button is off); the server refuses it as well.
-      if (!confirmed) return Promise.reject(new Error("Choose the condition first."));
+      if (!confirmed) throw new Error("Choose the condition first.");
+      // The estimate and the confirmation travel as two fields. Neither stands in for the other.
       const condition = estimate
-        ? // The estimate and the confirmation travel as two fields. Neither stands in for the other.
-          { stage_probs: estimate.stage_probs, confirmed_stage: confirmed, photo_thumb: preview ?? undefined }
+        ? {
+            stage_probs: estimate.stage_probs,
+            confirmed_stage: confirmed,
+            // The bytes, not a `blob:` URL: a blob URL is local to this page load,
+            // so the server could never read it and nothing was stored.
+            photo_thumb: file ? await asDataUrl(file) : undefined,
+          }
         : { stage_override: confirmed };
       return apiPost<Batch>("/batches", { ...condition, qty_kg: parsedQty, mold_flag: mold });
     },
@@ -105,11 +111,15 @@ export function ScanPage() {
       navigate("/stock");
     },
     onError: (err) => {
-      setError(
-        err instanceof ApiError && err.code === "batch_unconfirmed"
-          ? "Confirm the condition first: choose what the tomatoes are like."
-          : "Couldn't add this batch. Check the quantity and try again.",
-      );
+      if (err instanceof ApiError && err.code === "batch_unconfirmed") {
+        setError("Confirm the condition first: choose what the tomatoes are like.");
+      } else if (err instanceof ApiError && err.code === "photo_too_large") {
+        setError("That photo is too large to keep. Try again in better light, or add the batch without it.");
+      } else if (err instanceof ApiError && err.code === "photo_unreadable") {
+        setError("That photo couldn't be stored. Try a different one, or add the batch without it.");
+      } else {
+        setError("Couldn't add this batch. Check the quantity and try again.");
+      }
     },
   });
 

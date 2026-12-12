@@ -33,7 +33,7 @@ const overruled: Batch = {
   days_since_scan: 0,
   handled: false,
   handled_strategy: null,
-  photo_thumb: null,
+  has_photo: false,
   best_move: { strategy: "compost", label: "Compost", net_value: 400, allowed: true, reason: null, buyer_id: "compost_example" },
   loss_if_wait_1d_rwf: 0,
 };

@@ -25,7 +25,7 @@ const base = {
   days_since_scan: 0,
   handled: false,
   handled_strategy: null,
-  photo_thumb: null,
+  has_photo: false,
 } as const;
 
 /** The photo check said fresh, and the vendor confirmed it. */

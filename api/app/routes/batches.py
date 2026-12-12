@@ -1,6 +1,9 @@
+from __future__ import annotations
+
+import hashlib
 from collections.abc import Iterator
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query, Request, Response
 
 from .. import db
 from ..config import Config
@@ -23,6 +26,8 @@ from ..service import (
     strategy_label,
     value_at,
 )
+from ..inference import ImageTooLargeError, InferenceError
+from ..thumbnails import decode_data_url, make_thumbnail
 from ..auth import Vendor, current_vendor
 from ..store import Batch, BatchAlreadyHandled, BatchNotFound, BatchRemoved, Store
 from . import error_responses
@@ -150,12 +155,35 @@ def list_batches(
         "Add a batch to stock: a photo check's estimate plus the vendor's confirmed condition, "
         "or the vendor's own condition. An estimate without a confirmation is refused."
     ),
-    responses=error_responses(422),
+    responses=error_responses(413, 422),
 )
 def create_batch(
     payload: BatchIn, store: Store = Depends(get_store), config: Config = Depends(get_config)
 ) -> BatchOut:
-    return _enriched(store.create(payload), store, config)
+    """Store the batch, and its thumbnail if there is one.
+
+    The data URL is decoded here rather than in the store, because the rejection is
+    an HTTP answer: a photo the decoder refuses must be a 422 on this endpoint, not
+    an exception out of the repository.
+
+    The photo is optional and never blocks the record. If it is refused, the vendor
+    gets a specific error code and the batch is not created -- they can resubmit
+    without it. Silently dropping the picture, as the old code did, would leave them
+    believing it was saved.
+    """
+    photo_jpeg = None
+    if payload.photo_thumb:
+        try:
+            image_bytes = decode_data_url(payload.photo_thumb)
+        except ValueError:
+            api_error(422, "photo_unreadable", "That photo is not a readable image.")
+        try:
+            photo_jpeg = make_thumbnail(image_bytes)
+        except ImageTooLargeError:
+            api_error(413, "photo_too_large", "That photo is too large. Try a smaller one.")
+        except InferenceError:
+            api_error(422, "photo_unreadable", "That photo could not be stored. Try a different one.")
+    return _enriched(store.create(payload, photo_jpeg=photo_jpeg), store, config)
 
 
 @router.get(
@@ -169,6 +197,53 @@ def get_batch(
     batch_id: str, store: Store = Depends(get_store), config: Config = Depends(get_config)
 ) -> BatchOut:
     return _enriched(batch_or_404(store, batch_id), store, config)
+
+
+@router.get(
+    "/{batch_id}/photo",
+    operation_id="get_batch_photo",
+    summary="The batch's stored thumbnail. Scoped to the authenticated vendor like every other read.",
+    responses={
+        404: {"description": "No such batch for this vendor, or removed."},
+        304: {"description": "The client's cached copy is still current."},
+        **error_responses(422),
+    },
+    response_class=Response,
+)
+def get_batch_photo(
+    batch_id: str, request: Request, store: Store = Depends(get_store)
+) -> Response:
+    """Serve the JPEG this server produced, or 404.
+
+    Three things worth noting:
+
+    * **Scoped.** `store.photo` goes through the same vendor-scoped query as every
+      other read, so a guessed id returns 404 exactly as a nonexistent one does.
+    * **Not a filesystem path.** The bytes are a column on the batch row, so there is
+      no path to traverse and no file that can outlive its batch.
+    * **Cacheable but revalidated.** The bytes for a given batch never change after
+      creation, so an `ETag` lets the phone reuse its copy; a `404` is never cached,
+      because a batch can gain its photo after creation.
+    """
+    batch_or_404(store, batch_id)  # raises the scoped 404/410 before touching the bytes
+    data = store.photo(batch_id)
+    if data is None:
+        api_error(404, "photo_not_found", f"{batch_id} has no photo.")
+    etag = '"' + hashlib.sha256(data).hexdigest()[:32] + '"'
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers={"ETag": etag})
+    return Response(
+        content=data,
+        media_type="image/jpeg",
+        headers={
+            "ETag": etag,
+            "Cache-Control": "private, max-age=0, must-revalidate",
+            # These bytes are ours, not the vendor's upload: a sniffing browser must
+            # not reinterpret the JPEG as anything else.
+            "X-Content-Type-Options": "nosniff",
+            "Content-Disposition": 'inline; filename="batch.jpg"',
+        },
+    )
 
 
 @router.get(

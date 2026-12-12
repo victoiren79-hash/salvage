@@ -17,11 +17,22 @@ import { ScanPage } from "./ScanPage";
  */
 
 vi.mock("../../api/client", async (importOriginal) => {
-  // The real request code runs against the stubbed fetch. Only the photo
-  // compression is replaced: it needs a canvas, which jsdom does not have.
+  // The real request code runs against the stubbed fetch. The photo path is replaced:
+  // it needs a canvas and `createImageBitmap`, which jsdom does not have. What these
+  // tests check is the *shape* of what is sent (a data URL carrying the bytes), not
+  // the JPEG encoding itself.
   return {
     ...(await importOriginal<typeof import("../../api/client")>()),
     compressPhoto: async (file: File) => new Blob([file], { type: "image/jpeg" }),
+    asDataUrl: async (file: File) => {
+      const bytes = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(new Error("unreadable"));
+        reader.readAsDataURL(file);
+      });
+      return bytes;
+    },
   };
 });
 
@@ -158,10 +169,15 @@ describe("Scan screen: the estimate is shown, never chosen", () => {
     await user.click(addButton());
 
     await waitFor(() => expect(sentBatches()).toHaveLength(1));
-    expect(sentBatches()[0]).toEqual({
+    // The photo travels as the bytes themselves. A `blob:` URL used to be sent here,
+    // and it is local to one page load: the server could not read it, so no photo was
+    // ever stored. The exact base64 is jsdom's File implementation, not the point.
+    const sent = sentBatches()[0];
+    expect(String(sent.photo_thumb)).toMatch(/^data:image\/jpeg;base64,/);
+    expect(sent).toEqual({
       stage_probs: SAYS_FRESH.stage_probs,
       confirmed_stage: "deteriorating",
-      photo_thumb: "blob:preview",
+      photo_thumb: expect.stringMatching(/^data:image\/jpeg;base64,/),
       qty_kg: 20,
       mold_flag: false,
     });

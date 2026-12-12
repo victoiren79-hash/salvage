@@ -109,8 +109,12 @@ class BatchIn(BaseModel):
     mold_flag: bool = Field(default=False, description="Visible mold on any fruit.")
     photo_thumb: str | None = Field(
         default=None,
-        max_length=200_000,
-        description="Optional small JPEG data URL shown next to the batch in Stock.",
+        max_length=8_000_000,
+        description=(
+            "Optional JPEG data URL of the batch. The server decodes it with the same "
+            "limits as the photo check, re-encodes a 256px thumbnail (dropping EXIF), "
+            "stores only that, and never returns the bytes here: see `has_photo`."
+        ),
     )
 
     @model_validator(mode="after")
@@ -190,7 +194,14 @@ class BatchOut(BaseModel):
         default=False,
         description="Seeded sample inventory: not the vendor's own produce. Removable via POST /demo/reset.",
     )
-    photo_thumb: str | None = None
+    has_photo: bool = Field(
+        default=False,
+        description=(
+            "True when a thumbnail is stored for this batch. Fetch it with "
+            "GET /batches/{batch_id}/photo, which is scoped to the same vendor. The "
+            "bytes are not inlined in this response."
+        ),
+    )
     best_move: OptionOut | None = Field(
         default=None,
         description=(

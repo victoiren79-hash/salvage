@@ -27,7 +27,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 """Bumped whenever a migration is added to `_MIGRATIONS`."""
 
 DEFAULT_DATA_DIR = Path(__file__).resolve().parents[2] / "data"
@@ -119,6 +119,20 @@ _MIGRATIONS: list[tuple[int, list[str]]] = [
                 next_number INTEGER NOT NULL
             )
             """,
+        ],
+    ),
+    (
+        2,
+        # A batch can now carry the thumbnail the vendor photographed. It lives in
+        # the row, not on the filesystem, so ownership, deletion and backup stay one
+        # operation: there is no separate file that can outlive its batch or be
+        # fetched by guessing a path.
+        #
+        # `photo_key` from v1 was always NULL (the store dropped the upload), so no
+        # data is lost by dropping it.
+        [
+            "ALTER TABLE batches DROP COLUMN photo_key",
+            "ALTER TABLE batches ADD COLUMN photo_jpeg BLOB",
         ],
     ),
 ]

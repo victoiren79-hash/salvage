@@ -61,7 +61,12 @@ export interface Batch {
    * fixtures and cached responses predate it; the API always sends it.
    */
   is_demo?: boolean;
-  photo_thumb: string | null;
+  /**
+   * True when a thumbnail is stored. The bytes come from `GET /batches/{id}/photo`,
+   * which needs the vendor's token: render them with `BatchPhoto`, not an `<img src>`.
+   * Optional because fixtures may predate it; the API always sends it.
+   */
+  has_photo?: boolean;
   best_move: Option | null;
   loss_if_wait_1d_rwf: number | null;
 }

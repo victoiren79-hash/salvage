@@ -193,6 +193,12 @@ export function RecommendationPage() {
           {done.label ?? done.strategy}. Expected to recover{" "}
           <span className="tabular font-semibold text-brand-deep">{money(done.net_value)}</span>.
         </p>
+        {/* Recorded is not verified. The figure is an estimate at the assumptions the
+            vendor was shown, and nothing here confirms a sale happened. */}
+        <p className="text-xs text-ink-muted">
+          This is expected value, not a confirmed sale. Nothing in the app records what the
+          buyer actually paid.
+        </p>
         <div className="flex w-full flex-col gap-2">
           <Link to="/stock" className="flex min-h-tap items-center justify-center rounded-control bg-brand px-4 text-sm font-semibold text-white">
             Back to Stock

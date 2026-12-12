@@ -43,7 +43,7 @@ class Batch:
     batch_id: str
     qty_kg: float
     mold_flag: bool
-    photo_key: str | None
+    has_photo: bool
     created_on: date
     source: BatchSource
     confirmed_stage: StageName | None
@@ -81,7 +81,7 @@ class Batch:
             handled=self.handled,
             handled_strategy=self.handled_strategy,
             is_demo=self.is_demo,
-            photo_thumb=None if self.photo_key is None else f"photo:{self.photo_key}",
+            has_photo=self.has_photo,
         )
 
 
@@ -91,7 +91,7 @@ def _to_batch(record: dict) -> Batch:
         batch_id=record["batch_id"],
         qty_kg=record["qty_kg"],
         mold_flag=record["mold_flag"],
-        photo_key=record["photo_key"],
+        has_photo=record["has_photo"],
         created_on=record["created_on"],
         source=record["source"],
         confirmed_stage=record["confirmed_stage"],
@@ -192,15 +192,19 @@ class Store:
 
     # --- writes ----------------------------------------------------------------
 
-    def create(self, payload: BatchIn) -> Batch:
+    def create(self, payload: BatchIn, *, photo_jpeg: bytes | None = None) -> Batch:
         record = repository.create_batch(
             self._connection,
             self.vendor_id,
             payload,
             human_check_below=self._human_check_below,
             now=self.now(),
+            photo_jpeg=photo_jpeg,
         )
         return _to_batch(record)
+
+    def photo(self, batch_id: str) -> bytes | None:
+        return repository.photo(self._connection, self.vendor_id, batch_id)
 
     def update(self, batch: Batch, *, qty_kg: float | None, confirmed_stage: str | None) -> Batch:
         record = repository.update_batch(

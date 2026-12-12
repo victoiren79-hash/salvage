@@ -230,14 +230,14 @@
           "photo_thumb": {
             "anyOf": [
               {
-                "maxLength": 200000,
+                "maxLength": 8000000,
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "Optional small JPEG data URL shown next to the batch in Stock.",
+            "description": "Optional JPEG data URL of the batch. The server decodes it with the same limits as the photo check, re-encodes a 256px thumbnail (dropping EXIF), stores only that, and never returns the bytes here: see `has_photo`.",
             "title": "Photo Thumb"
           },
           "qty_kg": {
@@ -441,6 +441,12 @@
             ],
             "title": "Handled Strategy"
           },
+          "has_photo": {
+            "default": false,
+            "description": "True when a thumbnail is stored for this batch. Fetch it with GET /batches/{batch_id}/photo, which is scoped to the same vendor. The bytes are not inlined in this response.",
+            "title": "Has Photo",
+            "type": "boolean"
+          },
           "is_demo": {
             "default": false,
             "description": "Seeded sample inventory: not the vendor's own produce. Removable via POST /demo/reset.",
@@ -474,17 +480,6 @@
             ],
             "description": "True when the photo check's confidence was below the configured threshold. Null for a manual entry.",
             "title": "Needs Human Check"
-          },
-          "photo_thumb": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Photo Thumb"
           },
           "qty_kg": {
             "title": "Qty Kg",
@@ -1280,6 +1275,7 @@
         ]
       },
       "post": {
+        "description": "Store the batch, and its thumbnail if there is one.\n\nThe data URL is decoded here rather than in the store, because the rejection is\nan HTTP answer: a photo the decoder refuses must be a 422 on this endpoint, not\nan exception out of the repository.\n\nThe photo is optional and never blocks the record. If it is refused, the vendor\ngets a specific error code and the batch is not created -- they can resubmit\nwithout it. Silently dropping the picture, as the old code did, would leave them\nbelieving it was saved.",
         "operationId": "create_batch",
         "parameters": [
           {
@@ -1319,6 +1315,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Error 413: {code, message}"
           },
           "422": {
             "content": {
@@ -1733,6 +1739,64 @@
           }
         },
         "summary": "Every recorded event for a batch, oldest first, including corrections and reversals. Unlike every other batch endpoint this one still answers for a removed batch: the history is what lets a vendor see what they deleted and what it had recorded.",
+        "tags": [
+          "batches"
+        ]
+      }
+    },
+    "/batches/{batch_id}/photo": {
+      "get": {
+        "description": "Serve the JPEG this server produced, or 404.\n\nThree things worth noting:\n\n* **Scoped.** `store.photo` goes through the same vendor-scoped query as every\n  other read, so a guessed id returns 404 exactly as a nonexistent one does.\n* **Not a filesystem path.** The bytes are a column on the batch row, so there is\n  no path to traverse and no file that can outlive its batch.\n* **Cacheable but revalidated.** The bytes for a given batch never change after\n  creation, so an `ETag` lets the phone reuse its copy; a `404` is never cached,\n  because a batch can gain its photo after creation.",
+        "operationId": "get_batch_photo",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "title": "Batch Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "304": {
+            "description": "The client's cached copy is still current."
+          },
+          "404": {
+            "description": "No such batch for this vendor, or removed."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Error 422: {code, message}"
+          }
+        },
+        "summary": "The batch's stored thumbnail. Scoped to the authenticated vendor like every other read.",
         "tags": [
           "batches"
         ]

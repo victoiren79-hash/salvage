@@ -52,7 +52,7 @@ def _row_to_batch(row: sqlite3.Row) -> dict:
         "vendor_id": row["vendor_id"],
         "qty_kg": row["qty_kg"],
         "mold_flag": bool(row["mold_flag"]),
-        "photo_key": row["photo_key"],
+        "has_photo": row["photo_jpeg"] is not None,
         "created_on": date.fromisoformat(row["created_on"]),
         "source": row["source"],
         "confirmed_stage": row["confirmed_stage"],
@@ -119,8 +119,13 @@ def create_batch(
     *,
     human_check_below: float,
     now: datetime,
+    photo_jpeg: bytes | None = None,
 ) -> dict:
-    """Store a batch from a photo check plus its confirmation, or a manual entry."""
+    """Store a batch from a photo check plus its confirmation, or a manual entry.
+
+    `photo_jpeg` is a thumbnail this server produced (`app.thumbnails`), never the
+    vendor's original upload: the caller has already decoded and re-encoded it.
+    """
     with transaction(connection):
         batch_id = _next_batch_id(connection, vendor_id)
         if payload.stage_override is not None:
@@ -151,17 +156,16 @@ def create_batch(
         connection.execute(
             """
             INSERT INTO batches (
-                batch_id, vendor_id, qty_kg, mold_flag, photo_key, created_on, source,
+                batch_id, vendor_id, qty_kg, mold_flag, created_on, source,
                 confirmed_stage, confirmed_at, stage_probs, ai_stage, ai_confidence,
-                needs_human_check, handled_at, handled_strategy, is_demo, removed
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 0, 0)
+                needs_human_check, handled_at, handled_strategy, is_demo, removed, photo_jpeg
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 0, 0, ?)
             """,
             (
                 batch_id,
                 vendor_id,
                 payload.qty_kg,
                 int(payload.mold_flag),
-                None,
                 now.date().isoformat(),
                 values["source"],
                 values["confirmed_stage"],
@@ -170,6 +174,7 @@ def create_batch(
                 values["ai_stage"],
                 values["ai_confidence"],
                 values["needs_human_check"],
+                photo_jpeg,
             ),
         )
         _append_event(
@@ -232,6 +237,17 @@ def list_batches(connection: sqlite3.Connection, vendor_id: str) -> list[dict]:
         "SELECT * FROM batches WHERE vendor_id = ? AND removed = 0 ORDER BY batch_id", (vendor_id,)
     ).fetchall()
     return [_row_to_batch(row) for row in rows]
+
+
+def photo(connection: sqlite3.Connection, vendor_id: str, batch_id: str) -> bytes | None:
+    """This vendor's batch photo, or None if it has none.
+
+    Scoped by `vendor_id` like every other read: knowing a batch id must not let a
+    caller fetch another stall's photo, and asking for one that is not yours is the
+    same as asking for one that does not exist.
+    """
+    row = _scoped(connection, vendor_id, batch_id)
+    return row["photo_jpeg"]
 
 
 def update_batch(
@@ -432,10 +448,10 @@ def seed_demo_batches(connection: sqlite3.Connection, vendor_id: str, entries: l
             connection.execute(
                 """
                 INSERT INTO batches (
-                    batch_id, vendor_id, qty_kg, mold_flag, photo_key, created_on, source,
+                    batch_id, vendor_id, qty_kg, mold_flag, created_on, source,
                     confirmed_stage, confirmed_at, stage_probs, ai_stage, ai_confidence,
-                    needs_human_check, handled_at, handled_strategy, is_demo, removed
-                ) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 1, 0)
+                    needs_human_check, handled_at, handled_strategy, is_demo, removed, photo_jpeg
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 1, 0, NULL)
                 """,
                 (
                     entry["batch_id"],

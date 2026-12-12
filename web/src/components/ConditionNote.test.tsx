@@ -23,7 +23,7 @@ const record: Batch = {
   days_since_scan: 0,
   handled: false,
   handled_strategy: null,
-  photo_thumb: null,
+  has_photo: false,
   best_move: null,
   loss_if_wait_1d_rwf: null,
 };
