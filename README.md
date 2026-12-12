@@ -53,17 +53,21 @@ Requires Python 3.11 and Node 20+.
 # 1. Python environment (engine + simulation + API)
 py -3.11 -m venv .venv
 .venv/Scripts/python.exe -m pip install -e ./engine -e ./sim
-.venv/Scripts/python.exe -m pip install fastapi "uvicorn[standard]" python-multipart onnxruntime numpy
+.venv/Scripts/python.exe -m pip install -r ./api/requirements.txt
 
 # 2. Serve the API (needs ml/artifacts/model.onnx, which is committed)
 cd api
-../.venv/Scripts/python.exe -m uvicorn app.main:app --port 8000
+SALVAGE_DATA_DIR=../data .venv/Scripts/python.exe -m uvicorn app.main:app --port 8000
 
 # 3. Serve the web app
 cd web
 npm install
 npm run dev          # http://localhost:5173
 ```
+
+`api/requirements.txt` is the single runtime dependency list: the `Dockerfile`,
+this step and the clean-environment test all read it, so a package the API
+imports cannot be installed locally but missing in the image.
 
 The Impact screen reads `web/public/sim/*.json`, so it renders even when the API
 is asleep.

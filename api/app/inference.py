@@ -1,18 +1,49 @@
-"""ONNX inference for POST /scan. Loaded once at startup; no torch at serving time."""
+"""ONNX inference for POST /scan. Loaded once at startup; no torch at serving time.
+
+Image handling is deliberately defensive. A vendor's phone photo arrives as
+untrusted bytes, and decoding is the expensive step, so the limits are applied
+before any pixels are allocated:
+
+* a byte ceiling in the route (5 MB) and a pixel ceiling here;
+* `PIL.Image.DecompressionBombError` converted to `InferenceError`, because it
+  is a bare `Exception` subclass that the decoder raises while opening a
+  header, not an `OSError` or `ValueError`;
+* every decoder failure mapped to one `InferenceError`, so the route always
+  answers with the documented `{detail: {code, message}}` body instead of a 500.
+"""
 
 from __future__ import annotations
 
 import io
 import json
+import warnings
 from pathlib import Path
 
 import numpy as np
 import onnxruntime as ort
 from PIL import Image, UnidentifiedImageError
 
+MAX_PIXELS = 40_000_000
+"""Largest image the photo check will decode: about 6300x6300.
+
+A 5 MB JPEG can legally describe a far larger canvas than any phone produces,
+and decoding it costs seconds of CPU on a free-tier host. This is above every
+consumer camera (a 48 MP phone is 48 Mpx, and we downscale to 224 px anyway) and
+below Pillow's own decompression-bomb threshold, so the two limits agree.
+"""
+
+# Pillow's global bomb threshold defaults to ~178 MP. Setting it to our own
+# ceiling means an oversized file raises Pillow's DecompressionBombError -- which
+# is caught below -- instead of being decoded first and rejected afterwards.
+Image.MAX_IMAGE_PIXELS = MAX_PIXELS
+
 
 class InferenceError(Exception):
     """A photo could not be read, or the model is unavailable."""
+
+
+class ImageTooLargeError(InferenceError):
+    """The image decodes to more pixels than the photo check will process."""
 
 
 class PhotoClassifier:
@@ -36,16 +67,38 @@ class PhotoClassifier:
 
     def predict(self, image_bytes: bytes) -> np.ndarray:
         """Softmax over the three stages, in `stages` order."""
-        try:
-            with Image.open(io.BytesIO(image_bytes)) as image:
-                image = image.convert("RGB")
-                image = _resize_and_crop(image, self.size)
-        except (UnidentifiedImageError, OSError, ValueError) as exc:
-            raise InferenceError("That file is not a readable photo.") from exc
+        image = _decode(image_bytes)
+        image = _resize_and_crop(image, self.size)
         pixels = np.asarray(image, dtype=np.float32) / 255.0
         tensor = ((pixels - self.mean) / self.std).transpose(2, 0, 1)[None, :, :, :].astype(np.float32)
         (probs,) = self.session.run([self.output_name], {self.input_name: tensor})
         return np.asarray(probs[0], dtype=np.float64)
+
+
+def _decode(image_bytes: bytes) -> Image.Image:
+    """Decode an upload, or raise `InferenceError` for anything unreadable or too large.
+
+    The size is checked from the header (`Image.open` is lazy) before any pixel
+    buffer is allocated, so a decompression bomb costs a header read, not a decode.
+    """
+    try:
+        with warnings.catch_warnings():
+            # Pillow warns above a quarter of MAX_IMAGE_PIXELS; the hard limit below
+            # is the real guard, so the warning is not an error here.
+            warnings.simplefilter("ignore", Image.DecompressionBombWarning)
+            with Image.open(io.BytesIO(image_bytes)) as opened:
+                width, height = opened.size
+                if width * height > MAX_PIXELS:
+                    raise ImageTooLargeError("That photo is too large. Try a smaller one.")
+                opened.load()  # decode inside the handler, so a truncated file is caught here
+                return opened.convert("RGB")
+    except (ImageTooLargeError, InferenceError):
+        raise
+    except (Image.DecompressionBombError, Image.DecompressionBombWarning) as exc:
+        # A bare Exception subclass: not caught by (UnidentifiedImageError, OSError, ValueError).
+        raise ImageTooLargeError("That photo is too large. Try a smaller one.") from exc
+    except (UnidentifiedImageError, OSError, ValueError, SyntaxError) as exc:
+        raise InferenceError("That file is not a readable photo.") from exc
 
 
 def _resize_and_crop(image: Image.Image, size: int) -> Image.Image:

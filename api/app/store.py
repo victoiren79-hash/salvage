@@ -14,6 +14,8 @@ vendor's confirmation.
 
 from __future__ import annotations
 
+import re
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -24,6 +26,9 @@ from .seed_loader import load_seed
 
 AI_SCAN: BatchSource = "ai_scan"
 MANUAL: BatchSource = "manual"
+
+BATCH_ID_PATTERN = re.compile(r"^b_(\d+)$")
+"""Allocated ids look like `b_001`. Seed entries may use other prefixes and are left as written."""
 
 
 @dataclass
@@ -150,6 +155,13 @@ class Store:
         self._clock = clock or (lambda: datetime.now(UTC))
         self.batches: dict[str, Batch] = {}
         self.ledger: list[ActOut] = []
+        # Allocating an id and inserting the batch must be one step. The previous
+        # `len(self.batches) + 1` read a shared counter and wrote later, so two
+        # requests could choose the same id and the second silently replaced the
+        # first. The lock makes allocation and insertion atomic; the counter is
+        # monotonic, so a deleted batch's id is never handed out again.
+        self._lock = threading.RLock()
+        self._next_number = 1
         self.reset()
 
     def now(self) -> datetime:
@@ -157,12 +169,32 @@ class Store:
 
     def reset(self) -> int:
         """Drop everything and load the demo seed again."""
-        self.batches = {}
-        self.ledger = []
-        for entry in load_seed()["batches"]:
-            batch = self._from_seed(entry)
-            self.batches[batch.batch_id] = batch
-        return len(self.batches)
+        with self._lock:
+            self.batches = {}
+            self.ledger = []
+            self._next_number = 1
+            for entry in load_seed()["batches"]:
+                batch = self._from_seed(entry)
+                self.batches[batch.batch_id] = batch
+            # Start above any numeric seed id, so an allocated id can never land on one.
+            self._next_number = self._highest_seed_number() + 1
+            return len(self.batches)
+
+    def _highest_seed_number(self) -> int:
+        highest = 0
+        for batch_id in self.batches:
+            match = BATCH_ID_PATTERN.match(batch_id)
+            if match:
+                highest = max(highest, int(match.group(1)))
+        return highest
+
+    def _allocate_id(self) -> str:
+        """The next free `b_<number>` id. Caller must hold the lock."""
+        while True:
+            batch_id = f"b_{self._next_number:03d}"
+            self._next_number += 1
+            if batch_id not in self.batches:
+                return batch_id
 
     def _from_seed(self, entry: dict) -> Batch:
         """One seed entry, read as it is written (see the module docstring for entries from before confirmation).
@@ -207,63 +239,82 @@ class Store:
         raise ValueError(f"seed batch {batch_id!r} has unknown source {source!r}")
 
     def create(self, payload: BatchIn) -> Batch:
-        number = len(self.batches) + 1
-        while f"b_{number:03d}" in self.batches:
-            number += 1
-        batch_id = f"b_{number:03d}"
-        now = self.now()
-        if payload.stage_override is not None:
-            # Entered by hand: the vendor's own choice, with no photo check behind it.
-            batch = Batch.manual(
-                batch_id=batch_id,
-                qty_kg=payload.qty_kg,
-                stage=payload.stage_override,
-                mold_flag=payload.mold_flag,
-                photo_thumb=payload.photo_thumb,
-                created_on=now.date(),
-                confirmed_at=now,
-            )
-        elif payload.stage_probs is not None and payload.confirmed_stage is not None:
-            batch = Batch.scanned(
-                batch_id=batch_id,
-                qty_kg=payload.qty_kg,
-                probs=payload.stage_probs,
-                confirmed_stage=payload.confirmed_stage,
-                human_check_below=self._human_check_below,
-                mold_flag=payload.mold_flag,
-                photo_thumb=payload.photo_thumb,
-                created_on=now.date(),
-                confirmed_at=now,
-            )
-        else:
-            # BatchIn refuses this at the request boundary. Said again here, so that
-            # no batch can be stored on the photo check's estimate alone.
-            raise ValueError("a batch from the photo check needs the vendor's confirmed stage")
-        self.batches[batch_id] = batch
-        return batch
+        with self._lock:
+            batch_id = self._allocate_id()
+            now = self.now()
+            if payload.stage_override is not None:
+                # Entered by hand: the vendor's own choice, with no photo check behind it.
+                batch = Batch.manual(
+                    batch_id=batch_id,
+                    qty_kg=payload.qty_kg,
+                    stage=payload.stage_override,
+                    mold_flag=payload.mold_flag,
+                    photo_thumb=payload.photo_thumb,
+                    created_on=now.date(),
+                    confirmed_at=now,
+                )
+            elif payload.stage_probs is not None and payload.confirmed_stage is not None:
+                batch = Batch.scanned(
+                    batch_id=batch_id,
+                    qty_kg=payload.qty_kg,
+                    probs=payload.stage_probs,
+                    confirmed_stage=payload.confirmed_stage,
+                    human_check_below=self._human_check_below,
+                    mold_flag=payload.mold_flag,
+                    photo_thumb=payload.photo_thumb,
+                    created_on=now.date(),
+                    confirmed_at=now,
+                )
+            else:
+                # BatchIn refuses this at the request boundary. Said again here, so that
+                # no batch can be stored on the photo check's estimate alone.
+                raise ValueError("a batch from the photo check needs the vendor's confirmed stage")
+            self.batches[batch_id] = batch
+            return batch
 
     def list_sorted(self) -> list[Batch]:
         """Batches with a confirmed condition, unhandled first. The route orders them by money at risk."""
-        return sorted(
-            (batch for batch in self.batches.values() if batch.confirmed),
-            key=lambda b: (b.handled, b.batch_id),
-        )
+        with self._lock:
+            return sorted(
+                (batch for batch in self.batches.values() if batch.confirmed),
+                key=lambda b: (b.handled, b.batch_id),
+            )
 
     def unconfirmed(self) -> list[Batch]:
         """Batches whose condition nobody confirmed. They are never recommended and never valued."""
-        return sorted(
-            (batch for batch in self.batches.values() if not batch.confirmed), key=lambda b: b.batch_id
-        )
+        with self._lock:
+            return sorted(
+                (batch for batch in self.batches.values() if not batch.confirmed), key=lambda b: b.batch_id
+            )
 
-    def mark_handled(self, batch: Batch, strategy: str, label: str | None, net_value: float | None) -> ActOut:
-        entry = ActOut(
-            batch_id=batch.batch_id,
-            strategy=strategy,
-            label=label,
-            net_value=net_value,
-            handled_at=self.now(),
-        )
-        batch.handled_at = entry.handled_at
-        batch.handled_strategy = strategy
-        self.ledger.append(entry)
-        return entry
+    def mark_handled(
+        self, batch: Batch, strategy: str, label: str | None, net_value: float | None
+    ) -> ActOut:
+        """Record one action. Check-and-set on `handled` happens under the lock.
+
+        The route's `if batch.handled: 409` check is a read followed by a write: two
+        requests arriving together can both pass it. Re-checking here means the second
+        one gets `BatchAlreadyHandled` instead of a duplicate ledger entry.
+        """
+        with self._lock:
+            if batch.handled:
+                raise BatchAlreadyHandled(batch.batch_id)
+            entry = ActOut(
+                batch_id=batch.batch_id,
+                strategy=strategy,
+                label=label,
+                net_value=net_value,
+                handled_at=self.now(),
+            )
+            batch.handled_at = entry.handled_at
+            batch.handled_strategy = strategy
+            self.ledger.append(entry)
+            return entry
+
+
+class BatchAlreadyHandled(Exception):
+    """A batch was handled by a concurrent request between the route's check and the write."""
+
+    def __init__(self, batch_id: str) -> None:
+        super().__init__(f"{batch_id} is already marked as handled.")
+        self.batch_id = batch_id

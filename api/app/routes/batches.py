@@ -10,7 +10,7 @@ from ..service import (
     recommendation_out,
     strategy_label,
 )
-from ..store import Batch, Store
+from ..store import Batch, BatchAlreadyHandled, Store
 from . import error_responses
 
 router = APIRouter(prefix="/batches", tags=["batches"])
@@ -186,7 +186,13 @@ def act_on_batch(
         api_error(409, "batch_already_handled", f"{batch_id} is already marked as handled.")
     out = batch.out(store.now().date())
     value = chosen_value(config, out, payload.strategy)
-    return store.mark_handled(batch, payload.strategy, label=strategy_label(payload.strategy), net_value=value)
+    try:
+        return store.mark_handled(
+            batch, payload.strategy, label=strategy_label(payload.strategy), net_value=value
+        )
+    except BatchAlreadyHandled:
+        # A concurrent request marked it between the check above and the write.
+        api_error(409, "batch_already_handled", f"{batch_id} is already marked as handled.")
 
 
 def _option_out(option):

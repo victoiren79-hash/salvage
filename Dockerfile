@@ -14,12 +14,19 @@ COPY config /app/config
 COPY ml/artifacts /app/ml/artifacts
 COPY api /app/api
 
+# Runtime dependencies come from api/requirements.txt, the same file the README
+# and the clean-environment test use. Keeping one list means a package the app
+# imports cannot be missing here only: `tests/test_runtime_dependencies.py`
+# installs this exact list into a fresh environment and imports app.main.
 RUN pip install --no-cache-dir \
         -e /app/engine \
         -e /app/sim \
-        fastapi "uvicorn[standard]" python-multipart onnxruntime numpy
+        -r /app/api/requirements.txt
 
 WORKDIR /app/api
+
+# SQLite lives on a mounted volume in production; this is the default path.
+ENV SALVAGE_DATA_DIR=/app/data
 
 EXPOSE 8000
 # $PORT is set by most free hosts; default to 8000 locally.
