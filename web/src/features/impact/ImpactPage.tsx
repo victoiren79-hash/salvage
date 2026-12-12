@@ -344,9 +344,8 @@ export function ImpactPage() {
           Actions recorded against your own batches, each with the engine's estimate of what the option is worth if
           the batch is handled that way. The estimate uses example prices and the condition you confirmed. The app
           does not check that the action was carried out and records no sale: these are not recorded sales, not
-          simulation results, and they are not compared with what you would have earned anyway. Clearing this
-          browser's site data does not create a new account, but the ledger only covers the actions your token can
-          see.
+          simulation results, and they are not compared with what you would have earned anyway. The ledger covers
+          only the actions your own account recorded.
         </p>
         {session.isPending ? (
           <p className="mt-1 text-xs text-ink-muted">Loading…</p>

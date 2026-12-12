@@ -71,7 +71,6 @@ describe("a manual entry is not a photo check with a missing estimate", () => {
       ai_stage: null,
       ai_confidence: null,
       needs_human_check: null,
-      stage_probs: null,
     });
     expect(note).toBe("Condition entered by hand. No photo check was used.");
     expect(note).not.toContain("said");

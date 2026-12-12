@@ -46,14 +46,32 @@ function headers(extra: Record<string, string> = {}): Record<string, string> {
   return { ...authHeaders(), ...extra };
 }
 
+/**
+ * `fetch` itself throwing means the request never reached a server: wrong API URL,
+ * CORS refusal, no connection. The browser's own message ("Failed to fetch") names
+ * no cause and suggests no action, so it is replaced with one that does. `ApiError`
+ * keeps the code `network_unreachable` so callers can test it rather than match text.
+ */
+async function request(path: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(`${API_BASE_URL}${path}`, init);
+  } catch {
+    throw new ApiError(
+      "network_unreachable",
+      "Cannot reach the server. Check your connection, then try again.",
+      0,
+    );
+  }
+}
+
 export async function apiGet<T>(path: string): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`, { headers: headers({ Accept: "application/json" }) });
+  const response = await request(path, { headers: headers({ Accept: "application/json" }) });
   if (!response.ok) throw await parseError(response);
   return (await response.json()) as T;
 }
 
 export async function apiPost<T>(path: string, body?: unknown): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await request(path, {
     method: "POST",
     headers: headers({ Accept: "application/json", "Content-Type": "application/json" }),
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -64,13 +82,13 @@ export async function apiPost<T>(path: string, body?: unknown): Promise<T> {
 
 /** DELETE, for the endpoints that answer 204 with no body. */
 export async function apiDelete(path: string): Promise<void> {
-  const response = await fetch(`${API_BASE_URL}${path}`, { method: "DELETE", headers: headers() });
+  const response = await request(path, { method: "DELETE", headers: headers() });
   if (!response.ok) throw await parseError(response);
 }
 
 /** PATCH, for correcting a record in place. */
 export async function apiPatch<T>(path: string, body: unknown): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await request(path, {
     method: "PATCH",
     headers: headers({ Accept: "application/json", "Content-Type": "application/json" }),
     body: JSON.stringify(body),
@@ -82,7 +100,7 @@ export async function apiPatch<T>(path: string, body: unknown): Promise<T> {
 export async function apiPostPhoto<T>(path: string, file: Blob, filename: string): Promise<T> {
   const form = new FormData();
   form.append("file", file, filename);
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await request(path, {
     method: "POST",
     // No Content-Type: the browser sets the multipart boundary.
     headers: headers({ Accept: "application/json" }),
@@ -100,7 +118,7 @@ export async function apiPostPhoto<T>(path: string, file: Blob, filename: string
  * then wraps the bytes. The caller must `URL.revokeObjectURL` the result.
  */
 export async function fetchPhotoUrl(path: string): Promise<string> {
-  const response = await fetch(`${API_BASE_URL}${path}`, { headers: headers({ Accept: "image/jpeg" }) });
+  const response = await request(path, { headers: headers({ Accept: "image/jpeg" }) });
   if (!response.ok) throw await parseError(response);
   return URL.createObjectURL(await response.blob());
 }
