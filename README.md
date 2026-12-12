@@ -86,8 +86,12 @@ is asleep.
 cd engine && ../.venv/Scripts/python.exe -m pytest      # 148 tests
 cd sim    && ../.venv/Scripts/python.exe -m pytest      #  46 tests
 cd api    && ../.venv/Scripts/python.exe -m pytest      # 211 tests
-cd web    && npm run test                                # 111 tests
+cd web    && npm run test                                # 110 tests
 ```
+
+The API suite needs `httpx` for Starlette's `TestClient`. It is a test-only
+package and is deliberately not in `api/requirements.txt`, so the runtime image
+does not install it; the local `.venv` above has it.
 
 ## Screens
 
