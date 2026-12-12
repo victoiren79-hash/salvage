@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { apiGet, apiPost } from "../../api/client";
+import { ApiError, apiGet, apiPost } from "../../api/client";
 import type { Batch, BatchList } from "../../api/types";
 import { ConditionNote, conditionNote } from "../../components/ConditionNote";
 import { EmptyState } from "../../components/EmptyState";
@@ -12,29 +12,76 @@ import { kg, money } from "../../lib/format";
 
 const URGENT_LOSS_RWF = 1000;
 
+/** What happened to one batch in a bulk action. */
+type BulkOutcome = {
+  batchId: string;
+  label: string;
+  value: number | null;
+  ok: boolean;
+  reason?: string;
+};
+
 export function StockPage() {
-  const [batchAction, setBatchAction] = useState<{ done: number; value: number } | null>(null);
+  /**
+   * One outcome per batch, not a single count.
+   *
+   * The audit found the bulk action could partially succeed and report "couldn't
+   * record every batch", which tells the vendor neither which ones failed nor
+   * whether retrying would double-record the ones that worked. Each batch now
+   * carries its own result, and a failure names the batch and why.
+   */
+  const [batchAction, setBatchAction] = useState<BulkOutcome[] | null>(null);
   const queryClient = useQueryClient();
   const actOnAll = useMutation({
     mutationFn: async (batches: Batch[]) => {
-      let done = 0;
-      let value = 0;
+      const outcomes: BulkOutcome[] = [];
       for (const batch of batches) {
         if (!batch.best_move) continue;
-        const entry = await apiPost<{ net_value: number | null }>(`/batches/${batch.batch_id}/act`, {
-          strategy: batch.best_move.strategy,
-        });
-        done += 1;
-        value += entry.net_value ?? 0;
+        try {
+          const entry = await apiPost<{ net_value: number | null; label: string | null }>(
+            `/batches/${batch.batch_id}/act`,
+            {
+              strategy: batch.best_move.strategy,
+              // The list is fetched at nominal parameters, so say so explicitly and
+              // pin the figure shown beside this batch: the same guard the
+              // recommendation screen uses.
+              expected_net_value: batch.best_move.net_value,
+            },
+          );
+          outcomes.push({
+            batchId: batch.batch_id,
+            label: entry.label ?? batch.best_move.label,
+            value: entry.net_value,
+            ok: true,
+          });
+        } catch (err) {
+          outcomes.push({
+            batchId: batch.batch_id,
+            label: batch.best_move.label,
+            value: null,
+            ok: false,
+            reason:
+              err instanceof ApiError && err.code === "batch_already_handled"
+                ? "already handled"
+                : err instanceof ApiError && err.code === "recommendation_changed"
+                  ? "the value changed"
+                  : "could not be recorded",
+          });
+        }
       }
-      return { done, value };
+      return outcomes;
     },
-    onSuccess: async (result) => {
-      setBatchAction(result);
+    onSuccess: async (outcomes) => {
+      setBatchAction(outcomes);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["batches"] }),
         queryClient.invalidateQueries({ queryKey: ["impact"] }),
       ]);
+    },
+    onError: async () => {
+      // A failure outside the per-batch loop (the list itself). Say so and reload.
+      setBatchAction([]);
+      await queryClient.invalidateQueries({ queryKey: ["batches"] });
     },
   });
   const query = useQuery({
@@ -103,15 +150,8 @@ export function StockPage() {
               : `Act on all ${data.urgent_count} urgent (${money(data.urgent_value_rwf)})`}
           </button>
         ) : null}
-        {batchAction ? (
-          <p role="status" className="mt-2 text-xs font-semibold text-white">
-            Marked {batchAction.done} batches as handled, {money(batchAction.value)} expected.
-          </p>
-        ) : null}
-        {actOnAll.isError ? (
-          <p role="alert" className="mt-2 text-xs font-semibold text-white">
-            Couldn't record every batch. Open the batches you need and try again.
-          </p>
+        {batchAction && batchAction.length > 0 ? (
+          <BulkSummary outcomes={batchAction} />
         ) : null}
       </div>
 
@@ -206,5 +246,46 @@ export function StockPage() {
         </details>
       ) : null}
     </section>
+  );
+}
+
+/**
+ * What the bulk action did, batch by batch.
+ *
+ * A vendor needs to know three things after tapping "Act on all": what worked,
+ * what did not, and whether they should tap again. A bare count answered none of
+ * them, so the summary lists the failures by name and says plainly that the
+ * successful ones are already recorded.
+ */
+function BulkSummary({ outcomes }: { outcomes: BulkOutcome[] }) {
+  const done = outcomes.filter((outcome) => outcome.ok);
+  const failed = outcomes.filter((outcome) => !outcome.ok);
+  const total = done.reduce((sum, outcome) => sum + (outcome.value ?? 0), 0);
+  return (
+    <div role="status" className="mt-2 flex flex-col gap-1 text-xs font-semibold text-white">
+      <p>
+        {done.length === 0
+          ? "No batches were recorded."
+          : `Marked ${done.length} ${done.length === 1 ? "batch" : "batches"} as handled, ${money(total)} expected.`}
+      </p>
+      {failed.length > 0 ? (
+        <div role="alert" className="rounded-control bg-tomato/25 px-2 py-1 font-normal">
+          <p className="font-semibold">
+            {failed.length} {failed.length === 1 ? "batch was" : "batches were"} not recorded:
+          </p>
+          <ul className="mt-1 flex flex-col gap-0.5">
+            {failed.map((outcome) => (
+              <li key={outcome.batchId}>
+                {outcome.batchId} ({outcome.label}): {outcome.reason}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1">
+            The batches listed above are already recorded. Open a failed one to see its current
+            recommendation.
+          </p>
+        </div>
+      ) : null}
+    </div>
   );
 }

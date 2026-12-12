@@ -231,8 +231,56 @@ class RecommendationOut(BaseModel):
     tags: list[str]
 
 
+class WhatIf(BaseModel):
+    """The two parameters the Recommendation screen's sliders change.
+
+    They are part of the *decision*, not a display detail: the screen shows the
+    recommendation computed at these values, so the action recorded against it
+    must be valued at the same values. `None` means the configured nominal value.
+    """
+
+    processor_price_rwf_per_kg: float | None = Field(
+        default=None, ge=0, le=100000, description="Override the price of every processor buyer."
+    )
+    sell_through_boost: float | None = Field(
+        default=None, gt=0, le=5, description="Multiply the sell-through boost of every discount."
+    )
+
+    def is_nominal(self) -> bool:
+        return self.processor_price_rwf_per_kg is None and self.sell_through_boost is None
+
+
 class ActIn(BaseModel):
+    """Record what the vendor did.
+
+    The what-if parameters the screen was showing travel with the action, so the
+    value recorded is the value the vendor saw. `expected_net_value` is the figure
+    the screen displayed: if the server's recomputation at those parameters
+    disagrees, the action is refused with `recommendation_changed` rather than
+    recording a number the vendor never saw.
+    """
+
     strategy: StrategyId
+    processor_price_rwf_per_kg: float | None = Field(
+        default=None, ge=0, le=100000, description="The processor price the vendor was shown."
+    )
+    sell_through_boost: float | None = Field(
+        default=None, gt=0, le=5, description="The discount-boost multiplier the vendor was shown."
+    )
+    expected_net_value: float | None = Field(
+        default=None,
+        description=(
+            "The expected value the screen displayed for this option. When given, the server "
+            "refuses the action if its own recomputation differs, so a stale screen cannot "
+            "record a figure the vendor did not see."
+        ),
+    )
+
+    def what_if(self) -> WhatIf:
+        return WhatIf(
+            processor_price_rwf_per_kg=self.processor_price_rwf_per_kg,
+            sell_through_boost=self.sell_through_boost,
+        )
 
 
 class ActOut(BaseModel):
@@ -240,9 +288,24 @@ class ActOut(BaseModel):
     strategy: StrategyId
     label: str | None = None
     net_value: float | None = Field(
-        default=None, description="Expected net value of the chosen option in RWF."
+        default=None,
+        description=(
+            "Expected net value of the chosen option in RWF, computed at the assumptions "
+            "recorded beside it. This is the figure the vendor saw when they acted."
+        ),
     )
     handled_at: datetime
+    assumptions_used: dict[str, float | int | str | None] = Field(
+        default_factory=dict,
+        description=(
+            "The economic parameters this action was valued at. `what_if` is true when they "
+            "differ from the configured nominal values, so the ledger never hides that an "
+            "action was recorded against a hypothetical price."
+        ),
+    )
+    what_if: bool = Field(
+        default=False, description="True when the action was recorded at non-nominal parameters."
+    )
 
 
 class ImpactTotals(BaseModel):

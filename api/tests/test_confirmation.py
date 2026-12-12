@@ -306,13 +306,23 @@ class TestTheEngineIsGivenTheConfirmedStage:
     def test_the_recorded_action_is_valued_on_the_confirmed_stage(self, client):
         by_scan = scanned(client, "severe", qty=8)
         by_hand = entered_by_hand(client, "severe", qty=8)
-        # Selling spoiled produce at full price is not an option, so it is recorded as
-        # worth nothing, exactly as for the same condition entered by hand. Valued on
-        # the estimate alone (fresh, 70%) the vendor would have been credited for selling it.
+        # The photo check said fresh at 70%, but the vendor confirmed severe, so
+        # selling at full price is not an option. The API refuses it rather than
+        # recording a zero: an entry saying "Sell at full price" on spoiled produce
+        # would be a claim nobody made. Valued on the estimate alone, the vendor
+        # would have been credited for selling it.
         acted = client.post(f"/batches/{by_scan['batch_id']}/act", json={"strategy": "full_price"})
         by_hand_act = client.post(f"/batches/{by_hand['batch_id']}/act", json={"strategy": "full_price"})
-        assert acted.status_code == by_hand_act.status_code == 200
-        assert acted.json()["net_value"] == by_hand_act.json()["net_value"] == 0.0
+        assert acted.status_code == by_hand_act.status_code == 400
+        assert code(acted) == "strategy_not_allowed"
+        assert client.get("/impact").json()["session_ledger"] == []
+
+        # The one permitted action, compost, is valued on the confirmed condition
+        # and identically whether the condition came from a scan or from the vendor.
+        scanned_compost = client.post(f"/batches/{by_scan['batch_id']}/act", json={"strategy": "compost"})
+        by_hand_compost = client.post(f"/batches/{by_hand['batch_id']}/act", json={"strategy": "compost"})
+        assert scanned_compost.status_code == by_hand_compost.status_code == 200
+        assert scanned_compost.json()["net_value"] == by_hand_compost.json()["net_value"]
 
 
 class TestRecordsThatWereNeverConfirmed:

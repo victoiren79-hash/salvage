@@ -357,6 +357,11 @@ export function ImpactPage() {
               <li key={`${entry.batch_id}-${entry.handled_at}`} className="flex justify-between gap-3 text-ink">
                 <span>
                   {entry.batch_id}: {entry.label ?? entry.strategy}
+                  {/* An action recorded against a what-if price must say so: the
+                      figure is an estimate at a hypothetical, not at example prices. */}
+                  {entry.what_if ? (
+                    <span className="ml-1 font-semibold text-amber-deep">(changed assumptions)</span>
+                  ) : null}
                 </span>
                 <span className="tabular font-semibold text-brand-deep">{money(entry.net_value)}</span>
               </li>

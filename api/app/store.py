@@ -288,13 +288,23 @@ class Store:
             )
 
     def mark_handled(
-        self, batch: Batch, strategy: str, label: str | None, net_value: float | None
+        self,
+        batch: Batch,
+        strategy: str,
+        label: str | None,
+        net_value: float | None,
+        *,
+        assumptions: dict[str, float | int | str | None] | None = None,
+        what_if: bool = False,
     ) -> ActOut:
         """Record one action. Check-and-set on `handled` happens under the lock.
 
         The route's `if batch.handled: 409` check is a read followed by a write: two
         requests arriving together can both pass it. Re-checking here means the second
         one gets `BatchAlreadyHandled` instead of a duplicate ledger entry.
+
+        `assumptions` and `what_if` travel with the entry so the ledger can say what
+        price an action was valued at, not just what it was worth.
         """
         with self._lock:
             if batch.handled:
@@ -305,6 +315,8 @@ class Store:
                 label=label,
                 net_value=net_value,
                 handled_at=self.now(),
+                assumptions_used=dict(assumptions or {}),
+                what_if=what_if,
             )
             batch.handled_at = entry.handled_at
             batch.handled_strategy = strategy

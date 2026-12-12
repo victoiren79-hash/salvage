@@ -24,6 +24,7 @@ from .schemas import (
     OptionOut,
     RecommendationOut,
     StageName,
+    WhatIf,
 )
 
 
@@ -178,3 +179,30 @@ def chosen_value(config: Config, batch: BatchOut, strategy: str) -> float:
     rec = recommend(engine_batch, context)
     match = next((option for option in rec.options if option.strategy == strategy), None)
     return round(match.net_value, 2) if match is not None and match.allowed else 0.0
+
+
+def value_at(
+    config: Config, batch: BatchOut, strategy: str, what_if: WhatIf
+) -> tuple[float | None, dict[str, float | int | str | None]]:
+    """Value one option at the what-if parameters the vendor was shown.
+
+    Returns `(net_value, assumptions_used)`. `None` means the strategy is not an
+    option for this batch at all (unknown id, or not allowed for the confirmed
+    condition), which the route reports as a bad request rather than recording a
+    zero the vendor never saw.
+
+    This is the same `price_what_if` the recommendation endpoint uses, so the value
+    recorded is computed by the same code path as the value displayed.
+    """
+    engine_batch = to_engine_batch(
+        batch.batch_id, batch.qty_kg, batch.confirmed_stage, batch.mold_flag, batch.days_since_scan
+    )
+    context = price_what_if(config, what_if.processor_price_rwf_per_kg, what_if.sell_through_boost)
+    rec = recommend(engine_batch, context)
+    match = next((option for option in rec.options if option.strategy == strategy), None)
+    if match is None or not match.allowed:
+        return None, {}
+    assumptions: dict[str, float | int | str | None] = dict(rec.assumptions_used)
+    assumptions["what_if_processor_price_rwf_per_kg"] = what_if.processor_price_rwf_per_kg
+    assumptions["what_if_sell_through_boost"] = what_if.sell_through_boost
+    return round(match.net_value, 2), assumptions

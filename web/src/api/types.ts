@@ -106,6 +106,13 @@ export interface Act {
   label: string | null;
   net_value: number | null;
   handled_at: string;
+  /**
+   * The economic parameters this action was valued at, including the what-if
+   * overrides the screen was showing. `what_if` is true when they differ from the
+   * configured nominal values, so the ledger never hides a hypothetical price.
+   */
+  assumptions_used: Record<string, number | string | null>;
+  what_if: boolean;
 }
 
 export interface Impact {

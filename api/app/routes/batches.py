@@ -4,11 +4,11 @@ from ..config import Config
 from ..errors import api_error
 from ..schemas import ActIn, ActOut, BatchIn, BatchListOut, BatchOut, RecommendationOut
 from ..service import (
-    chosen_value,
     money_at_risk,
     price_what_if,
     recommendation_out,
     strategy_label,
+    value_at,
 )
 from ..store import Batch, BatchAlreadyHandled, Store
 from . import error_responses
@@ -18,6 +18,13 @@ router = APIRouter(prefix="/batches", tags=["batches"])
 SORT_DESCRIPTION = "Most money at risk from waiting one day, highest first"
 URGENT_LOSS_RWF = 1000.0
 """Waiting one more day on this batch costs at least this much."""
+
+VALUE_TOLERANCE = 1.0
+"""How far the screen's figure may drift from the server's before the action is refused.
+
+One RWF: the amounts are whole-RWF on screen, and this is the rounding room, not a
+licence for the number to have changed.
+"""
 
 
 def get_store(request: Request) -> Store:
@@ -170,10 +177,11 @@ def get_recommendation(
     response_model=ActOut,
     operation_id="act_on_batch",
     summary=(
-        "Record what the vendor did. Marks the batch handled and updates the session ledger. "
-        "Refused for a batch whose condition was never confirmed."
+        "Record what the vendor did, valued at the assumptions they were shown. "
+        "Refused for a batch whose condition was never confirmed, for an option that is "
+        "not allowed, and when the screen's figure no longer matches the server's."
     ),
-    responses=error_responses(404, 409, 422),
+    responses=error_responses(400, 404, 409, 422),
 )
 def act_on_batch(
     batch_id: str,
@@ -185,10 +193,31 @@ def act_on_batch(
     if batch.handled:
         api_error(409, "batch_already_handled", f"{batch_id} is already marked as handled.")
     out = batch.out(store.now().date())
-    value = chosen_value(config, out, payload.strategy)
+    value, assumptions = value_at(config, out, payload.strategy, payload.what_if())
+    if value is None:
+        api_error(
+            400,
+            "strategy_not_allowed",
+            f"{payload.strategy} is not an available option for {batch_id}. "
+            "Reload the recommendation and choose one of the options shown.",
+        )
+    if payload.expected_net_value is not None and abs(payload.expected_net_value - value) > VALUE_TOLERANCE:
+        # The screen the vendor was looking at is out of date: the batch aged, a
+        # parameter moved, or the price changed. Never record a figure they did not see.
+        api_error(
+            409,
+            "recommendation_changed",
+            f"The value of this option is now {round(value):,} RWF, not "
+            f"{round(payload.expected_net_value):,} RWF. Reload the recommendation and check it again.",
+        )
     try:
         return store.mark_handled(
-            batch, payload.strategy, label=strategy_label(payload.strategy), net_value=value
+            batch,
+            payload.strategy,
+            label=strategy_label(payload.strategy),
+            net_value=value,
+            assumptions=assumptions,
+            what_if=not payload.what_if().is_nominal(),
         )
     except BatchAlreadyHandled:
         # A concurrent request marked it between the check above and the write.

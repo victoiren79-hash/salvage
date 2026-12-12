@@ -2,7 +2,48 @@
   "components": {
     "schemas": {
       "ActIn": {
+        "description": "Record what the vendor did.\n\nThe what-if parameters the screen was showing travel with the action, so the\nvalue recorded is the value the vendor saw. `expected_net_value` is the figure\nthe screen displayed: if the server's recomputation at those parameters\ndisagrees, the action is refused with `recommendation_changed` rather than\nrecording a number the vendor never saw.",
         "properties": {
+          "expected_net_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The expected value the screen displayed for this option. When given, the server refuses the action if its own recomputation differs, so a stale screen cannot record a figure the vendor did not see.",
+            "title": "Expected Net Value"
+          },
+          "processor_price_rwf_per_kg": {
+            "anyOf": [
+              {
+                "maximum": 100000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The processor price the vendor was shown.",
+            "title": "Processor Price Rwf Per Kg"
+          },
+          "sell_through_boost": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 5.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The discount-boost multiplier the vendor was shown.",
+            "title": "Sell Through Boost"
+          },
           "strategy": {
             "enum": [
               "full_price",
@@ -25,6 +66,27 @@
       },
       "ActOut": {
         "properties": {
+          "assumptions_used": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "description": "The economic parameters this action was valued at. `what_if` is true when they differ from the configured nominal values, so the ledger never hides that an action was recorded against a hypothetical price.",
+            "title": "Assumptions Used",
+            "type": "object"
+          },
           "batch_id": {
             "title": "Batch Id",
             "type": "string"
@@ -54,7 +116,7 @@
                 "type": "null"
               }
             ],
-            "description": "Expected net value of the chosen option in RWF.",
+            "description": "Expected net value of the chosen option in RWF, computed at the assumptions recorded beside it. This is the figure the vendor saw when they acted.",
             "title": "Net Value"
           },
           "strategy": {
@@ -69,6 +131,12 @@
             ],
             "title": "Strategy",
             "type": "string"
+          },
+          "what_if": {
+            "default": false,
+            "description": "True when the action was recorded at non-nominal parameters.",
+            "title": "What If",
+            "type": "boolean"
           }
         },
         "required": [
@@ -1110,6 +1178,16 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Error 400: {code, message}"
+          },
           "404": {
             "content": {
               "application/json": {
@@ -1141,7 +1219,7 @@
             "description": "Error 422: {code, message}"
           }
         },
-        "summary": "Record what the vendor did. Marks the batch handled and updates the session ledger. Refused for a batch whose condition was never confirmed.",
+        "summary": "Record what the vendor did, valued at the assumptions they were shown. Refused for a batch whose condition was never confirmed, for an option that is not allowed, and when the screen's figure no longer matches the server's.",
         "tags": [
           "batches"
         ]

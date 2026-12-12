@@ -204,3 +204,85 @@ describe("Stock: records that were never confirmed", () => {
     expect(screen.getByText("0 RWF")).toBeVisible();
   });
 });
+
+/**
+ * The bulk action reports one outcome per batch.
+ *
+ * The audit made one of two urgent batches be handled by a concurrent request,
+ * then ran the bulk action: it recorded the first, got a 409 on the second, and
+ * the screen said only "Couldn't record every batch" — no name, no indication
+ * that retrying would double-record the first. These tests pin the replacement.
+ */
+describe("Stock: what the bulk action actually did", () => {
+  /** One batch succeeds, the other is already handled. */
+  function servePartial() {
+    const acted: { url: string; body: unknown }[] = [];
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (init?.method === "POST" && url.endsWith("/act")) {
+        acted.push({ url, body: init.body ? JSON.parse(String(init.body)) : null });
+        if (url.includes("b_003")) {
+          return reply(false, 409, {
+            detail: { code: "batch_already_handled", message: "b_003 is already marked as handled." },
+          });
+        }
+        return reply(true, 200, {
+          batch_id: "b_001",
+          strategy: "processor",
+          label: "Sell to the processor",
+          net_value: 17100,
+          handled_at: "2026-12-12T10:00:01Z",
+          assumptions_used: {},
+          what_if: false,
+        });
+      }
+      if (url.endsWith("/batches")) {
+        return reply(
+          true,
+          200,
+          stock({ batches: [agreed, byHand], urgent_count: 2, urgent_value_rwf: 20920.41 }),
+        );
+      }
+      throw new Error(`unexpected request: ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    return acted;
+  }
+
+  it("names the batch that failed and says the rest are already recorded", async () => {
+    const user = userEvent.setup();
+    servePartial();
+    renderStock();
+
+    await user.click(await screen.findByRole("button", { name: /Act on all 2 urgent/ }));
+
+    const summary = await screen.findByRole("status");
+    expect(within(summary).getByText(/Marked 1 batch as handled, 17 100 RWF expected\./)).toBeVisible();
+    const alert = within(summary).getByRole("alert");
+    expect(within(alert).getByText(/1 batch was not recorded:/)).toBeVisible();
+    expect(within(alert).getByText(/b_003 \(Discount 20% and sell\): already handled/)).toBeVisible();
+    expect(within(alert).getByText(/The batches listed above are already recorded\./)).toBeVisible();
+  });
+
+  it("still succeeds for every batch when none conflict", async () => {
+    const user = userEvent.setup();
+    const acted = serve(stock({ batches: [agreed, byHand], urgent_count: 2, urgent_value_rwf: 20275.02 }));
+    renderStock();
+
+    await user.click(await screen.findByRole("button", { name: /Act on all 2 urgent/ }));
+    await waitFor(() => expect(acted).toHaveLength(2));
+    expect((await screen.findByRole("status")).textContent).toMatch(/Marked 2 batches as handled/);
+  });
+
+  it("sends the figure shown beside each batch, so a stale row cannot record another", async () => {
+    const user = userEvent.setup();
+    const acted = servePartial();
+    renderStock();
+
+    await user.click(await screen.findByRole("button", { name: /Act on all 2 urgent/ }));
+    await waitFor(() => expect(acted).toHaveLength(2));
+    const bodies = acted.map((call) => call.body as Record<string, unknown>);
+    // b_001's best move in this fixture is the processor, shown at 16,454.41.
+    expect(bodies[0].expected_net_value).toBe(16454.41);
+  });
+});

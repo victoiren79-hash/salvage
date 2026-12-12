@@ -61,8 +61,18 @@ const twoActions: Impact = {
       label: "Sell at full price",
       net_value: 16_454.41,
       handled_at: "2026-12-11T19:19:12.048407Z",
+      assumptions_used: {},
+      what_if: false,
     },
-    { batch_id: "b_003", strategy: "compost", label: "Compost", net_value: 400, handled_at: "2026-12-11T19:19:12.317194Z" },
+    {
+      batch_id: "b_003",
+      strategy: "compost",
+      label: "Compost",
+      net_value: 400,
+      handled_at: "2026-12-11T19:19:12.317194Z",
+      assumptions_used: {},
+      what_if: false,
+    },
   ],
 };
 
@@ -553,7 +563,15 @@ describe("Impact screen: recorded actions and what is not measured", () => {
       totals: { batches_handled: 3, kg_handled: 42, expected_recovered_rwf: LEDGER_TOTAL },
       session_ledger: [
         ...twoActions.session_ledger,
-        { batch_id: "b_004", strategy: "feed", label: "Sell to the feed buyer", net_value: null, handled_at: "2026-12-11T19:30:00Z" },
+        {
+          batch_id: "b_004",
+          strategy: "feed",
+          label: "Sell to the feed buyer",
+          net_value: null,
+          handled_at: "2026-12-11T19:30:00Z",
+          assumptions_used: {},
+          what_if: false,
+        },
       ],
     };
     await renderImpact({ impact: noEstimate });
