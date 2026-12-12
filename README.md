@@ -75,11 +75,28 @@ is asleep.
 ## Tests
 
 ```bash
-cd engine && ../.venv/Scripts/python.exe -m pytest      # 129 tests
-cd sim    && ../.venv/Scripts/python.exe -m pytest      #  44 tests
-cd api    && ../.venv/Scripts/python.exe -m pytest      #  71 tests
-cd web    && npm run test                                #  59 tests
+cd engine && ../.venv/Scripts/python.exe -m pytest      # 148 tests
+cd sim    && ../.venv/Scripts/python.exe -m pytest      #  46 tests
+cd api    && ../.venv/Scripts/python.exe -m pytest      # 211 tests
+cd web    && npm run test                                # 111 tests
 ```
+
+## Screens
+
+Three tabs, not the four the build plan sketched: **Scan**, **Stock**, **Impact**.
+
+The plan had a separate **Replay** tab for the simulation behind the numbers. It
+was folded into Impact instead of built twice, because the two pages would have
+carried the same figures: Impact already shows the per-day timeline, the range
+across runs, and a sensitivity table that sweeps shelf life, discount sell-through
+and the processor's price. A fourth tab would have duplicated all of it.
+
+One difference is worth stating plainly: the Replay plan had a live **Run 1,000
+simulations** button. Impact's sensitivity table is a **precomputed** sweep,
+committed with the results, not a live re-run. The API can run a reduced
+simulation on demand (`POST /simulate`, about twenty seconds at its default
+size), but the screen does not call it, so nobody waits that long in a demo.
+Nothing on Impact claims to be interactive beyond the run it shows.
 
 ## Reproduce the numbers
 

@@ -337,13 +337,16 @@ export function ImpactPage() {
       </section>
 
       <section aria-labelledby="session-heading" className="rounded-card bg-paper p-4 ring-1 ring-line">
-        <h2 id="session-heading" className="text-sm font-semibold text-ink">This session (demo)</h2>
+        <h2 id="session-heading" className="text-sm font-semibold text-ink">
+          This session (this stall)
+        </h2>
         <p className="mt-1 text-xs text-ink-muted">
-          Actions marked as handled in the app during this session, each with the engine's estimate of what the
-          option is worth if the batch is handled that way. The estimate uses example prices and the condition the
-          vendor confirmed. The app does not check that the action was carried out and records no sale: these are
-          not recorded sales, not simulation results, and they are not compared with what the vendor would have
-          earned anyway.
+          Actions recorded against your own batches, each with the engine's estimate of what the option is worth if
+          the batch is handled that way. The estimate uses example prices and the condition you confirmed. The app
+          does not check that the action was carried out and records no sale: these are not recorded sales, not
+          simulation results, and they are not compared with what you would have earned anyway. Clearing this
+          browser's site data does not create a new account, but the ledger only covers the actions your token can
+          see.
         </p>
         {session.isPending ? (
           <p className="mt-1 text-xs text-ink-muted">Loading…</p>

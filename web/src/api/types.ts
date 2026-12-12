@@ -181,7 +181,9 @@ export interface SimHeadline {
       revenue_pct: Stat;
       binned_reduction_pct: Stat;
     };
-    at_risk_recovered_pct: Stat;
+    // `at_risk_recovered_pct` was here and is gone on purpose: it was the same
+    // arithmetic as `binned_reduction_pct` under a name that sounded like a second
+    // result. See sim/sim/scenarios.py.
     share_sold_at_discount_pct: Stat;
     gain_vs_rule_of_thumb?: {
       revenue_pct: Stat;

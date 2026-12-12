@@ -234,17 +234,16 @@ describe("Impact screen: what the labels claim", () => {
     expect(titleOf(best)).toMatch(/: \+\d+\.\d% income vs sell-and-bin$/);
   });
 
-  it("shows the binned reduction once: 'at-risk rescued' repeated the same calculation", async () => {
-    // at_risk_recovered_pct and binned_reduction_pct are the same formula. Give the
-    // duplicate a value of its own: nothing on screen may print it.
-    const decoy: SimHeadline = {
-      ...headline,
-      summary: { ...summary, at_risk_recovered_pct: { mean: 99, p05: 99, p95: 99 } },
-    };
-    const { container } = await renderImpact({ headline: decoy });
+  it("shows the binned reduction once, and the duplicate metric is gone from the data", async () => {
+    // `at_risk_recovered_pct` was the same formula as `binned_reduction_pct` under a
+    // name that sounded like a second result. It has been removed from the summary
+    // itself (sim/sim/scenarios.py), not just hidden here, so the check is twofold:
+    // the committed file does not carry it, and the screen prints the share once.
+    expect("at_risk_recovered_pct" in summary).toBe(false);
+    const { container } = await renderImpact();
     expect(screen.queryByText(/at-risk/i)).toBeNull();
-    expect(container.textContent).not.toContain("99%");
     expect(screen.getAllByText(pct(summary.gain_vs_baseline.binned_reduction_pct.mean, 1))).toHaveLength(1);
+    void container;
   });
 
   it("does not present the first run as a representative one", async () => {
@@ -262,11 +261,11 @@ describe("Impact screen: what the labels claim", () => {
   it("labels the session ledger as engine estimates, not as sales", async () => {
     const { container } = await renderImpact({ impact: twoActions });
     await screen.findByText(rwf(LEDGER_TOTAL)); // the ledger total: printed by every version of the screen
-    expect(screen.getByRole("heading", { name: "This session (demo)" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "This session (this stall)" })).toBeVisible();
     expect(screen.queryByText("Expected recovered")).toBeNull();
     expect(screen.getByText("Estimated value of these actions")).toBeVisible();
     expect(screen.getByText(/not recorded sales/i)).toBeVisible();
-    expect(screen.getByText(/not compared with what the vendor would have earned anyway/i)).toBeVisible();
+    expect(screen.getByText(/not compared with what you would have earned anyway/i)).toBeVisible();
     expect(container.textContent).toContain(rwf(LEDGER_TOTAL));
   });
 
@@ -516,7 +515,7 @@ describe("Impact screen: which workflow the results describe", () => {
       expect(within(section).getByText("Simulated")).toBeVisible();
     }
     expect(screen.getByText(new RegExp(`^Simulated estimates for the earlier design, each averaged over ${runs} runs`))).toBeVisible();
-    const session = screen.getByRole("heading", { name: "This session (demo)" }).closest("section") as HTMLElement;
+    const session = screen.getByRole("heading", { name: "This session (this stall)" }).closest("section") as HTMLElement;
     expect(within(session).queryByText("Simulated")).toBeNull();
     expect(within(session).getByText(/not simulation results/i)).toBeVisible();
   });
@@ -536,7 +535,7 @@ describe("Impact screen: which workflow the results describe", () => {
 
 describe("Impact screen: recorded actions and what is not measured", () => {
   const sessionCard = () =>
-    screen.getByRole("heading", { name: "This session (demo)" }).closest("section") as HTMLElement;
+    screen.getByRole("heading", { name: "This session (this stall)" }).closest("section") as HTMLElement;
   const keyCard = () =>
     screen.getByRole("heading", { name: "What these numbers are" }).closest("section") as HTMLElement;
 
@@ -550,7 +549,7 @@ describe("Impact screen: recorded actions and what is not measured", () => {
     }
     expect(within(card).getByText("Estimated value of these actions")).toBeVisible();
     expect(within(card).getByText(rwf(LEDGER_TOTAL))).toBeVisible();
-    expect(card.textContent).toMatch(/uses example prices and the condition the vendor confirmed/i);
+    expect(card.textContent).toMatch(/uses example prices and the condition you confirmed/i);
     expect(card.textContent).toMatch(/does not check that the action was carried out/i);
     expect(card.textContent).toMatch(/records no sale/i);
     // Nothing in the ledger calls an estimate money taken in, income, or money kept.

@@ -76,14 +76,14 @@ def test_salvage_beats_baseline_on_average(config, classifier):
     assert summary["gain_vs_baseline"]["binned_reduction_pct"]["mean"] > 0
 
 
-def test_binned_reduction_is_one_share_and_at_risk_recovered_is_that_same_share(config, classifier):
-    """The Impact screen used to show both as if they were two metrics.
+def test_binned_reduction_is_one_share_and_is_not_reported_twice(config, classifier):
+    """The Impact screen used to show one calculation as two metrics.
 
     Each run's share is 100 x (kg the baseline bins - kg Salvage bins) / kg the
     baseline bins, and the summary averages it over runs. `at_risk_recovered_pct`
-    replaced a "recovery rate" that divided by all stock, but it is this same
-    share. The screen shows it once, as "Less binned". If the two are ever meant
-    to measure different things, this is where that has to become true.
+    replaced a "recovery rate" that divided by all stock, but it was this same
+    share under a name that suggested rescued produce rather than unsold produce.
+    The key is now gone, so nothing can print the same result twice.
     """
     assumptions, buyers = config
     world = world_from_assumptions(assumptions, seed=5)
@@ -99,7 +99,7 @@ def test_binned_reduction_is_one_share_and_at_risk_recovered_is_that_same_share(
     assert reduction["mean"] == pytest.approx(float(np.mean(per_run)), abs=0.01)
     assert reduction["p05"] == pytest.approx(float(np.percentile(per_run, 5)), abs=0.01)
     assert reduction["p95"] == pytest.approx(float(np.percentile(per_run, 95)), abs=0.01)
-    assert summary["at_risk_recovered_pct"] == reduction
+    assert "at_risk_recovered_pct" not in summary
 
 
 def test_daily_figures_add_up_to_each_arms_total(config, classifier):

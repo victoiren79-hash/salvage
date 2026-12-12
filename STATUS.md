@@ -193,8 +193,9 @@ decisions worth knowing.
 - **"At-risk rescued" was "less binned" twice.** It replaced a "recovery rate"
   that divided by all stock, but it is the same formula as `binned_reduction_pct`
   (the share of the kg the baseline bins that Salvage does not). The Impact
-  screen shows that quantity once, as "Less binned". The field is still in
-  `headline.json`, and a test pins the two as equal.
+  screen shows that quantity once, as "Less binned". The field was also removed
+  from `headline.json` and from `summarise()` itself (2026-12-13), so no page can
+  reintroduce the duplicate; a sim test asserts the key is absent.
 - **The Impact screen was audited sentence by sentence against its
   calculations** (2026-12-11). Corrected besides the two above: it claimed the
   arms used "the same random draws" (they share stock only; each arm draws its
@@ -242,11 +243,10 @@ decisions worth knowing.
 5. Consider raising the sample behind the sensitivity, misspecification and
    value-of-model figures (`small` in `sim/sim/run_all.py`, now 60 vendor-runs,
    about ±2 percentage points).
-6. Two small decisions on the Impact screen: drop `at_risk_recovered_pct` from
-   the simulation summary (it duplicates `binned_reduction_pct`; only the screen
-   stopped showing it), and decide whether the dark outline on *Does it hold
-   up?* is meant. It is the one card whose ring has no colour
+6. One small decision on the Impact screen: whether the dark outline on *Does it
+   hold up?* is meant. It is the one card whose ring has no colour
    (`ring-1 border-line`), unlike every other card's `ring-1 ring-line`.
+   (`at_risk_recovered_pct` was removed from the summary on 2026-12-13.)
 7. Decide how the simulation should represent the app's workflow. Today the app
    treats the confirmed stage as certain, and the Impact screen shows only a
    benchmark of the earlier design (the engine on the model's probabilities). A

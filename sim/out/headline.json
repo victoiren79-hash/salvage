@@ -56,11 +56,6 @@
         "p95": 92.81
       }
     },
-    "at_risk_recovered_pct": {
-      "mean": 61.22,
-      "p05": 25.94,
-      "p95": 92.81
-    },
     "share_sold_at_discount_pct": {
       "mean": 4.05,
       "p05": 0.0,
