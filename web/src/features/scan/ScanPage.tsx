@@ -9,6 +9,28 @@ import { STAGE_LABEL } from "../../lib/format";
 
 const STAGES: Stage[] = ["fresh", "deteriorating", "severe"];
 
+/**
+ * The API's own quantity bounds (`BatchIn.qty_kg`: gt 0, le 10 000). The screen
+ * mirrors them instead of choosing its own range, so a value the field accepts is
+ * a value the server accepts -- and a batch too small or too large to record says
+ * so before the vendor taps, not as a 422 afterwards.
+ */
+const MIN_QTY_KG = 0.5;
+const MAX_QTY_KG = 10_000;
+const PRESET_KG = [4, 10, 20, 50, 100, 250];
+
+/** Parse the field's text into a quantity, or explain why it is not usable yet. */
+function readQuantity(text: string): { value: number | null; error: string | null } {
+  const trimmed = text.trim().replace(",", ".");
+  if (trimmed === "") return { value: null, error: null }; // still typing: no error yet
+  const value = Number(trimmed);
+  if (!Number.isFinite(value)) return { value: null, error: "Enter the weight as a number." };
+  if (value <= 0) return { value: null, error: "The weight must be more than 0 kg." };
+  if (value > MAX_QTY_KG) return { value: null, error: `That is more than ${MAX_QTY_KG} kg.` };
+  if (value < MIN_QTY_KG) return { value: null, error: `Enter at least ${MIN_QTY_KG} kg.` };
+  return { value, error: null };
+}
+
 type Phase = "empty" | "photo" | "analyzing" | "result";
 
 /** What to say when the photo check gave no estimate, by the server's own code. */
@@ -35,7 +57,9 @@ export function ScanPage() {
   const [checkNote, setCheckNote] = useState<string | null>(null);
   /** The condition the vendor explicitly confirmed. Never filled in from the estimate. */
   const [confirmed, setConfirmed] = useState<Stage | null>(null);
-  const [qty, setQty] = useState(20);
+  /** The quantity as typed. A string, so a half-finished entry is not coerced to 0. */
+  const [qtyText, setQtyText] = useState("20");
+  const { value: parsedQty, error: qtyError } = readQuantity(qtyText);
   const [mold, setMold] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -74,7 +98,7 @@ export function ScanPage() {
         ? // The estimate and the confirmation travel as two fields. Neither stands in for the other.
           { stage_probs: estimate.stage_probs, confirmed_stage: confirmed, photo_thumb: preview ?? undefined }
         : { stage_override: confirmed };
-      return apiPost<Batch>("/batches", { ...condition, qty_kg: qty, mold_flag: mold });
+      return apiPost<Batch>("/batches", { ...condition, qty_kg: parsedQty, mold_flag: mold });
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["batches"] });
@@ -223,25 +247,63 @@ export function ScanPage() {
 
       <fieldset className="rounded-card bg-card p-4">
         <legend className="px-1 text-sm font-semibold text-ink">Quantity</legend>
-        <div className="flex items-center justify-between gap-4">
-          <button
-            type="button"
-            aria-label="One kilogram less"
-            onClick={() => setQty((value) => Math.max(1, value - 1))}
-            className="min-h-tap min-w-tap rounded-control bg-paper text-2xl font-bold text-brand-deep"
-          >
-            −
-          </button>
-          <span className="tabular text-3xl font-bold text-ink">{qty} kg</span>
-          <button
-            type="button"
-            aria-label="One kilogram more"
-            onClick={() => setQty((value) => Math.min(1000, value + 1))}
-            className="min-h-tap min-w-tap rounded-control bg-paper text-2xl font-bold text-brand-deep"
-          >
-            +
-          </button>
+        {/*
+          A real number field, because the ± buttons could not express the batch:
+          a vendor with 4 kg needed sixteen taps and a vendor with 250 kg could not
+          enter it at all. The presets cover the common sizes; the field accepts
+          anything inside the API's own bounds (0 < kg <= 10 000), so the two agree
+          rather than the screen imposing a second range.
+        */}
+        <div className="mt-2 flex items-end gap-2">
+          <label className="flex flex-1 flex-col gap-1 text-xs text-ink-muted">
+            <span>Weight of this batch</span>
+            <span className="flex items-baseline gap-2">
+              <input
+                type="number"
+                inputMode="decimal"
+                min={MIN_QTY_KG}
+                max={MAX_QTY_KG}
+                step="0.5"
+                value={qtyText}
+                onChange={(event) => setQtyText(event.target.value)}
+                onBlur={() => {
+                  // Leaving the field with an unusable entry restores the last good
+                  // value rather than leaving the button disabled with no way back.
+                  if (parsedQty === null && qtyText.trim() === "") setQtyText("20");
+                }}
+                aria-label="Quantity in kilograms"
+                aria-invalid={qtyError !== null}
+                aria-describedby={qtyError ? "qty-error" : undefined}
+                className={`tabular min-h-tap w-full rounded-control border bg-paper px-3 text-xl font-bold text-ink ${
+                  qtyError ? "border-tomato" : "border-line"
+                }`}
+              />
+              <span className="text-base font-semibold text-ink-muted">kg</span>
+            </span>
+          </label>
         </div>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {PRESET_KG.map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              aria-pressed={parsedQty === preset}
+              onClick={() => setQtyText(String(preset))}
+              className={`min-h-tap rounded-control border px-3 text-xs font-semibold ${
+                parsedQty === preset ? "border-brand bg-brand text-white" : "border-line bg-paper text-ink"
+              }`}
+            >
+              {preset} kg
+            </button>
+          ))}
+        </div>
+        {qtyError ? (
+          <p id="qty-error" role="alert" className="mt-2 text-sm font-semibold text-tomato-deep">
+            {qtyError}
+          </p>
+        ) : (
+          <p className="mt-2 text-xs text-ink-muted">Between {MIN_QTY_KG} and {MAX_QTY_KG} kg.</p>
+        )}
       </fieldset>
 
       <label className="flex min-h-tap items-center justify-between gap-3 rounded-card bg-paper px-4 ring-1 ring-line">
@@ -265,7 +327,7 @@ export function ScanPage() {
       ) : null}
       <button
         type="button"
-        disabled={addToStock.isPending || !confirmed}
+        disabled={addToStock.isPending || !confirmed || parsedQty === null}
         onClick={() => addToStock.mutate()}
         className="min-h-tap rounded-control bg-brand px-4 text-sm font-semibold text-white disabled:opacity-40"
       >

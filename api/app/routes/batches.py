@@ -2,7 +2,17 @@ from fastapi import APIRouter, Depends, Query, Request
 
 from ..config import Config
 from ..errors import api_error
-from ..schemas import ActIn, ActOut, BatchIn, BatchListOut, BatchOut, RecommendationOut
+from ..schemas import (
+    ActIn,
+    ActOut,
+    BatchEventOut,
+    BatchHistoryOut,
+    BatchIn,
+    BatchListOut,
+    BatchOut,
+    BatchUpdateIn,
+    RecommendationOut,
+)
 from ..service import (
     money_at_risk,
     price_what_if,
@@ -10,7 +20,7 @@ from ..service import (
     strategy_label,
     value_at,
 )
-from ..store import Batch, BatchAlreadyHandled, Store
+from ..store import Batch, BatchAlreadyHandled, BatchRemoved, Store
 from . import error_responses
 
 router = APIRouter(prefix="/batches", tags=["batches"])
@@ -36,7 +46,15 @@ def get_config(request: Request) -> Config:
 
 
 def batch_or_404(store: Store, batch_id: str) -> Batch:
-    batch = store.batches.get(batch_id)
+    """A batch the vendor can still address. A removed one is 410, not 404.
+
+    The distinction matters to the vendor: "gone" means the app lost it, "removed"
+    means they deleted it (or removed a demo batch) and can see that in the history.
+    """
+    try:
+        batch = store.get_live(batch_id)
+    except BatchRemoved:
+        api_error(410, "batch_removed", f"{batch_id} was removed. Its history is still available.")
     if batch is None:
         api_error(404, "batch_not_found", f"No batch {batch_id}.")
     return batch
@@ -228,3 +246,76 @@ def _option_out(option):
     from ..service import _option_out as convert
 
     return convert(option)
+
+
+@router.patch(
+    "/{batch_id}",
+    response_model=BatchOut,
+    operation_id="correct_batch",
+    summary=(
+        "Correct a batch's weight or confirmed condition. The photo check's estimate is never "
+        "edited; the correction is recorded beside it, with the value it replaced."
+    ),
+    responses=error_responses(404, 410, 422),
+)
+def correct_batch(
+    batch_id: str,
+    payload: BatchUpdateIn,
+    store: Store = Depends(get_store),
+    config: Config = Depends(get_config),
+) -> BatchOut:
+    """Correct a batch, handled or not.
+
+    A handled batch may be corrected: the vendor may have mis-tapped the condition
+    before recording an action, and the honest fix is to correct the record, not to
+    trap them with it. The recorded action keeps the value it was recorded at, and
+    the history carries both events, so the correction is visible rather than a
+    silent rewrite.
+    """
+    batch = batch_or_404(store, batch_id)
+    updated = store.update(batch, qty_kg=payload.qty_kg, confirmed_stage=payload.confirmed_stage)
+    return _enriched(updated, store, config)
+
+
+@router.delete(
+    "/{batch_id}",
+    status_code=204,
+    operation_id="remove_batch",
+    summary=(
+        "Remove a batch from stock. Its history is kept and the batch stops being listed, "
+        "valued or counted; a recorded action on it is withdrawn from the session ledger "
+        "and the withdrawal is recorded."
+    ),
+    responses=error_responses(404, 410),
+)
+def remove_batch(
+    batch_id: str,
+    reason: str = Query(default="removed by the vendor", max_length=200),
+    store: Store = Depends(get_store),
+) -> None:
+    batch = batch_or_404(store, batch_id)
+    store.remove(batch, reason=reason)
+
+
+@router.get(
+    "/{batch_id}/history",
+    response_model=BatchHistoryOut,
+    operation_id="get_batch_history",
+    summary=(
+        "Every recorded event for a batch, oldest first, including corrections and reversals. "
+        "Unlike every other batch endpoint this one still answers for a removed batch: the "
+        "history is what lets a vendor see what they deleted and what it had recorded."
+    ),
+    responses=error_responses(404),
+)
+def get_batch_history(batch_id: str, store: Store = Depends(get_store)) -> BatchHistoryOut:
+    batch = store.batches.get(batch_id)
+    if batch is None:
+        api_error(404, "batch_not_found", f"No batch {batch_id}.")
+    return BatchHistoryOut(
+        batch_id=batch_id,
+        events=[
+            BatchEventOut(at=event["at"], kind=event["kind"], detail=event.get("detail", {}))
+            for event in batch.history
+        ],
+    )

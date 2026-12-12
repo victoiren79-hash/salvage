@@ -49,6 +49,23 @@ export async function apiPost<T>(path: string, body?: unknown): Promise<T> {
   return (await response.json()) as T;
 }
 
+/** DELETE, for the endpoints that answer 204 with no body. */
+export async function apiDelete(path: string): Promise<void> {
+  const response = await fetch(`${API_BASE_URL}${path}`, { method: "DELETE" });
+  if (!response.ok) throw await parseError(response);
+}
+
+/** PATCH, for correcting a record in place. */
+export async function apiPatch<T>(path: string, body: unknown): Promise<T> {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    method: "PATCH",
+    headers: { Accept: "application/json", "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw await parseError(response);
+  return (await response.json()) as T;
+}
+
 export async function apiPostPhoto<T>(path: string, file: Blob, filename: string): Promise<T> {
   const form = new FormData();
   form.append("file", file, filename);

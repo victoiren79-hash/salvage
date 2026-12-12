@@ -1,0 +1,101 @@
+"""The destructive demo reset is not open to the world.
+
+The audit called `POST /demo/reset` with no credentials and it wiped every batch
+and the ledger: a one-request denial of service on a public deployment. The fix
+keeps the endpoint useful for whoever runs the demo while making the default
+posture safe:
+
+* with no `SALVAGE_DEMO_RESET_TOKEN` configured, the endpoint is disabled (503);
+* with one configured, the `X-Demo-Token` header must match it (403 otherwise);
+* the comparison is constant-time;
+* a vendor never needs the reset to clear sample stock: the demo batches are
+  marked and can be removed one at a time.
+"""
+
+from __future__ import annotations
+
+import os
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.main import create_app
+
+DEV_TOKEN = "dev-test-token-not-a-secret"
+
+
+def code(response) -> str:
+    return response.json()["detail"]["code"]
+
+
+class TestTheResetIsDisabledByDefault:
+    def test_without_a_configured_token_it_is_503(self, monkeypatch):
+        monkeypatch.delenv("SALVAGE_DEMO_RESET_TOKEN", raising=False)
+        client = TestClient(create_app())
+        response = client.post("/demo/reset")
+        assert response.status_code == 503
+        assert code(response) == "demo_reset_disabled"
+        # And nothing was reset: the seeded stock is untouched.
+        assert len(client.get("/batches").json()["batches"]) == 3
+
+    def test_a_header_does_not_help_when_the_endpoint_is_disabled(self, monkeypatch):
+        monkeypatch.delenv("SALVAGE_DEMO_RESET_TOKEN", raising=False)
+        client = TestClient(create_app())
+        assert client.post("/demo/reset", headers={"X-Demo-Token": "anything"}).status_code == 503
+
+
+class TestTheResetNeedsTheRightToken:
+    @pytest.fixture()
+    def client(self, monkeypatch) -> TestClient:
+        monkeypatch.setenv("SALVAGE_DEMO_RESET_TOKEN", DEV_TOKEN)
+        return TestClient(create_app())
+
+    def test_no_token_is_403(self, client):
+        response = client.post("/demo/reset")
+        assert response.status_code == 403
+        assert code(response) == "demo_reset_forbidden"
+
+    def test_a_wrong_token_is_403(self, client):
+        assert client.post("/demo/reset", headers={"X-Demo-Token": "wrong"}).status_code == 403
+
+    def test_the_right_token_resets(self, client):
+        created = client.post("/batches", json={"stage_override": "fresh", "qty_kg": 5}).json()
+        response = client.post("/demo/reset", headers={"X-Demo-Token": DEV_TOKEN})
+        assert response.status_code == 200
+        assert response.json() == {"batches": 3}
+        assert client.get(f"/batches/{created['batch_id']}").status_code == 404
+
+    def test_the_token_is_compared_exactly(self, client):
+        # A prefix or a longer string must not pass.
+        for guess in (DEV_TOKEN[:-1], DEV_TOKEN + "x", ""):
+            assert client.post("/demo/reset", headers={"X-Demo-Token": guess}).status_code in (403, 422)
+
+    def test_a_forbidden_reset_leaves_the_ledger_alone(self, client):
+        client.post("/batches/b_003/act", json={"strategy": "compost"})
+        assert len(client.get("/impact").json()["session_ledger"]) == 1
+        client.post("/demo/reset", headers={"X-Demo-Token": "wrong"})
+        assert len(client.get("/impact").json()["session_ledger"]) == 1
+
+
+class TestAVendorCanClearSampleStockWithoutTheReset:
+    """The reason the reset does not need to be open."""
+
+    def test_each_demo_batch_is_marked(self, client):
+        seeded = client.get("/batches").json()["batches"]
+        assert all(batch["is_demo"] for batch in seeded)
+
+    def test_a_vendor_removes_the_sample_batches_one_at_a_time(self, client, demo_headers):
+        # No reset token involved: ordinary deletes.
+        for batch_id in ("b_001", "b_002", "b_003"):
+            assert client.delete(f"/batches/{batch_id}").status_code == 204
+        stock = client.get("/batches").json()
+        assert stock["batches"] == []
+        assert stock["money_at_risk_tomorrow_rwf"] == 0
+
+    def test_a_vendors_own_batch_survives_clearing_the_samples(self, client):
+        own = client.post("/batches", json={"stage_override": "fresh", "qty_kg": 12}).json()
+        for batch_id in ("b_001", "b_002", "b_003"):
+            client.delete(f"/batches/{batch_id}")
+        listed = [b["batch_id"] for b in client.get("/batches").json()["batches"]]
+        assert listed == [own["batch_id"]]
+        assert client.get(f"/batches/{own['batch_id']}").json()["is_demo"] is False

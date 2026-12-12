@@ -17,7 +17,7 @@ from __future__ import annotations
 import re
 import threading
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 
 from .assessment import assess_photo
@@ -49,6 +49,12 @@ class Batch:
     confirmed_at: datetime | None = None
     handled_at: datetime | None = None
     handled_strategy: str | None = None
+    is_demo: bool = False
+    """True for the seeded sample inventory. The vendor can remove it without losing their own."""
+    removed: bool = False
+    """Soft delete. A removed batch keeps its history and is never listed or valued."""
+    history: list[dict] = field(default_factory=list)
+    """Append-only. Every correction and action goes here with the value it replaced."""
 
     def __post_init__(self) -> None:
         estimate = (self.stage_probs, self.ai_stage, self.ai_confidence, self.needs_human_check)
@@ -145,6 +151,7 @@ class Batch:
             days_since_scan=max(0, (today - self.created_on).days),
             handled=self.handled,
             handled_strategy=self.handled_strategy,
+            is_demo=self.is_demo,
             photo_thumb=self.photo_thumb,
         )
 
@@ -200,7 +207,9 @@ class Store:
         """One seed entry, read as it is written (see the module docstring for entries from before confirmation).
 
         Example batches enter the store on the clock's today: `created_on` and, when the entry is
-        confirmed, `confirmed_at` are both the moment it is loaded.
+        confirmed, `confirmed_at` are both the moment it is loaded. They are marked
+        `is_demo`, so the screen can say which stock is sample data and the vendor
+        can clear it without touching their own records.
         """
         batch_id = entry["batch_id"]
         source = entry.get("source", AI_SCAN)
@@ -211,7 +220,7 @@ class Store:
         if source == AI_SCAN:
             if probs is None:
                 raise ValueError(f"seed batch {batch_id!r} is a photo check and needs stage_probs")
-            return Batch.scanned(
+            batch = Batch.scanned(
                 batch_id=batch_id,
                 qty_kg=qty_kg,
                 probs=probs,
@@ -222,12 +231,12 @@ class Store:
                 created_on=created_on,
                 confirmed_at=confirmed_at,
             )
-        if source == MANUAL:
+        elif source == MANUAL:
             if confirmed is None or probs is not None:
                 raise ValueError(
                     f"seed batch {batch_id!r} is entered by hand: it needs confirmed_stage and no stage_probs"
                 )
-            return Batch.manual(
+            batch = Batch.manual(
                 batch_id=batch_id,
                 qty_kg=qty_kg,
                 stage=confirmed,
@@ -236,7 +245,17 @@ class Store:
                 created_on=created_on,
                 confirmed_at=confirmed_at,
             )
-        raise ValueError(f"seed batch {batch_id!r} has unknown source {source!r}")
+        else:
+            raise ValueError(f"seed batch {batch_id!r} has unknown source {source!r}")
+        batch.is_demo = True
+        batch.history.append(
+            {
+                "at": confirmed_at,
+                "kind": "created",
+                "detail": {"qty_kg": qty_kg, "confirmed_stage": confirmed, "source": source, "demo": True},
+            }
+        )
+        return batch
 
     def create(self, payload: BatchIn) -> Batch:
         with self._lock:
@@ -269,14 +288,92 @@ class Store:
                 # BatchIn refuses this at the request boundary. Said again here, so that
                 # no batch can be stored on the photo check's estimate alone.
                 raise ValueError("a batch from the photo check needs the vendor's confirmed stage")
+            batch.history.append(
+                {
+                    "at": now,
+                    "kind": "created",
+                    "detail": {
+                        "qty_kg": batch.qty_kg,
+                        "confirmed_stage": batch.confirmed_stage,
+                        "source": batch.source,
+                        "qty_kg_from_photo_check": payload.photo_thumb is not None,
+                    },
+                }
+            )
             self.batches[batch_id] = batch
             return batch
+
+    def get_live(self, batch_id: str) -> Batch | None:
+        """A batch the vendor can still act on, or None if there is no such id.
+
+        Raises `BatchRemoved` for a batch that existed and was removed, so the route
+        can say "removed" rather than "not found": a vendor who deleted the wrong
+        batch needs to know that is what happened.
+        """
+        with self._lock:
+            found = self.batches.get(batch_id)
+        if found is not None and found.removed:
+            raise BatchRemoved(batch_id)
+        return found
+
+    def update(self, batch: Batch, *, qty_kg: float | None, confirmed_stage: str | None) -> Batch:
+        """Correct a batch, recording what each field was before.
+
+        The previous value is written into the history event rather than the
+        batch, so a correction never looks like the original record. Handled
+        batches are corrected too: changing the condition changes what the
+        recorded action was worth, and the action's own event keeps its value.
+        """
+        with self._lock:
+            if batch.removed:
+                raise BatchRemoved(batch.batch_id)
+            changes: dict[str, object] = {}
+            if qty_kg is not None and qty_kg != batch.qty_kg:
+                changes["qty_kg"] = {"from": batch.qty_kg, "to": qty_kg}
+                batch.qty_kg = qty_kg
+            if confirmed_stage is not None and confirmed_stage != batch.confirmed_stage:
+                changes["confirmed_stage"] = {"from": batch.confirmed_stage, "to": confirmed_stage}
+                batch.confirmed_stage = confirmed_stage  # type: ignore[assignment]
+                if batch.confirmed_at is None:
+                    batch.confirmed_at = self.now()
+            if changes:
+                batch.history.append({"at": self.now(), "kind": "corrected", "detail": changes})
+            return batch
+
+    def remove(self, batch: Batch, *, reason: str) -> None:
+        """Mark a batch removed. Its history stays; it stops being listed or valued.
+
+        Removing a handled batch also withdraws its action from the session ledger:
+        the total must not keep counting produce the vendor says was not theirs.
+        The withdrawal is appended as a `action_reversed` event carrying the value
+        that was taken out, so the history shows both the action and its reversal
+        rather than an action that silently disappeared.
+        """
+        with self._lock:
+            if batch.removed:
+                return
+            was_handled = batch.handled
+            reversed_value = next(
+                (entry.net_value for entry in self.ledger if entry.batch_id == batch.batch_id), None
+            )
+            batch.removed = True
+            if was_handled:
+                batch.handled_at = None
+                batch.handled_strategy = None
+                self.ledger = [entry for entry in self.ledger if entry.batch_id != batch.batch_id]
+            batch.history.append(
+                {
+                    "at": self.now(),
+                    "kind": "action_reversed" if was_handled else "removed",
+                    "detail": {"reason": reason, "reversed_net_value": reversed_value},
+                }
+            )
 
     def list_sorted(self) -> list[Batch]:
         """Batches with a confirmed condition, unhandled first. The route orders them by money at risk."""
         with self._lock:
             return sorted(
-                (batch for batch in self.batches.values() if batch.confirmed),
+                (batch for batch in self.batches.values() if batch.confirmed and not batch.removed),
                 key=lambda b: (b.handled, b.batch_id),
             )
 
@@ -284,7 +381,8 @@ class Store:
         """Batches whose condition nobody confirmed. They are never recommended and never valued."""
         with self._lock:
             return sorted(
-                (batch for batch in self.batches.values() if not batch.confirmed), key=lambda b: b.batch_id
+                (batch for batch in self.batches.values() if not batch.confirmed and not batch.removed),
+                key=lambda b: b.batch_id,
             )
 
     def mark_handled(
@@ -329,4 +427,12 @@ class BatchAlreadyHandled(Exception):
 
     def __init__(self, batch_id: str) -> None:
         super().__init__(f"{batch_id} is already marked as handled.")
+        self.batch_id = batch_id
+
+
+class BatchRemoved(Exception):
+    """The batch was removed. Removed batches keep their history but are not addressable."""
+
+    def __init__(self, batch_id: str) -> None:
+        super().__init__(f"{batch_id} has been removed.")
         self.batch_id = batch_id

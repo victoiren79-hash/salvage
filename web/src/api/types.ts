@@ -56,6 +56,11 @@ export interface Batch {
   days_since_scan: number;
   handled: boolean;
   handled_strategy: Strategy | null;
+  /**
+   * Seeded sample inventory, not the vendor's own produce. Optional because older
+   * fixtures and cached responses predate it; the API always sends it.
+   */
+  is_demo?: boolean;
   photo_thumb: string | null;
   best_move: Option | null;
   loss_if_wait_1d_rwf: number | null;
@@ -215,4 +220,16 @@ export interface ValueOfModel {
   oracle: { revenue_mean: number; binned_mean: number; gain_vs_baseline_pct: number };
   model_worth_rwf_vs_no_model: number;
   headline: string;
+}
+
+/** One recorded event for a batch, oldest first. */
+export interface BatchEvent {
+  at: string;
+  kind: "created" | "confirmed" | "corrected" | "removed" | "action_recorded" | "action_reversed";
+  detail: Record<string, unknown>;
+}
+
+export interface BatchHistory {
+  batch_id: string;
+  events: BatchEvent[];
 }

@@ -1,14 +1,14 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { ApiError, apiGet, apiPost } from "../../api/client";
+import { ApiError, apiDelete, apiGet, apiPost } from "../../api/client";
 import type { Batch, BatchList } from "../../api/types";
 import { ConditionNote, conditionNote } from "../../components/ConditionNote";
 import { EmptyState } from "../../components/EmptyState";
 import { ErrorState } from "../../components/ErrorState";
 import { SkeletonScreen } from "../../components/Skeleton";
 import { StageChip } from "../../components/StageChip";
-import { kg, money } from "../../lib/format";
+import { STAGE_LABEL, kg, money } from "../../lib/format";
 
 const URGENT_LOSS_RWF = 1000;
 
@@ -31,7 +31,43 @@ export function StockPage() {
    * carries its own result, and a failure names the batch and why.
    */
   const [batchAction, setBatchAction] = useState<BulkOutcome[] | null>(null);
+  const [removing, setRemoving] = useState<Batch | null>(null);
+  const [removeError, setRemoveError] = useState<string | null>(null);
   const queryClient = useQueryClient();
+
+  /**
+   * Remove one batch, after confirmation.
+   *
+   * The API keeps the batch's history and withdraws any recorded action from the
+   * session ledger, so this is safe to offer. It is confirmed rather than one-tap
+   * because removing stock is not undoable from this screen: the vendor would have
+   * to scan the produce again.
+   */
+  const removeBatch = useMutation({
+    mutationFn: async (batchId: string) => {
+      await apiDelete(`/batches/${batchId}`);
+      return batchId;
+    },
+    onSuccess: async () => {
+      setRemoving(null);
+      setRemoveError(null);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["batches"] }),
+        queryClient.invalidateQueries({ queryKey: ["impact"] }),
+      ]);
+    },
+    onError: (err) => {
+      if (err instanceof ApiError && err.code === "batch_removed") {
+        setRemoveError("This batch was already removed.");
+        return;
+      }
+      if (err instanceof ApiError && err.code === "batch_not_found") {
+        setRemoveError("This batch no longer exists. Reload the list.");
+        return;
+      }
+      setRemoveError("Couldn't remove this batch. Check your connection and try again.");
+    },
+  });
   const actOnAll = useMutation({
     mutationFn: async (batches: Batch[]) => {
       const outcomes: BulkOutcome[] = [];
@@ -200,32 +236,64 @@ export function StockPage() {
         <ul className="flex flex-col gap-3" aria-label="Open batches">
           {open.map((batch) => (
             <li key={batch.batch_id}>
-              <Link
-                to={`/batch/${batch.batch_id}`}
-                className="flex min-h-tap flex-col gap-2 rounded-card bg-paper p-4 ring-1 ring-line"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <StageChip stage={batch.confirmed_stage} />
-                  <span className="tabular text-sm font-semibold text-ink">{kg(batch.qty_kg)}</span>
+              <div className="rounded-card bg-paper ring-1 ring-line">
+                <Link
+                  to={`/batch/${batch.batch_id}`}
+                  className="flex min-h-tap flex-col gap-2 p-4"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-2">
+                      <StageChip stage={batch.confirmed_stage} />
+                      {/* Sample stock must be distinguishable from the vendor's own. */}
+                      {batch.is_demo ? (
+                        <span className="rounded-full bg-amber/25 px-2 py-0.5 text-[11px] font-semibold text-amber-deep">
+                          Sample
+                        </span>
+                      ) : null}
+                    </span>
+                    <span className="tabular text-sm font-semibold text-ink">{kg(batch.qty_kg)}</span>
+                  </div>
+                  <ConditionNote batch={batch} />
+                  <div className="flex items-baseline justify-between gap-2">
+                    <p className="text-sm text-ink">
+                      Best move: <span className="font-semibold">{batch.best_move?.label ?? "—"}</span>
+                    </p>
+                    <span className="tabular text-sm font-bold text-brand-deep">{money(batch.best_move?.net_value)}</span>
+                  </div>
+                  {batch.loss_if_wait_1d_rwf && batch.loss_if_wait_1d_rwf > 0 ? (
+                    <p className="text-xs font-semibold text-tomato-deep">
+                      Loses about {money(batch.loss_if_wait_1d_rwf)} per day it waits
+                    </p>
+                  ) : (
+                    <p className="text-xs text-ink-muted">Waiting costs nothing on this one.</p>
+                  )}
+                </Link>
+                <div className="flex justify-end border-t border-line px-4 py-1">
+                  <button
+                    type="button"
+                    onClick={() => setRemoving(batch)}
+                    className="min-h-tap px-2 text-xs font-semibold text-ink-muted underline-offset-2 hover:underline"
+                  >
+                    Remove
+                  </button>
                 </div>
-                <ConditionNote batch={batch} />
-                <div className="flex items-baseline justify-between gap-2">
-                  <p className="text-sm text-ink">
-                    Best move: <span className="font-semibold">{batch.best_move?.label ?? "—"}</span>
-                  </p>
-                  <span className="tabular text-sm font-bold text-brand-deep">{money(batch.best_move?.net_value)}</span>
-                </div>
-                {batch.loss_if_wait_1d_rwf && batch.loss_if_wait_1d_rwf > 0 ? (
-                  <p className="text-xs font-semibold text-tomato-deep">
-                    Loses about {money(batch.loss_if_wait_1d_rwf)} per day it waits
-                  </p>
-                ) : (
-                  <p className="text-xs text-ink-muted">Waiting costs nothing on this one.</p>
-                )}
-              </Link>
+              </div>
             </li>
           ))}
         </ul>
+      ) : null}
+
+      {removing ? (
+        <ConfirmRemove
+          batch={removing}
+          pending={removeBatch.isPending}
+          error={removeError}
+          onCancel={() => {
+            setRemoving(null);
+            setRemoveError(null);
+          }}
+          onConfirm={() => removeBatch.mutate(removing.batch_id)}
+        />
       ) : null}
 
       {handled.length > 0 ? (
@@ -286,6 +354,68 @@ function BulkSummary({ outcomes }: { outcomes: BulkOutcome[] }) {
           </p>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * Confirm removing one batch.
+ *
+ * Removing stock cannot be undone from this screen, so it asks first and says what
+ * happens to a recorded action. The API keeps the batch's history either way; a
+ * vendor who removes a handled batch sees its value leave the session total.
+ */
+function ConfirmRemove({
+  batch,
+  pending,
+  error,
+  onCancel,
+  onConfirm,
+}: {
+  batch: Batch;
+  pending: boolean;
+  error: string | null;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const wasHandled = batch.handled;
+  return (
+    <div className="fixed inset-0 z-20 flex items-end bg-ink/40" role="dialog" aria-modal="true" aria-label="Remove batch">
+      <div className="w-full rounded-t-card bg-paper p-5">
+        <h2 className="text-base font-bold text-ink">Remove this batch?</h2>
+        <p className="mt-1 text-sm text-ink-muted">
+          {kg(batch.qty_kg)} of tomatoes, {STAGE_LABEL[batch.confirmed_stage ?? ""] ?? "unknown condition"}.
+          {batch.is_demo ? " This is sample stock, not your own produce." : ""}
+        </p>
+        <p className="mt-2 text-xs text-ink-muted">
+          {wasHandled
+            ? "Its recorded action leaves the session total. The history of both stays on record."
+            : "It stops being listed and stops counting in money at risk. Its history stays on record."}
+        </p>
+        {error ? (
+          <p role="alert" className="mt-2 text-sm font-semibold text-tomato-deep">
+            {error}
+          </p>
+        ) : null}
+        <div className="mt-4 flex flex-col gap-2">
+          <button
+            type="button"
+            disabled={pending}
+            onClick={onConfirm}
+            className="min-h-tap rounded-control bg-tomato-deep text-sm font-bold text-white disabled:opacity-50"
+          >
+            {pending ? "Removing…" : "Remove batch"}
+          </button>
+          <button
+            type="button"
+            disabled={pending}
+            onClick={onCancel}
+            className="min-h-tap rounded-control border border-line text-sm font-semibold text-ink disabled:opacity-50"
+          >
+            Keep it
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

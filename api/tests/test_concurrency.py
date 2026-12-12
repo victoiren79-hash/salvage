@@ -154,9 +154,9 @@ class TestTheContractStillHolds:
         listed = {b["batch_id"] for b in client.get("/batches").json()["batches"]}
         assert created["batch_id"] in listed
 
-    def test_reset_restores_the_seed_and_restarts_allocation(self, client):
+    def test_reset_restores_the_seed_and_restarts_allocation(self, client, demo_headers):
         client.post("/batches", json=MANUAL)
-        assert client.post("/demo/reset").json() == {"batches": 3}
+        assert client.post("/demo/reset", headers=demo_headers).json() == {"batches": 3}
         # The seed batches are all back; the order is by money at risk, not by id.
         assert sorted(b["batch_id"] for b in client.get("/batches").json()["batches"]) == [
             "b_001",

@@ -164,6 +164,10 @@ class BatchOut(BaseModel):
     days_since_scan: int
     handled: bool
     handled_strategy: StrategyId | None = None
+    is_demo: bool = Field(
+        default=False,
+        description="Seeded sample inventory: not the vendor's own produce. Removable via POST /demo/reset.",
+    )
     photo_thumb: str | None = None
     best_move: OptionOut | None = Field(
         default=None,
@@ -306,6 +310,46 @@ class ActOut(BaseModel):
     what_if: bool = Field(
         default=False, description="True when the action was recorded at non-nominal parameters."
     )
+
+
+class BatchUpdateIn(BaseModel):
+    """Correct a batch's quantity or confirmed condition.
+
+    Only the fields the vendor can be wrong about. The photo check's estimate is
+    evidence and is never edited; the correction is recorded beside it. Both
+    fields are optional, but at least one must be present.
+    """
+
+    qty_kg: float | None = Field(default=None, gt=0, le=10000, description="Corrected weight.")
+    confirmed_stage: StageName | None = Field(
+        default=None, description="Corrected condition. The estimate stays as it was recorded."
+    )
+
+    @model_validator(mode="after")
+    def _something_to_change(self) -> BatchUpdateIn:
+        if self.qty_kg is None and self.confirmed_stage is None:
+            raise ValueError("give qty_kg or confirmed_stage to change")
+        return self
+
+
+class BatchEventOut(BaseModel):
+    """One thing that happened to a batch, in order.
+
+    Corrections append a `batch_corrected` event carrying what changed and why;
+    the previous value is in the event, so the history reads without diffing
+    snapshots. An action is never deleted: a corrected action appends a reversal.
+    """
+
+    at: datetime
+    kind: Literal[
+        "created", "confirmed", "corrected", "removed", "action_recorded", "action_reversed"
+    ]
+    detail: dict[str, Any] = Field(default_factory=dict)
+
+
+class BatchHistoryOut(BaseModel):
+    batch_id: str
+    events: list[BatchEventOut]
 
 
 class ImpactTotals(BaseModel):

@@ -176,10 +176,10 @@ class TestActAndImpact:
     def test_each_app_starts_with_a_fresh_ledger(self, client):
         assert client.get("/impact").json()["session_ledger"] == []
 
-    def test_demo_reset_restores_the_seed(self, client):
+    def test_demo_reset_restores_the_seed(self, client, demo_headers):
         client.post("/batches/b_003/act", json={"strategy": "compost"})
         client.post("/batches", json={"stage_override": "fresh", "qty_kg": 4})
-        body = client.post("/demo/reset").json()
+        body = client.post("/demo/reset", headers=demo_headers).json()
         assert body["batches"] == 3
         assert client.get("/impact").json()["session_ledger"] == []
         stock = client.get("/batches").json()

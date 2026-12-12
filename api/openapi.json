@@ -147,6 +147,60 @@
         "title": "ActOut",
         "type": "object"
       },
+      "BatchEventOut": {
+        "description": "One thing that happened to a batch, in order.\n\nCorrections append a `batch_corrected` event carrying what changed and why;\nthe previous value is in the event, so the history reads without diffing\nsnapshots. An action is never deleted: a corrected action appends a reversal.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "detail": {
+            "additionalProperties": true,
+            "title": "Detail",
+            "type": "object"
+          },
+          "kind": {
+            "enum": [
+              "created",
+              "confirmed",
+              "corrected",
+              "removed",
+              "action_recorded",
+              "action_reversed"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "kind"
+        ],
+        "title": "BatchEventOut",
+        "type": "object"
+      },
+      "BatchHistoryOut": {
+        "properties": {
+          "batch_id": {
+            "title": "Batch Id",
+            "type": "string"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/BatchEventOut"
+            },
+            "title": "Events",
+            "type": "array"
+          }
+        },
+        "required": [
+          "batch_id",
+          "events"
+        ],
+        "title": "BatchHistoryOut",
+        "type": "object"
+      },
       "BatchIn": {
         "description": "Add a batch to stock: from a photo check plus the vendor's confirmation, or from the vendor's own choice.\n\nThe photo check's estimate and the vendor's confirmation are two fields, and\nneither is ever filled in from the other.",
         "properties": {
@@ -387,6 +441,12 @@
             ],
             "title": "Handled Strategy"
           },
+          "is_demo": {
+            "default": false,
+            "description": "Seeded sample inventory: not the vendor's own produce. Removable via POST /demo/reset.",
+            "title": "Is Demo",
+            "type": "boolean"
+          },
           "loss_if_wait_1d_rwf": {
             "anyOf": [
               {
@@ -462,6 +522,44 @@
           "handled"
         ],
         "title": "BatchOut",
+        "type": "object"
+      },
+      "BatchUpdateIn": {
+        "description": "Correct a batch's quantity or confirmed condition.\n\nOnly the fields the vendor can be wrong about. The photo check's estimate is\nevidence and is never edited; the correction is recorded beside it. Both\nfields are optional, but at least one must be present.",
+        "properties": {
+          "confirmed_stage": {
+            "anyOf": [
+              {
+                "enum": [
+                  "fresh",
+                  "deteriorating",
+                  "severe"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Corrected condition. The estimate stays as it was recorded.",
+            "title": "Confirmed Stage"
+          },
+          "qty_kg": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 10000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Corrected weight.",
+            "title": "Qty Kg"
+          }
+        },
+        "title": "BatchUpdateIn",
         "type": "object"
       },
       "Body_scan_photo": {
@@ -631,6 +729,19 @@
           "detail"
         ],
         "title": "ErrorOut",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
         "type": "object"
       },
       "HealthOut": {
@@ -1021,6 +1132,46 @@
         ],
         "title": "StageProbs",
         "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
       }
     }
   },
@@ -1092,6 +1243,70 @@
       }
     },
     "/batches/{batch_id}": {
+      "delete": {
+        "operationId": "remove_batch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "title": "Batch Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "reason",
+            "required": false,
+            "schema": {
+              "default": "removed by the vendor",
+              "maxLength": 200,
+              "title": "Reason",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Error 404: {code, message}"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Error 410: {code, message}"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove a batch from stock. Its history is kept and the batch stops being listed, valued or counted; a recorded action on it is withdrawn from the session ledger and the withdrawal is recorded.",
+        "tags": [
+          "batches"
+        ]
+      },
       "get": {
         "operationId": "get_batch",
         "parameters": [
@@ -1138,6 +1353,77 @@
           }
         },
         "summary": "One batch: what the photo check estimated, what the vendor confirmed, and the best move for that.",
+        "tags": [
+          "batches"
+        ]
+      },
+      "patch": {
+        "description": "Correct a batch, handled or not.\n\nA handled batch may be corrected: the vendor may have mis-tapped the condition\nbefore recording an action, and the honest fix is to correct the record, not to\ntrap them with it. The recorded action keeps the value it was recorded at, and\nthe history carries both events, so the correction is visible rather than a\nsilent rewrite.",
+        "operationId": "correct_batch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "title": "Batch Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Error 404: {code, message}"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Error 410: {code, message}"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Error 422: {code, message}"
+          }
+        },
+        "summary": "Correct a batch's weight or confirmed condition. The photo check's estimate is never edited; the correction is recorded beside it, with the value it replaced.",
         "tags": [
           "batches"
         ]
@@ -1220,6 +1506,58 @@
           }
         },
         "summary": "Record what the vendor did, valued at the assumptions they were shown. Refused for a batch whose condition was never confirmed, for an option that is not allowed, and when the screen's figure no longer matches the server's.",
+        "tags": [
+          "batches"
+        ]
+      }
+    },
+    "/batches/{batch_id}/history": {
+      "get": {
+        "operationId": "get_batch_history",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "title": "Batch Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchHistoryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Error 404: {code, message}"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Every recorded event for a batch, oldest first, including corrections and reversals. Unlike every other batch endpoint this one still answers for a removed batch: the history is what lets a vendor see what they deleted and what it had recorded.",
         "tags": [
           "batches"
         ]
@@ -1341,6 +1679,24 @@
     "/demo/reset": {
       "post": {
         "operationId": "reset_demo",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-demo-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Demo-Token"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -1351,9 +1707,25 @@
               }
             },
             "description": "Successful Response"
+          },
+          "403": {
+            "description": "Wrong or missing X-Demo-Token."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The reset is disabled on this deployment."
           }
         },
-        "summary": "Reload the seeded demo vendor and clear the session ledger.",
+        "summary": "Reload the seeded demo vendor and clear the session ledger. Requires SALVAGE_DEMO_RESET_TOKEN; disabled when it is unset.",
         "tags": [
           "demo"
         ]

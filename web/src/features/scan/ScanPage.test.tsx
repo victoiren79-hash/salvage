@@ -61,7 +61,8 @@ function sentBatches(): Array<Record<string, unknown>> {
 
 /** A server that answers `/scan` with `estimate`, and `/batches` with whatever `added` replies. */
 function server(estimate: ScanResult | "unavailable", added: () => Response = () => reply(true, 201, { batch_id: "b_004" })) {
-  fetchMock.mockImplementation(async (input) => {
+  fetchMock.mockImplementation(async (input, init) => {
+    void init; // recorded by the mock for sentBatches(); the throwaway arg keeps the signature
     const url = String(input);
     if (url.endsWith("/scan")) {
       return estimate === "unavailable" ? reply(false, 503, NO_PHOTO_CHECK) : reply(true, 200, estimate);
@@ -281,5 +282,103 @@ describe("Scan screen: the server's refusal", () => {
 
     expect(await screen.findByText("Confirm the condition first: choose what the tomatoes are like.")).toBeVisible();
     expect(addButton()).toBeEnabled(); // they can choose again
+  });
+});
+
+/**
+ * Quantity entry.
+ *
+ * The audit found the ± buttons made 4 kg cost sixteen taps and 250 kg
+ * impossible, because the control stopped at 1000 and started at 20. The field
+ * now takes a direct number inside the API's own bounds, with presets for the
+ * common sizes.
+ */
+describe("Scan: entering the batch weight", () => {
+  async function renderAndConfirm() {
+    const user = userEvent.setup();
+    server(SAYS_FRESH);
+    vi.stubGlobal("fetch", fetchMock);
+    renderScan();
+    await user.click(choice().getByRole("button", { name: "Severely deteriorated" }));
+    return user;
+  }
+
+  it("accepts a small batch that the buttons could not have reached", async () => {
+    const user = await renderAndConfirm();
+    const field = screen.getByLabelText("Quantity in kilograms");
+    await user.clear(field);
+    await user.type(field, "4");
+
+    await user.click(screen.getByRole("button", { name: "Confirm and add to stock" }));
+    await waitFor(() => expect(sentBatches()).toHaveLength(1));
+    expect(sentBatches()[0].qty_kg).toBe(4);
+  });
+
+  it("accepts a large batch directly", async () => {
+    const user = await renderAndConfirm();
+    const field = screen.getByLabelText("Quantity in kilograms");
+    await user.clear(field);
+    await user.type(field, "250");
+
+    await user.click(screen.getByRole("button", { name: "Confirm and add to stock" }));
+    await waitFor(() => expect(sentBatches()).toHaveLength(1));
+    expect(sentBatches()[0].qty_kg).toBe(250);
+  });
+
+  it("fills the field from a preset", async () => {
+    const user = await renderAndConfirm();
+    await user.click(screen.getByRole("button", { name: "100 kg" }));
+
+    const field = screen.getByLabelText("Quantity in kilograms") as HTMLInputElement;
+    expect(field.value).toBe("100");
+    await user.click(screen.getByRole("button", { name: "Confirm and add to stock" }));
+    await waitFor(() => expect(sentBatches()).toHaveLength(1));
+    expect(sentBatches()[0].qty_kg).toBe(100);
+  });
+
+  it("marks the preset that matches the typed value", async () => {
+    const user = await renderAndConfirm();
+    await user.click(screen.getByRole("button", { name: "20 kg" }));
+    expect(screen.getByRole("button", { name: "20 kg" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "50 kg" })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("refuses zero and explains why, without sending anything", async () => {
+    const user = await renderAndConfirm();
+    const field = screen.getByLabelText("Quantity in kilograms");
+    await user.clear(field);
+    await user.type(field, "0");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/must be more than 0 kg/i);
+    expect(screen.getByRole("button", { name: "Confirm and add to stock" })).toBeDisabled();
+    expect(sentBatches()).toHaveLength(0);
+  });
+
+  it("refuses a weight above the API limit rather than letting the server reject it", async () => {
+    const user = await renderAndConfirm();
+    const field = screen.getByLabelText("Quantity in kilograms");
+    await user.clear(field);
+    await user.type(field, "10001");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/more than 10000 kg/i);
+    expect(screen.getByRole("button", { name: "Confirm and add to stock" })).toBeDisabled();
+  });
+
+  it("refuses an empty field instead of sending zero", async () => {
+    const user = await renderAndConfirm();
+    await user.clear(screen.getByLabelText("Quantity in kilograms"));
+    expect(screen.getByRole("button", { name: "Confirm and add to stock" })).toBeDisabled();
+    expect(sentBatches()).toHaveLength(0);
+  });
+
+  it("accepts a fractional weight", async () => {
+    const user = await renderAndConfirm();
+    const field = screen.getByLabelText("Quantity in kilograms");
+    await user.clear(field);
+    await user.type(field, "12.5");
+
+    await user.click(screen.getByRole("button", { name: "Confirm and add to stock" }));
+    await waitFor(() => expect(sentBatches()).toHaveLength(1));
+    expect(sentBatches()[0].qty_kg).toBe(12.5);
   });
 });

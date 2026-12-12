@@ -286,3 +286,82 @@ describe("Stock: what the bulk action actually did", () => {
     expect(bodies[0].expected_net_value).toBe(16454.41);
   });
 });
+
+/**
+ * Correcting and removing stock.
+ *
+ * The audit found no way to correct a mis-scanned weight, fix a confirmed
+ * condition, or remove an accidental entry: a mis-tap was permanent for the
+ * session. These tests pin the offered repairs and the fact that they ask first.
+ */
+describe("Stock: correcting and removing", () => {
+  it("marks sample inventory so it is distinguishable from the vendor's own", async () => {
+    const own = { ...byHand, batch_id: "b_004", is_demo: false };
+    serve(stock({ batches: [{ ...agreed, is_demo: true }, own] }));
+    renderStock();
+
+    const open = await screen.findByRole("list", { name: "Open batches" });
+    expect(within(open).getByText("Sample")).toBeVisible();
+    // Only the seeded one is labelled; the vendor's own entry is not.
+    expect(within(open).getAllByText("Sample")).toHaveLength(1);
+  });
+
+  it("asks before removing a batch, and says what happens to a recorded action", async () => {
+    const user = userEvent.setup();
+    serve(stock({ batches: [agreed] }));
+    renderStock();
+
+    await user.click(await screen.findByRole("button", { name: "Remove" }));
+    const sheet = await screen.findByRole("dialog", { name: "Remove batch" });
+    expect(within(sheet).getByText("Remove this batch?")).toBeVisible();
+    expect(within(sheet).getByRole("button", { name: "Keep it" })).toBeVisible();
+
+    await user.click(within(sheet).getByRole("button", { name: "Keep it" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("actually removes the batch when confirmed", async () => {
+    const user = userEvent.setup();
+    const calls: string[] = [];
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (init?.method === "DELETE") {
+        calls.push(url);
+        return { ok: true, status: 204, json: async () => ({}) } as unknown as Response;
+      }
+      if (url.endsWith("/batches")) return reply(true, 200, stock({ batches: [agreed] }));
+      throw new Error(`unexpected request: ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderStock();
+
+    await user.click(await screen.findByRole("button", { name: "Remove" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Remove batch" })).getByRole("button", {
+      name: "Remove batch",
+    }));
+
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]).toContain("/batches/b_001");
+  });
+
+  it("shows a removal failure rather than closing silently", async () => {
+    const user = userEvent.setup();
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (init?.method === "DELETE") {
+        return reply(false, 410, { detail: { code: "batch_removed", message: "already removed" } });
+      }
+      if (url.endsWith("/batches")) return reply(true, 200, stock({ batches: [agreed] }));
+      throw new Error(`unexpected request: ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderStock();
+
+    await user.click(await screen.findByRole("button", { name: "Remove" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Remove batch" })).getByRole("button", {
+      name: "Remove batch",
+    }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/already removed/i);
+  });
+});
