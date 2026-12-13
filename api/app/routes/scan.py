@@ -1,4 +1,7 @@
+from __future__ import annotations
+
 from fastapi import APIRouter, File, Request, UploadFile
+from starlette.concurrency import run_in_threadpool
 
 from .. import ratelimit
 from ..assessment import assess_photo
@@ -52,7 +55,13 @@ async def scan_photo(
     if len(data) > MAX_PHOTO_BYTES:
         api_error(413, "photo_too_large", "The photo is over 5 MB. Try a smaller one.")
     try:
-        probs = classifier.predict(data)
+        # Off the event loop. Decoding a 40 MP photo and running ONNX is ~500 ms of
+        # solid CPU; done inline in this `async def`, it held the loop for that whole
+        # time and every other request -- /health included -- waited with it. The
+        # audit measured /health stalling 543 ms behind one scan. A thread is enough:
+        # Pillow and onnxruntime release the GIL around their native work, and the
+        # rate limit from Phase 3 is what bounds how many of these can run at once.
+        probs = await run_in_threadpool(classifier.predict, data)
     except ImageTooLargeError:
         api_error(
             413,
