@@ -102,10 +102,34 @@ def _decode(image_bytes: bytes) -> Image.Image:
 
 
 def _resize_and_crop(image: Image.Image, size: int) -> Image.Image:
-    """The evaluation transform: resize the short side, then centre-crop."""
-    longer = int(size * 1.15)
-    scale = longer / max(image.width, image.height)
-    resized = image.resize((max(size, round(image.width * scale)), max(size, round(image.height * scale))))
-    left = (resized.width - size) // 2
-    top = (resized.height - size) // 2
+    """The exact evaluation transform: short side to `size + 32`, then centre-crop `size`.
+
+    This mirrors `ml/train.py` and `ml/evaluate.py`, which both use
+
+        transforms.Resize(SIZE + 32), transforms.CenterCrop(SIZE)
+
+    with torchvision defaults: `Resize` with an int scales the **shorter** side and
+    keeps the aspect ratio, and the interpolation is bilinear. The audit found the
+    serving path scaling the *longer* side instead -- for an 800x600 photo that is
+    257x224, a 16% vertical stretch of every non-square image the model ever saw.
+    Square photos came out identical, which is why it went unnoticed.
+
+    The crop cannot run off the edge: the short side is `size + 32`, so after
+    scaling both dimensions are at least that and `CenterCrop` never pads. The
+    offsets use `round`, as torchvision's centre crop does, so a tie rounds the
+    same way here as during evaluation.
+    """
+    target_short = size + 32
+    width, height = image.size
+    short, long = (width, height) if width <= height else (height, width)
+    scale = target_short / short
+    new_short = target_short
+    new_long = max(target_short, round(long * scale))
+    if width <= height:
+        resized = image.resize((new_short, new_long), Image.Resampling.BILINEAR)
+    else:
+        resized = image.resize((new_long, new_short), Image.Resampling.BILINEAR)
+
+    left = int(round((resized.width - size) / 2.0))
+    top = int(round((resized.height - size) / 2.0))
     return resized.crop((left, top, left + size, top + size))
