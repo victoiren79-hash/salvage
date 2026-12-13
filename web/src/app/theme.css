@@ -1,49 +1,106 @@
 /*
- * Design tokens and base styles.
+ * SALVAGE — design tokens.
  *
- * Contrast (WCAG 2.x, measured against the actual pairs this UI uses):
- *   ink #1B1F1D on paper #FAF8F3 ........ 15.70:1  ok
- *   ink on card #EEF0EC ................. 14.53:1  ok
- *   ink-muted #5B625E on paper/card ..... 5.90 / 5.46:1  ok
- *   white on green #1F6F43 .............. 6.15:1  ok
- *   green on paper/card ................. 5.80 / 5.36:1  ok
- *   ink on amber #E8A21A ................ 7.63:1  ok
- *   amber-deep #8A5A00 as text on paper . 5.58:1  ok
- *   white on tomato-deep #B23A28 ........ 5.95:1  ok
- *   tomato-deep as text on paper ........ 5.61:1  ok
- *   amber fill under white text ......... 2.18:1  FAILS: amber fills take ink text
- *   amber-deep on a 15% amber tint ......  3.95:1  FAILS: a tint of amber takes ink text too
- *   ink on a 15% amber tint over paper .. 11.12:1  ok (the "AI is not sure" warning)
- *   tomato #D64933 as text or under white  3.77-4.32:1  FAILS for small text:
- *     tomato is a fill/accent colour; small text on tomato fills uses
- *     tomato-deep, and tomato-coloured text uses tomato-deep.
+ * The product is a trading ledger for perishable goods, not a dashboard. The
+ * surface is paper: warm, low-glare, ruled. Ink is near-black green, not black.
+ * Money is set in a serif so a figure reads as a quantity and not as body copy.
  *
- * Rule of thumb: status is never colour alone (colour + icon + text).
- * Amber `#E8A21A` and tomato `#D64933` are fill/accent colours: amber takes
- * ink text, tomato needs `tomato-deep` for small text.
+ * ── Contrast (WCAG 2.1, measured against the pairs this UI actually uses) ──
+ *   ink    #17201A on paper #F4EFE3 ......... 14.55:1  ok
+ *   ink    on surface #FBF7ED ............... 15.60:1  ok
+ *   ink    on sunk    #EAE3D3 ............... 13.06:1  ok
+ *   ink-2  #46514A on paper / sunk ..........  7.22 / 6.48:1  ok
+ *   ink-3  #56625A on paper / sunk ..........  5.56 / 4.99:1  ok  (smallest text colour)
+ *   ink-3  on brand tint #E2E9DC .............  5.14:1  ok
+ *   ink-3  on amber tint #F6EACF .............  5.35:1  ok
+ *   ink-3  on brick tint #F4DFD8 .............  4.98:1  ok
+ *   brand  #14472C on paper .................  9.30:1  ok
+ *   white  on brand #14472C ................. 10.67:1  ok
+ *   white  on brand-bright #1C6640 ..........  6.94:1  ok
+ *   brand-bright on paper ...................  6.05:1  ok
+ *   amber-ink #7A4E06 on paper ..............  6.27:1  ok
+ *   brick  #A3311F on paper .................  6.07:1  ok
+ *   brick-ink #872817 on paper ..............  7.80:1  ok
+ *   white  on brick .........................  6.96:1  ok
+ *   ink    on amber #C6851A .................  5.38:1  ok
+ *   amber  as text on paper .................  2.70:1  FAILS — amber is a fill only
+ *   white  on amber .........................  3.10:1  FAILS — amber fills take ink
+ *   rule   #D5CDBA on paper .................  1.38:1  hairline, not text
+ *
+ * Rules of the system:
+ *   · amber is a FILL. Text on it is ink. Amber text is always amber-ink.
+ *   · brick is a fill; small brick-coloured text is brick-ink.
+ *   · condition is never colour alone: every state carries a glyph and a word.
  */
 @import "tailwindcss";
 
+/* Self-hosted, OFL: Newsreader for display and money, Archivo for the interface.
+   The unicode-range in these sheets means only the latin subset is ever fetched. */
+@import "@fontsource-variable/newsreader/wght.css";
+@import "@fontsource-variable/newsreader/wght-italic.css";
+@import "@fontsource-variable/archivo/wght.css";
+
 @theme {
-  --color-brand: #1f6f43;
-  --color-brand-deep: #175535;
-  --color-tomato: #d64933;
-  --color-tomato-deep: #b23a28;
-  --color-amber: #e8a21a;
-  --color-amber-deep: #8a5a00;
-  --color-paper: #faf8f3;
-  --color-card: #eef0ec;
-  --color-ink: #1b1f1d;
-  --color-ink-muted: #5b625e;
-  --color-line: #d8dcd6;
+  /* ── surfaces ───────────────────────────────────────────────────────────── */
+  --color-paper: #f4efe3;
+  --color-surface: #fbf7ed;
+  --color-sunk: #eae3d3;
+  --color-surface-raised: #fffdf6;
 
-  --font-sans:
-    "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
-    "Helvetica Neue", Arial, sans-serif;
+  /* ── ink ────────────────────────────────────────────────────────────────── */
+  --color-ink: #17201a;
+  --color-ink-2: #46514a;
+  --color-ink-3: #56625a;
+  --color-on-brand: #fdfbf4;
 
-  --radius-card: 16px;
-  --radius-control: 12px;
-  --spacing-tap: 48px;
+  /* ── lines: hairlines do the structural work, not shadows ───────────────── */
+  --color-rule: #d5cdba;
+  --color-rule-strong: #b9ad94;
+
+  /* ── brand: deep forest, the colour of ledger ink and of money ──────────── */
+  --color-brand: #14472c;
+  --color-brand-bright: #1c6640;
+  --color-brand-tint: #e2e9dc;
+
+  /* ── condition / status ─────────────────────────────────────────────────── */
+  --color-amber: #c6851a;
+  --color-amber-ink: #7a4e06;
+  --color-amber-tint: #f6eacf;
+  --color-brick: #a3311f;
+  --color-brick-ink: #872817;
+  --color-brick-tint: #f4dfd8;
+
+  /* Legacy names kept only while screens migrate; each maps to a new token. */
+  --color-card: #eae3d3;
+  --color-ink-muted: #56625a;
+  --color-line: #d5cdba;
+  --color-brand-deep: #14472c;
+  --color-tomato: #a3311f;
+  --color-tomato-deep: #872817;
+  --color-amber-deep: #7a4e06;
+
+  /* ── type ───────────────────────────────────────────────────────────────── */
+  --font-display: "Newsreader Variable", "Newsreader", Georgia, "Times New Roman", serif;
+  --font-sans: "Archivo Variable", "Archivo", ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "Segoe UI Mono", Menlo, Consolas, monospace;
+
+  /* numerals: lining, tabular, kerned — every RWF column aligns */
+  --font-feature-numeric: "lnum" 1, "tnum" 1, "kern" 1;
+
+  /* ── geometry: small radii, ruled edges. Nothing floats. ────────────────── */
+  --radius-xs: 2px;
+  --radius-sm: 3px;
+  --radius-md: 5px;
+  --radius-lg: 7px;
+
+  /* kept for the screens still using the old names */
+  --radius-card: 5px;
+  --radius-control: 4px;
+  --spacing-tap: 44px;
+
+  /* ── motion: short, eased, never decorative ─────────────────────────────── */
+  --ease-out-quick: cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
 @layer base {
@@ -55,6 +112,8 @@
 
   html {
     -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
   }
 
   body {
@@ -62,39 +121,83 @@
     background-color: var(--color-paper);
     color: var(--color-ink);
     font-family: var(--font-sans);
-    font-size: 16px;
-    line-height: 1.5;
+    font-size: 0.9375rem;
+    line-height: 1.55;
+    font-synthesis-weight: none;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    /* Tabular figures everywhere: every column of RWF lines up. */
+    font-feature-settings: var(--font-feature-numeric);
+    overflow-wrap: break-word;
+  }
+
+  /*
+   * Paper grain. A very low-opacity weave over the page, so the background is a
+   * material rather than a flat fill. Fixed and non-scrolling, so it never
+   * re-tiles or shimmers while a list moves underneath it.
+   */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    opacity: 0.5;
+    background-image: repeating-linear-gradient(
+        90deg,
+        rgba(23, 32, 26, 0.014) 0 1px,
+        transparent 1px 3px
+      ),
+      repeating-linear-gradient(0deg, rgba(23, 32, 26, 0.01) 0 1px, transparent 1px 4px);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    margin: 0;
+    font-weight: 600;
+    text-wrap: balance;
+  }
+
+  p {
+    margin: 0;
+    text-wrap: pretty;
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-brand);
+    outline: 2px solid var(--color-brand-bright);
     outline-offset: 2px;
+    border-radius: var(--radius-sm);
   }
 
-  /* Links that are cards: the whole surface is the target, so the ring must
-     read on the card, not just on the text node. */
+  /* A focus ring on a full-bleed row or card must read on the surface itself. */
   a:focus-visible,
   button:focus-visible,
   input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
   summary:focus-visible,
   [role="button"]:focus-visible {
-    outline: 2px solid var(--color-brand);
+    outline: 2px solid var(--color-brand-bright);
     outline-offset: 2px;
-    border-radius: var(--radius-card);
   }
 
-  /* Range inputs: the native thumb is small on touch; keep a visible track
-     and a 24px thumb without breaking the platform accessibility. */
   input[type="range"] {
     height: 24px;
     accent-color: var(--color-brand);
   }
 
-  /* Tap targets: every interactive element is at least 48px tall on touch. */
+  input[type="checkbox"] {
+    accent-color: var(--color-brand);
+  }
+
+  /* Tap targets: at least 44px on touch, per WCAG 2.5.8. */
   @media (pointer: coarse) {
     button,
     a,
-    summary {
+    summary,
+    select {
       min-height: var(--spacing-tap);
     }
   }
@@ -112,7 +215,78 @@
 }
 
 @layer utilities {
+  /* Figures that must align in a column. */
   .tabular {
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: tabular-nums lining-nums;
+    font-feature-settings: var(--font-feature-numeric);
+  }
+
+  /* A quantity set as a figure: serif, lining, tight. */
+  .figure {
+    font-family: var(--font-display);
+    font-weight: 500;
+    font-feature-settings: var(--font-feature-numeric);
+    letter-spacing: -0.012em;
+  }
+
+  /* The small uppercase label that heads a section or a table column. */
+  .eyebrow {
+    font-family: var(--font-sans);
+    font-size: 0.6875rem;
+    font-weight: 650;
+    letter-spacing: 0.085em;
+    line-height: 1.2;
+    text-transform: uppercase;
+  }
+
+  /* Screen-reader only, but focusable. */
+  .sr-only-focusable:not(:focus):not(:focus-within) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  /* Enter animation for sheets and notices: opacity plus a short rise. */
+  @keyframes salvage-rise {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes salvage-fade {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes salvage-sweep {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(100%);
+    }
+  }
+
+  .animate-rise {
+    animation: salvage-rise 220ms var(--ease-out-quick) both;
+  }
+
+  .animate-fade {
+    animation: salvage-fade 160ms var(--ease-out-quick) both;
   }
 }

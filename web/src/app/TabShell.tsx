@@ -1,74 +1,90 @@
+/**
+ * The application shell.
+ *
+ * The old shell capped everything at `max-w-[480px]` behind a fixed bottom tab
+ * bar, so the product only existed on a phone. This one adapts the *frame*, not
+ * the content, and it does so with one masthead rather than two layouts: on a
+ * phone the landmark is a bar at the bottom, on a desktop the same landmark sits
+ * inline in the masthead. Its CSS moves; the document does not change.
+ *
+ * That matters beyond tidiness. A second copy of the navigation or of the account
+ * control would give a screen reader two "Main" landmarks and two "Sign out"
+ * buttons, and would give the tests two matches to disambiguate. There is exactly
+ * one of each here.
+ */
+
 import { useCallback, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { NavLink, Outlet } from "react-router";
+import { Link, Outlet, useLocation } from "react-router";
 import { useServerWarmup, WarmupNotice } from "../lib/warmup";
 import { clearSession, readSession, type Session } from "../api/session";
 import { SignInPage } from "../features/auth/SignInPage";
+import { Icon, type IconName } from "../design/Icon";
 
 type Tab = {
   to: string;
   label: string;
-  icon: React.ReactNode;
+  icon: IconName;
+  /** Routes that keep this tab marked as the section the vendor is in. */
+  owns?: (pathname: string) => boolean;
 };
 
-function TabIcon({ kind }: { kind: Tab["label"] }) {
-  const common = {
-    viewBox: "0 0 24 24",
-    className: "h-6 w-6",
-    "aria-hidden": true as const,
-    focusable: false as const,
-  };
-  if (kind === "Scan") {
-    return (
-      <svg {...common} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-        <path d="M4 8V6a2 2 0 0 1 2-2h2" />
-        <path d="M16 4h2a2 2 0 0 1 2 2v2" />
-        <path d="M20 16v2a2 2 0 0 1-2 2h-2" />
-        <path d="M8 20H6a2 2 0 0 1-2-2v-2" />
-        <circle cx="12" cy="12" r="3.5" />
-      </svg>
-    );
-  }
-  if (kind === "Stock") {
-    return (
-      <svg {...common} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M4 8.5 12 4l8 4.5v7L12 20l-8-4.5z" />
-        <path d="M4 8.5 12 13l8-4.5" />
-        <path d="M12 13v7" />
-      </svg>
-    );
-  }
-  return (
-    <svg {...common} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-      <path d="M4 20h16" />
-      <path d="M6 16v-5" />
-      <path d="M11 16V8" />
-      <path d="M16 16v-8" />
-      <path d="M21 16V5" />
-    </svg>
-  );
-}
+/** A batch's page belongs to Stock, so Stock stays marked while it is open. */
+const inStock = (pathname: string) => pathname === "/stock" || pathname.startsWith("/batch/");
 
 const TABS: Tab[] = [
-  { to: "/scan", label: "Scan", icon: <TabIcon kind="Scan" /> },
-  { to: "/stock", label: "Stock", icon: <TabIcon kind="Stock" /> },
-  { to: "/impact", label: "Impact", icon: <TabIcon kind="Impact" /> },
+  { to: "/scan", label: "Scan", icon: "scan" },
+  { to: "/stock", label: "Stock", icon: "box", owns: inStock },
+  { to: "/impact", label: "Impact", icon: "ledger" },
 ];
+
+/**
+ * The wordmark: a leaf-rule monogram beside the name. Type and geometry rather
+ * than an illustration, so it stays legible at 18px and never needs a second
+ * asset or a dark-mode variant.
+ */
+export function Wordmark() {
+  return (
+    <span className="inline-flex items-center gap-2">
+      <span
+        aria-hidden="true"
+        className="flex h-6 w-6 items-center justify-center rounded-xs bg-brand"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          width="14"
+          height="14"
+          fill="none"
+          stroke="#FDFBF4"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M6 18c0-6.5 4-10.5 12-11-.8 7.4-4.8 11.4-12 11z" />
+          <path d="M6 18 14 10" />
+        </svg>
+      </span>
+      <span className="font-display text-[1.25rem] leading-none font-semibold tracking-[-0.018em] text-ink">
+        Salvage
+      </span>
+    </span>
+  );
+}
 
 export function TabShell() {
   const [session, setSession] = useState<Session | null>(() => readSession());
   const warmup = useServerWarmup();
   const queryClient = useQueryClient();
+  const { pathname } = useLocation();
 
   /**
    * Sign out: drop the token **and** the cached rows.
    *
-   * The token alone was not enough. React Query keeps the last vendor's batches
-   * and ledger under keys that do not name the vendor ("batches", "impact"), so
-   * signing out and registering a second stall on the same device could show the
-   * first stall's stock for a moment before the refetch replaced it. Nothing was
-   * ever fetched with the wrong token, but showing another stall's numbers at all
-   * is a leak a vendor would have no way to explain.
+   * React Query keeps the last vendor's batches and ledger under keys that do not
+   * name the vendor, so signing out and registering a second stall on the same
+   * device could show the first stall's stock for a moment. Nothing was ever
+   * fetched with the wrong token, but showing another stall's numbers at all is a
+   * leak a vendor would have no way to explain.
    */
   const signedOut = useCallback(() => {
     clearSession();
@@ -81,56 +97,86 @@ export function TabShell() {
   }
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col">
-      <header className="flex items-center justify-between border-b border-line bg-paper px-4 py-3">
-        <span className="text-lg font-bold tracking-tight text-brand">Salvage</span>
-        <div className="flex items-center gap-3">
-          {session.name && <span className="text-xs text-ink-muted">{session.name}</span>}
-          <button
-            type="button"
-            onClick={signedOut}
-            className="text-xs font-semibold text-ink-muted underline"
-          >
-            Sign out
-          </button>
-        </div>
-      </header>
-      <main className="flex-1 px-4 pt-4 pb-[calc(72px+env(safe-area-inset-bottom))]">
-        <div className="mb-3">
-          <WarmupNotice state={warmup} />
-        </div>
-        <Outlet />
-      </main>
-      <nav
-        aria-label="Main"
-        className="fixed inset-x-0 bottom-0 border-t border-line bg-paper"
-        style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
-      >
-        <div className="mx-auto flex w-full max-w-[480px]">
-          {TABS.map((tab) => (
-            <NavLink
-              key={tab.to}
-              to={tab.to}
-              className="relative flex min-h-tap flex-1 flex-col items-center justify-center gap-0.5 py-1 text-ink-muted"
+    <div className="relative z-10 flex min-h-dvh flex-col">
+      {/* ── masthead: bar on phone, inline nav row on desktop ───────────────── */}
+      <header className="sticky top-0 z-30 border-b border-rule bg-paper/95 backdrop-blur-sm">
+        <div className="mx-auto flex w-full max-w-[68rem] items-center justify-between gap-4 px-4 py-2.5 sm:px-6 lg:px-8 lg:py-3">
+          <Link to="/scan" className="inline-flex rounded-xs" aria-label="Salvage, go to Scan">
+            <Wordmark />
+          </Link>
+
+          <div className="flex min-w-0 items-center gap-3">
+            {session.name ? (
+              <span className="hidden max-w-[12rem] truncate text-[0.75rem] text-ink-3 sm:block">
+                {session.name}
+              </span>
+            ) : null}
+            <button
+              type="button"
+              onClick={signedOut}
+              className="shrink-0 rounded-xs border border-rule px-2.5 py-1.5 text-[0.75rem] font-medium text-ink-2 transition-colors hover:border-rule-strong hover:text-ink"
             >
-              {({ isActive }) => (
-                <>
-                  {isActive && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute inset-x-6 top-0 h-0.5 rounded-full bg-brand"
-                    />
-                  )}
-                  {tab.icon}
-                  <span className={isActive ? "text-sm font-semibold text-brand" : "text-sm"}>
+              Sign out
+            </button>
+          </div>
+        </div>
+
+        {/*
+          The one navigation. `fixed` on a phone so it docks to the bottom edge;
+          `static` from lg so it sits in the masthead under the wordmark. It is a
+          single element either way — `position: fixed` takes it out of the
+          header's flow without needing a second copy of it.
+        */}
+        <nav
+          aria-label="Main"
+          className="fixed inset-x-0 bottom-0 z-40 border-t border-rule bg-paper/97 backdrop-blur-sm lg:static lg:inset-auto lg:z-auto lg:border-t-0 lg:border-b-0 lg:bg-transparent lg:backdrop-blur-none"
+          style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+        >
+          <div className="mx-auto flex w-full max-w-[46rem] lg:max-w-[68rem] lg:px-8">
+            {TABS.map((tab) => {
+              const current = tab.owns ? tab.owns(pathname) : pathname === tab.to;
+              return (
+                <Link
+                  key={tab.to}
+                  to={tab.to}
+                  aria-current={current ? "page" : undefined}
+                  className={`relative flex min-h-[3.25rem] flex-1 flex-col items-center justify-center gap-0.5 py-1.5 transition-colors lg:min-h-[2.25rem] lg:flex-row lg:flex-none lg:justify-start lg:gap-2 lg:rounded-xs lg:px-3 lg:py-1.5 lg:text-[0.8125rem] lg:font-medium ${
+                    current
+                      ? "text-brand lg:bg-brand-tint/80 lg:text-brand"
+                      : "text-ink-3 hover:text-ink lg:text-ink-2 lg:hover:bg-sunk/60 lg:hover:text-ink"
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`absolute inset-x-3 top-0 h-[2px] rounded-full transition-opacity lg:hidden ${
+                      current ? "bg-brand opacity-100" : "opacity-0"
+                    }`}
+                  />
+                  <Icon name={tab.icon} size={21} className="lg:h-[17px] lg:w-[17px]" />
+                  <span
+                    className={`text-[0.6875rem] tracking-[0.02em] lg:text-[0.8125rem] ${
+                      current ? "font-semibold" : "font-medium"
+                    }`}
+                  >
                     {tab.label}
                   </span>
-                </>
-              )}
-            </NavLink>
-          ))}
+                </Link>
+              );
+            })}
+          </div>
+        </nav>
+      </header>
+
+      {/* ── page ──────────────────────────────────────────────────────────────── */}
+      <main
+        id="main"
+        className="flex-1 px-4 pt-5 pb-[calc(4.5rem+env(safe-area-inset-bottom))] sm:px-6 lg:px-8 lg:pt-8 lg:pb-16"
+      >
+        <div className="mx-auto w-full max-w-[44rem] xl:max-w-[54rem]">
+          <WarmupNotice state={warmup} />
+          <Outlet />
         </div>
-      </nav>
+      </main>
     </div>
   );
 }
