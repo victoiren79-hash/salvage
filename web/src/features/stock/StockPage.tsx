@@ -458,7 +458,7 @@ function BatchLedger({
       */}
       <div
         aria-hidden="true"
-        className="hidden grid-cols-[minmax(0,1fr)_8.5rem_6.5rem_7rem_2rem] gap-x-5 border-b border-rule py-2 md:grid"
+        className="hidden grid-cols-[minmax(0,1fr)_8.5rem_6.5rem_7rem_5.5rem] gap-x-5 border-b border-rule py-2 md:grid"
       >
         <span className="eyebrow text-ink-3">Batch</span>
         <span className="eyebrow text-ink-3">Best move</span>
@@ -494,7 +494,7 @@ function BatchRow({ batch, onRemove }: { batch: ConfirmedBatch; onRemove: (batch
   const urgent = waiting >= URGENT_LOSS_RWF;
 
   return (
-    <li className="group relative grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 py-3.5 transition-colors hover:bg-surface/70 md:grid-cols-[minmax(0,1fr)_8.5rem_6.5rem_7rem_2rem] md:items-center md:gap-x-5">
+    <li className="group relative grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 py-3.5 transition-colors hover:bg-surface/70 md:grid-cols-[minmax(0,1fr)_8.5rem_6.5rem_7rem_5.5rem] md:items-center md:gap-x-5">
       {/* ── identity: stamp, then the batch described once ─────────────────── */}
       <div className="flex min-w-0 flex-col gap-1.5 md:contents">
         <div className="flex min-w-0 items-start gap-3 md:order-1">
@@ -513,7 +513,7 @@ function BatchRow({ batch, onRemove }: { batch: ConfirmedBatch; onRemove: (batch
               */}
               <Link
                 to={`/batch/${batch.batch_id}`}
-                className="group/link inline-flex items-baseline gap-1.5 rounded-xs text-ink hover:text-brand-bright"
+                className="group/link inline-flex min-h-11 items-center gap-1.5 rounded-xs text-ink hover:text-brand-bright"
               >
                 <span className="figure tabular text-[1.0625rem] font-medium">
                   {kg(batch.qty_kg)}
@@ -590,14 +590,14 @@ function BatchRow({ batch, onRemove }: { batch: ConfirmedBatch; onRemove: (batch
           <button
             type="button"
             onClick={() => onRemove(batch)}
-            className="min-h-9 rounded-xs px-2 text-[0.75rem] font-medium text-ink-3 transition-colors hover:bg-sunk hover:text-brick-ink"
+            className="min-h-11 rounded-xs px-2 text-[0.75rem] font-medium text-ink-3 transition-colors hover:bg-sunk hover:text-brick-ink"
           >
             Remove
           </button>
           <Link
             to={`/batch/${batch.batch_id}`}
             aria-label={`Open the decision for ${kg(batch.qty_kg)} of tomatoes`}
-            className="flex h-9 w-9 items-center justify-center rounded-xs text-ink-3 transition-colors hover:bg-sunk hover:text-brand"
+            className="flex h-11 w-11 items-center justify-center rounded-xs text-ink-3 transition-colors hover:bg-sunk hover:text-brand"
           >
             <Icon name="chevron-right" size={16} />
           </Link>
@@ -610,14 +610,14 @@ function BatchRow({ batch, onRemove }: { batch: ConfirmedBatch; onRemove: (batch
           type="button"
           onClick={() => onRemove(batch)}
           aria-label={`Remove the batch of ${kg(batch.qty_kg)}`}
-          className="flex h-8 w-8 items-center justify-center rounded-xs text-ink-3 opacity-0 transition-[opacity,background-color,color] hover:bg-brick-tint hover:text-brick-ink focus-visible:opacity-100 group-hover:opacity-100"
+          className="flex h-11 w-11 items-center justify-center rounded-xs text-ink-3 opacity-0 transition-[opacity,background-color,color] hover:bg-brick-tint hover:text-brick-ink focus-visible:opacity-100 group-hover:opacity-100"
         >
           <Icon name="trash" size={15} />
         </button>
         <Link
           to={`/batch/${batch.batch_id}`}
           aria-label={`Open the decision for ${kg(batch.qty_kg)} of tomatoes`}
-          className="flex h-8 w-8 items-center justify-center rounded-xs text-ink-3 transition-colors hover:bg-sunk hover:text-brand"
+          className="flex h-11 w-11 items-center justify-center rounded-xs text-ink-3 transition-colors hover:bg-sunk hover:text-brand"
         >
           <Icon name="chevron-right" size={16} />
         </Link>

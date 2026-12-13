@@ -10,6 +10,7 @@ export function NotFoundPage() {
   return (
     <div className="flex flex-col gap-4 py-4">
       <EmptyState
+        as="h1"
         icon="info"
         title="Page not found"
         body="That link does not exist. It may have been mistyped, or the page may have moved."

@@ -88,7 +88,7 @@ export function OptionRow({
           <button
             type="button"
             onClick={() => onChoose(option.strategy)}
-            className="min-h-9 rounded-xs border border-rule-strong bg-surface px-2.5 text-[0.75rem] font-medium text-ink transition-colors hover:border-ink hover:bg-sunk/60"
+            className="min-h-11 rounded-xs border border-rule-strong bg-surface px-3 text-[0.75rem] font-medium text-ink transition-colors hover:border-ink hover:bg-sunk/60"
           >
             Choose
           </button>

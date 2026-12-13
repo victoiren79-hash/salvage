@@ -228,7 +228,7 @@ export function RecommendationPage() {
       <section className="flex flex-col gap-4">
         <Link
           to="/stock"
-          className="inline-flex w-fit items-center gap-1.5 text-[0.8125rem] font-medium text-ink-2 underline decoration-rule-strong underline-offset-[5px] transition-colors hover:text-brand"
+          className="inline-flex min-h-11 w-fit items-center gap-1.5 text-[0.8125rem] font-medium text-ink-2 underline decoration-rule-strong underline-offset-[5px] transition-colors hover:text-brand"
         >
           <Icon name="arrow-left" size={15} />
           Stock
@@ -316,7 +316,7 @@ export function RecommendationPage() {
       <header className="flex flex-col gap-3 border-b border-rule pb-4">
         <Link
           to="/stock"
-          className="inline-flex w-fit items-center gap-1.5 text-[0.8125rem] font-medium text-ink-2 underline decoration-rule-strong underline-offset-[5px] transition-colors hover:text-brand"
+          className="inline-flex min-h-11 w-fit items-center gap-1.5 text-[0.8125rem] font-medium text-ink-2 underline decoration-rule-strong underline-offset-[5px] transition-colors hover:text-brand"
         >
           <Icon name="arrow-left" size={15} />
           Stock

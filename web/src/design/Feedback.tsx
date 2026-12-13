@@ -87,19 +87,29 @@ export function EmptyState({
   title,
   body,
   action,
+  as = "h2",
 }: {
   icon: IconName;
   title: ReactNode;
   body: ReactNode;
   action?: ReactNode;
+  /**
+   * The heading level for the title. A section inside a page is an `h2`; a whole
+   * screen that has no other heading — the 404 — must be an `h1`, or the page has
+   * no level-one heading at all and a screen reader sees a document with no title.
+   */
+  as?: "h1" | "h2";
 }) {
+  const Heading = as;
   return (
     <div className="flex flex-col items-start gap-3 border border-dashed border-rule-strong bg-transparent px-5 py-8 sm:px-7">
       <span className="flex h-10 w-10 items-center justify-center rounded-xs border border-rule bg-surface text-ink-2">
         <Icon name={icon} size={20} />
       </span>
       <div className="max-w-[44ch]">
-        <h2 className="font-display text-[1.1875rem] leading-tight font-semibold text-ink">{title}</h2>
+        <Heading className="font-display text-[1.1875rem] leading-tight font-semibold text-ink">
+          {title}
+        </Heading>
         <p className="mt-1 text-[0.875rem] leading-relaxed text-ink-2">{body}</p>
       </div>
       {action ? <div className="pt-1">{action}</div> : null}

@@ -9,7 +9,7 @@
 export function SimulatedTag({ className = "" }: { className?: string }) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-xs border border-amber/50 bg-amber-tint/70 px-1.5 py-[2px] text-[0.625rem] font-semibold tracking-[0.08em] uppercase text-amber-ink ${className}`}
+      className={`inline-flex items-center gap-1.5 rounded-xs border border-amber/50 bg-amber-tint/70 px-1.5 py-[2px] text-[0.6875rem] font-semibold tracking-[0.07em] uppercase text-amber-ink ${className}`}
     >
       <span aria-hidden="true" className="h-1 w-1 rounded-full bg-amber" />
       Simulated

@@ -183,8 +183,13 @@
     outline-offset: 2px;
   }
 
+  /*
+   * Range inputs: the native thumb is small on touch, and the element's own height
+   * is the whole hit area. 44px of box with the track centred inside it keeps the
+   * platform's behaviour and gives the control a real target.
+   */
   input[type="range"] {
-    height: 24px;
+    height: 44px;
     accent-color: var(--color-brand);
   }
 

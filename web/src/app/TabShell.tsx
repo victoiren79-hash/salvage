@@ -140,7 +140,7 @@ export function TabShell() {
         <div className="mx-auto flex w-full max-w-[68rem] items-center gap-4 px-4 py-2.5 sm:px-6 lg:gap-7 lg:px-8 lg:py-0">
           <Link
             to="/scan"
-            className="inline-flex shrink-0 rounded-xs lg:py-3.5"
+            className="inline-flex min-h-11 shrink-0 items-center rounded-xs lg:py-3.5"
             aria-label="Salvage, go to Scan"
           >
             <Wordmark />
@@ -196,7 +196,7 @@ export function TabShell() {
             <button
               type="button"
               onClick={signedOut}
-              className="shrink-0 rounded-xs border border-rule px-2.5 py-1.5 text-[0.75rem] font-medium text-ink-2 transition-colors hover:border-rule-strong hover:text-ink"
+              className="inline-flex min-h-11 shrink-0 items-center rounded-xs border border-rule px-2.5 text-[0.75rem] font-medium text-ink-2 transition-colors hover:border-rule-strong hover:text-ink"
             >
               Sign out
             </button>

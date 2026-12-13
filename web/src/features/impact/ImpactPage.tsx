@@ -238,8 +238,20 @@ export function ImpactPage() {
           <SimulatedTag />
         </div>
         <p className="max-w-[68ch] text-[0.8125rem] leading-relaxed text-ink-2">{modelData.headline}</p>
-        <div className="-mx-1 overflow-x-auto px-1">
-          <table className="w-full min-w-[34rem] border-collapse text-left text-[0.8125rem]">
+        {/*
+          The table scrolls horizontally on a phone rather than compressing three
+          columns into an unreadable stack. `role="region"` with a name and a
+          `tabIndex` makes the scroll box reachable by keyboard: an overflow
+          container that cannot take focus can be scrolled by touch but not by
+          keyboard, which is the usual way a "responsive table" becomes unusable.
+        */}
+        <div
+          role="region"
+          aria-label="Value of the model, in a table"
+          tabIndex={0}
+          className="-mx-1 overflow-x-auto px-1 focus-visible:outline-2 focus-visible:outline-brand-bright"
+        >
+          <table className="w-full min-w-[30rem] border-collapse text-left text-[0.8125rem]">
             <thead>
               <tr className="border-b border-rule-strong">
                 <th scope="col" className="eyebrow py-2 pr-3 text-ink-3">
@@ -310,7 +322,12 @@ export function ImpactPage() {
         <p className="max-w-[68ch] text-[0.8125rem] leading-relaxed text-ink-2">{mis.headline}</p>
 
         <p className="eyebrow mt-1 text-ink-3">Extra income vs sell-and-bin when one assumption changes</p>
-        <div className="-mx-1 overflow-x-auto px-1">
+        <div
+          role="region"
+          aria-label="Sensitivity to one changed assumption, in a table"
+          tabIndex={0}
+          className="-mx-1 overflow-x-auto px-1 focus-visible:outline-2 focus-visible:outline-brand-bright"
+        >
           <table className="w-full border-collapse text-left text-[0.8125rem]">
             <thead>
               <tr className="border-b border-rule-strong">
