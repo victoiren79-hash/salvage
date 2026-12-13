@@ -163,6 +163,34 @@ def _current_version(connection: sqlite3.Connection) -> int:
     return int(found["version"]) if found else 0
 
 
+def _columns(connection: sqlite3.Connection, table: str) -> set[str]:
+    return {row[1] for row in connection.execute(f"PRAGMA table_info({table})").fetchall()}
+
+
+def _repair_half_applied_migration_two(connection: sqlite3.Connection) -> None:
+    """Finish migration 2 on a database the *old* code left broken.
+
+    Atomicity stops new damage; it cannot undo damage already on disk. A database
+    that ran the old `migrate` and was interrupted between migration 2's two
+    statements has `photo_key` gone, `photo_jpeg` absent and version still 1, and
+    the fixed `migrate` would then fail on `DROP COLUMN photo_key` -- the same
+    crash loop, just one statement later. Tested with a real database: without this,
+    the repair script exits non-zero.
+
+    So the steps are made idempotent before they run. This is a targeted repair for
+    one shipped migration, not a general migration framework: both statements are
+    already conditional on what the table actually contains, and a database that
+    never saw the bug takes exactly the path it did before.
+    """
+    columns = _columns(connection, "batches")
+    if "photo_jpeg" in columns:
+        return  # already applied; nothing to repair
+    if "photo_key" in columns:
+        connection.execute("ALTER TABLE batches DROP COLUMN photo_key")
+    connection.execute("ALTER TABLE batches ADD COLUMN photo_jpeg BLOB")
+    connection.execute("UPDATE schema_version SET version = 2")
+
+
 def migrate(connection: sqlite3.Connection) -> None:
     """Bring the database to `SCHEMA_VERSION`, or refuse a version it does not know.
 
@@ -177,6 +205,9 @@ def migrate(connection: sqlite3.Connection) -> None:
     later start then died on `no such column: photo_key`. `transaction()` issues
     an explicit `BEGIN IMMEDIATE` / `COMMIT` / `ROLLBACK`, which SQLite treats
     as atomic for DDL.
+
+    A database the old code already broke is repaired rather than refused; see
+    `_repair_half_applied_migration_two`.
     """
     connection.row_factory = sqlite3.Row
     version = _current_version(connection)
@@ -193,6 +224,13 @@ def migrate(connection: sqlite3.Connection) -> None:
 
     for target, statements in _MIGRATIONS:
         if target <= version:
+            continue
+        if target == 2:
+            # Idempotent, so a half-applied migration 2 from the old build is
+            # finished instead of crashing on the already-dropped column.
+            with transaction(connection):
+                _repair_half_applied_migration_two(connection)
+            version = 2
             continue
         # The version bump is the last statement in the same transaction, so a
         # database can never claim a migration it only partly applied.

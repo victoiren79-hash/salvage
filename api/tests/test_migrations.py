@@ -115,6 +115,79 @@ class TestFreshAndForwardMigrations:
         again.close()
 
 
+class TestAnAlreadyBrokenDatabaseIsRepaired:
+    """Atomicity stops new damage; it must also cope with damage already on disk.
+
+    A deployment running the *old* code could already have left a database with
+    `photo_key` dropped, `photo_jpeg` absent and version still 1. Making migrations
+    atomic does not undo that, and the naive fix would fail on the second-start
+    attempt to drop a column that is already gone -- the same crash loop, one
+    statement later. This class reproduces that exact state.
+    """
+
+    @staticmethod
+    def _damaged(tmp_path) -> Path:
+        """A database as the old code left it: mig 1 applied, mig 2 half done, v1."""
+        path = tmp_path / "damaged.db"
+        connection = db.connect(path)
+        with db.transaction(connection):
+            connection.execute("CREATE TABLE schema_version (version INTEGER NOT NULL)")
+            connection.execute("INSERT INTO schema_version (version) VALUES (0)")
+            for statement in db._MIGRATIONS[0][1]:
+                connection.execute(statement)
+            # Only migration 2's *first* statement ran, as an interrupted old run did.
+            connection.execute(db._MIGRATIONS[1][1][0])
+            connection.execute("UPDATE schema_version SET version = 1")
+        connection.close()
+        return path
+
+    def test_the_damage_is_what_the_audit_described(self, tmp_path):
+        path = self._damaged(tmp_path)
+        connection = db.connect(path)
+        columns = _table_columns(connection, "batches")
+        assert "photo_key" not in columns, "the old code dropped it before failing"
+        assert "photo_jpeg" not in columns, "and never added the replacement"
+        assert _version(connection) == 1, "while the version still claimed 1"
+        connection.close()
+
+    def test_migrate_repairs_it_instead_of_crashing(self, tmp_path):
+        path = self._damaged(tmp_path)
+        connection = db.connect(path)
+        db.migrate(connection)  # the old build raised OperationalError here
+        assert _version(connection) == db.SCHEMA_VERSION
+        assert "photo_jpeg" in _table_columns(connection, "batches")
+        connection.close()
+
+    def test_a_second_start_after_the_repair_is_a_no_op(self, tmp_path):
+        path = self._damaged(tmp_path)
+        first = db.connect(path)
+        db.migrate(first)
+        first.close()
+        second = db.connect(path)
+        db.migrate(second)
+        assert _version(second) == db.SCHEMA_VERSION
+        second.close()
+
+    def test_existing_rows_survive_the_repair(self, tmp_path):
+        """The repair must not lose data while fixing the schema."""
+        path = self._damaged(tmp_path)
+        connection = db.connect(path)
+        connection.execute(
+            "INSERT INTO vendors (vendor_id, name, token_hash, created_at) VALUES ('v_1', 'kept', 'h', '2026-12-13')"
+        )
+        connection.execute(
+            "INSERT INTO batches (batch_id, vendor_id, qty_kg, mold_flag, created_on, source) "
+            "VALUES ('b_001', 'v_1', 5, 0, '2026-12-13', 'manual')"
+        )
+        connection.close()
+
+        repaired = db.connect(path)
+        db.migrate(repaired)
+        assert repaired.execute("SELECT name FROM vendors WHERE vendor_id='v_1'").fetchone()["name"] == "kept"
+        assert repaired.execute("SELECT qty_kg FROM batches WHERE batch_id='b_001'").fetchone()["qty_kg"] == 5
+        repaired.close()
+
+
 class TestAFailedMigrationChangesNothing:
     """A migration that fails partway must leave the database exactly as it was.
 
@@ -126,30 +199,40 @@ class TestAFailedMigrationChangesNothing:
     """
 
     @staticmethod
-    def _interrupted(tmp_path, monkeypatch, *, first: str, second: str, version: int = 2):
-        """Run `migrate` with a two-statement migration whose second statement fails."""
+    def _interrupted(tmp_path, monkeypatch, *, fail_after: str):
+        """Run `migrate` with migration 2 failing right after `fail_after` has run.
+
+        Migration 2 is now the idempotent repair function rather than two entries in
+        `_MIGRATIONS`, so the failure is injected by wrapping that function: it runs
+        the real first statement, then raises, exactly as an interrupted old run did.
+        The statements are not mocked; a real database is left in the real
+        intermediate state.
+        """
         path = tmp_path / "interrupted.db"
         _at_version_one(path)
-        failing = (version, [first, f"THIS IS NOT VALID SQL AS OF {second}"])
-        # Keep every later migration, so a successful retry still reaches the
-        # current version; only the injected one is broken.
-        monkeypatch.setattr(db, "_MIGRATIONS", [db._MIGRATIONS[0], failing, *db._MIGRATIONS[2:]])
+        real_repair = db._repair_half_applied_migration_two
+
+        def interrupted(connection):
+            connection.execute(fail_after)  # the statement that did commit before the crash
+            raise sqlite3.OperationalError("simulated crash after the first statement")
+
+        monkeypatch.setattr(db, "_repair_half_applied_migration_two", interrupted)
         connection = db.connect(path)
         with pytest.raises(sqlite3.OperationalError):
             db.migrate(connection)
         connection.close()
+        monkeypatch.setattr(db, "_repair_half_applied_migration_two", real_repair)
         return path
 
     def test_failing_after_the_first_statement_rolls_the_whole_migration_back(self, tmp_path, monkeypatch):
-        """The audit's exact shape: DROP succeeds, ADD never runs.
+        """The audit's exact shape: DROP succeeds, ADD never runs, and the DROP is undone.
 
         With per-statement autocommit the drop survived and the database was
-        unusable afterwards. The drop below is the real one from migration 2.
+        unusable afterwards.
         """
         drop = db._MIGRATIONS[1][1][0]
         assert "DROP COLUMN photo_key" in drop
-        path = self._interrupted(tmp_path, monkeypatch, first=drop, second="ADD COLUMN photo_jpeg BLOB")
-        monkeypatch.undo()
+        path = self._interrupted(tmp_path, monkeypatch, fail_after=drop)
 
         check = db.connect(path)
         assert _version(check) == 1, "the version must not claim a migration that did not finish"
@@ -160,9 +243,7 @@ class TestAFailedMigrationChangesNothing:
 
     def test_retrying_after_a_failure_succeeds(self, tmp_path, monkeypatch):
         """Rollback is only half the story: the next start must be able to finish."""
-        drop = db._MIGRATIONS[1][1][0]
-        path = self._interrupted(tmp_path, monkeypatch, first=drop, second="ADD COLUMN photo_jpeg BLOB")
-        monkeypatch.undo()
+        path = self._interrupted(tmp_path, monkeypatch, fail_after=db._MIGRATIONS[1][1][0])
 
         retry = db.connect(path)
         db.migrate(retry)  # must not fail on a half-applied schema
@@ -174,12 +255,17 @@ class TestAFailedMigrationChangesNothing:
         """A rolled-back migration must not poison the connection for later use."""
         path = tmp_path / "state.db"
         _at_version_one(path)
-        failing = (2, ["ALTER TABLE batches DROP COLUMN photo_key", "THIS IS NOT VALID SQL"])
-        monkeypatch.setattr(db, "_MIGRATIONS", [db._MIGRATIONS[0], failing, *db._MIGRATIONS[2:]])
+        real_repair = db._repair_half_applied_migration_two
+
+        def interrupted(connection):
+            connection.execute("ALTER TABLE batches DROP COLUMN photo_key")
+            raise sqlite3.OperationalError("simulated crash")
+
+        monkeypatch.setattr(db, "_repair_half_applied_migration_two", interrupted)
         connection = db.connect(path)
         with pytest.raises(sqlite3.OperationalError):
             db.migrate(connection)
-        monkeypatch.undo()
+        monkeypatch.setattr(db, "_repair_half_applied_migration_two", real_repair)
         assert not connection.in_transaction
         assert connection.execute("SELECT version FROM schema_version").fetchone()["version"] == 1
         connection.close()
