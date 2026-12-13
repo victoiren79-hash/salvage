@@ -211,9 +211,9 @@ export function Definition({
     serious: "text-brick-ink",
   } as const;
   return (
-    <div className="grid gap-x-3 md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
-      <dt className={`text-[0.8125rem] font-semibold ${marks[tone]}`}>{term}</dt>
-      <dd className="mt-0.5 text-[0.8125rem] leading-relaxed text-ink-2 md:mt-0">{children}</dd>
+    <div className="grid gap-x-4 gap-y-1 border-t border-rule pt-2.5 md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
+      <dt className={`text-[0.8125rem] leading-snug font-semibold ${marks[tone]}`}>{term}</dt>
+      <dd className="text-[0.8125rem] leading-relaxed text-ink-2">{children}</dd>
     </div>
   );
 }
