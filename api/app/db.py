@@ -147,7 +147,20 @@ def _current_version(connection: sqlite3.Connection) -> int:
 
 
 def migrate(connection: sqlite3.Connection) -> None:
-    """Bring the database to `SCHEMA_VERSION`, or refuse a version it does not know."""
+    """Bring the database to `SCHEMA_VERSION`, or refuse a version it does not know.
+
+    Each migration is one transaction: every statement in it, **including** the
+    version bump, commits together or not at all.
+
+    This is not decoration. The connection runs in autocommit mode
+    (`isolation_level=None`), so `with connection:` commits each statement as it
+    runs and provides no atomicity. Migration 2 is two statements; a failure
+    between them (a crash, a full disk, a killed container) left `photo_key`
+    dropped and `photo_jpeg` unadded while the version still said 1, and every
+    later start then died on `no such column: photo_key`. `transaction()` issues
+    an explicit `BEGIN IMMEDIATE` / `COMMIT` / `ROLLBACK`, which SQLite treats
+    as atomic for DDL.
+    """
     connection.row_factory = sqlite3.Row
     version = _current_version(connection)
     if version > SCHEMA_VERSION:
@@ -156,7 +169,7 @@ def migrate(connection: sqlite3.Connection) -> None:
             "run the matching application version"
         )
     if version == 0:
-        with connection:
+        with transaction(connection):
             connection.execute("CREATE TABLE schema_version (version INTEGER NOT NULL)")
             connection.execute("INSERT INTO schema_version (version) VALUES (0)")
         version = 0
@@ -164,7 +177,9 @@ def migrate(connection: sqlite3.Connection) -> None:
     for target, statements in _MIGRATIONS:
         if target <= version:
             continue
-        with connection:
+        # The version bump is the last statement in the same transaction, so a
+        # database can never claim a migration it only partly applied.
+        with transaction(connection):
             for statement in statements:
                 connection.execute(statement)
             connection.execute("UPDATE schema_version SET version = ?", (target,))
