@@ -27,7 +27,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 """Bumped whenever a migration is added to `_MIGRATIONS`."""
 
 DEFAULT_DATA_DIR = Path(__file__).resolve().parents[2] / "data"
@@ -134,6 +134,23 @@ _MIGRATIONS: list[tuple[int, list[str]]] = [
             "ALTER TABLE batches DROP COLUMN photo_key",
             "ALTER TABLE batches ADD COLUMN photo_jpeg BLOB",
         ],
+    ),
+    (
+        3,
+        # The kilograms an action was recorded against.
+        #
+        # Impact used to sum `kg_handled` from each batch's *current* quantity while
+        # the money came from the action. Correct a handled batch and the two
+        # disagreed: 40 kg handled at 13 060 RWF, corrected to 10 kg, showed "10 kg
+        # handled, 13 060 RWF". Each figure was defensible alone and the pair was
+        # nonsense. An action now carries the quantity it was valued at, and a later
+        # correction changes neither.
+        #
+        # NULL for rows written before this migration. Those actions cannot be
+        # repaired honestly -- the quantity at the time was not recorded -- so they
+        # stay NULL and the Impact totals say how many they are instead of silently
+        # counting today's weight.
+        ["ALTER TABLE actions ADD COLUMN qty_kg REAL"],
     ),
 ]
 

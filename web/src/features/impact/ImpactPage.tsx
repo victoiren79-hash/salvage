@@ -13,7 +13,7 @@ import type {
 import { ErrorState } from "../../components/ErrorState";
 import { SimulatedTag } from "../../components/SimulatedTag";
 import { SkeletonScreen } from "../../components/Skeleton";
-import { money, percent, signedPercent } from "../../lib/format";
+import { kg, money, percent, signedPercent } from "../../lib/format";
 
 /**
  * The committed simulation results, served as static JSON from /public/sim
@@ -359,6 +359,14 @@ export function ImpactPage() {
               <li key={`${entry.batch_id}-${entry.handled_at}`} className="flex justify-between gap-3 text-ink">
                 <span>
                   {entry.batch_id}: {entry.label ?? entry.strategy}
+                  {/* The weight the figure was computed for. Shown beside the value so
+                      the two obviously describe the same thing, even if the batch has
+                      been corrected since. */}
+                  {typeof entry.qty_kg === "number" ? (
+                    <span className="text-ink-muted"> ({kg(entry.qty_kg)})</span>
+                  ) : (
+                    <span className="text-ink-muted"> (weight not recorded)</span>
+                  )}
                   {/* An action recorded against a what-if price must say so: the
                       figure is an estimate at a hypothetical, not at example prices. */}
                   {entry.what_if ? (
@@ -372,6 +380,17 @@ export function ImpactPage() {
               <span>Estimated value of these actions</span>
               <span className="tabular">{money(session.data.totals.expected_recovered_rwf)}</span>
             </li>
+            <li className="flex justify-between gap-3 text-ink-muted">
+              <span>Weight covered by these actions</span>
+              <span className="tabular font-semibold text-ink">{kg(session.data.totals.kg_handled)}</span>
+            </li>
+            {(session.data.totals.actions_without_recorded_quantity ?? 0) > 0 ? (
+              <li className="text-ink-muted">
+                {session.data.totals.actions_without_recorded_quantity} earlier{" "}
+                {session.data.totals.actions_without_recorded_quantity === 1 ? "action has" : "actions have"} no
+                recorded weight, so their kilograms are not included above.
+              </li>
+            ) : null}
           </ul>
         )}
       </section>

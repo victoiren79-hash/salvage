@@ -119,6 +119,18 @@
             "description": "Expected net value of the chosen option in RWF, computed at the assumptions recorded beside it. This is the figure the vendor saw when they acted.",
             "title": "Net Value"
           },
+          "qty_kg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The batch's weight when the action was recorded. Stored with the action so a later correction to the batch cannot restate what this figure was computed for. Null only for actions recorded before schema v3.",
+            "title": "Qty Kg"
+          },
           "strategy": {
             "enum": [
               "full_price",
@@ -811,6 +823,12 @@
       },
       "ImpactTotals": {
         "properties": {
+          "actions_without_recorded_quantity": {
+            "default": 0,
+            "description": "Actions recorded before their quantity was stored (schema v3). They are counted here rather than added to `kg_handled` from today's weight, which is not what they were valued at.",
+            "title": "Actions Without Recorded Quantity",
+            "type": "integer"
+          },
           "batches_handled": {
             "title": "Batches Handled",
             "type": "integer"
@@ -828,6 +846,7 @@
             "title": "Expected Recovered Rwf"
           },
           "kg_handled": {
+            "description": "Kilograms covered by the recorded actions, using the quantity each action was recorded at. A later correction to the batch does not change it.",
             "title": "Kg Handled",
             "type": "number"
           }
@@ -2027,6 +2046,7 @@
     },
     "/impact": {
       "get": {
+        "description": "This vendor's live actions, plus the totals they add up to.\n\nBoth figures come from the **action rows**, not from today's batch rows. Each\naction keeps the kilograms and the expected value it was recorded at, so a\nlater correction to the batch changes neither. The audit found the two halves\ndisagreeing: a batch handled at 40 kg / 13 060 RWF, then corrected to 10 kg,\nwas reported as \"10 kg handled, 13 060 RWF\" -- two true numbers about\ndifferent things, presented as one.\n\nAn action recorded before this was stored (schema v3) has no quantity. Those\nare counted separately rather than filled in from today's weight, because the\nweight at the time is not known and a guess would be indistinguishable from a\nrecord.",
         "operationId": "get_impact",
         "parameters": [
           {

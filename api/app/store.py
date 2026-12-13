@@ -229,6 +229,7 @@ class Store:
         label: str | None,
         net_value: float | None,
         *,
+        qty_kg: float,
         assumptions: dict[str, float | int | str | None] | None = None,
         what_if: bool = False,
     ) -> ActOut:
@@ -240,6 +241,7 @@ class Store:
                 strategy=strategy,
                 label=label,
                 net_value=net_value if net_value is not None else 0.0,
+                qty_kg=qty_kg,
                 assumptions=dict(assumptions or {}),
                 what_if=what_if,
                 now=self.now(),

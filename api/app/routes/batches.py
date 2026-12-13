@@ -329,6 +329,9 @@ def act_on_batch(
             payload.strategy,
             label=strategy_label(payload.strategy),
             net_value=value,
+            # The weight the figure was computed for, copied here rather than read
+            # back later. A correction afterwards must not restate this action.
+            qty_kg=batch.qty_kg,
             assumptions=assumptions,
             what_if=not payload.what_if().is_nominal(),
         )

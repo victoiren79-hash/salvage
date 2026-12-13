@@ -195,9 +195,9 @@ class TestOneActionPerBatchUnderConcurrency:
         store = demo_store()
         batch = store.get("b_002")
         assert batch is not None
-        store.mark_handled(batch, "discount_20", "Discount 20% and sell", 100.0)
+        store.mark_handled(batch, "discount_20", "Discount 20% and sell", 100.0, qty_kg=batch.qty_kg)
         with pytest.raises(BatchAlreadyHandled):
-            store.mark_handled(batch, "compost", "Compost", 10.0)
+            store.mark_handled(batch, "compost", "Compost", 10.0, qty_kg=batch.qty_kg)
         assert len(store.ledger()) == 1
 
 

@@ -321,6 +321,7 @@ def record_action(
     strategy: str,
     label: str | None,
     net_value: float,
+    qty_kg: float,
     assumptions: dict,
     what_if: bool,
     now: datetime,
@@ -329,6 +330,10 @@ def record_action(
 
     The check and the insert are in one `BEGIN IMMEDIATE` transaction, so two
     requests that both pass a route-level check cannot both insert.
+
+    `qty_kg` is the batch's weight **at the moment of the action**, copied from the
+    row inside this transaction. It is stored rather than read back later because a
+    correction must not rewrite history: the value was computed for that weight.
     """
     with transaction(connection):
         row = _scoped(connection, vendor_id, batch_id)
@@ -340,9 +345,9 @@ def record_action(
         )
         cursor = connection.execute(
             """
-            INSERT INTO actions (batch_id, vendor_id, strategy, label, net_value, handled_at,
+            INSERT INTO actions (batch_id, vendor_id, strategy, label, net_value, qty_kg, handled_at,
                                  assumptions, what_if, reversed)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
             """,
             (
                 batch_id,
@@ -350,6 +355,7 @@ def record_action(
                 strategy,
                 label,
                 net_value,
+                qty_kg,
                 now.isoformat(),
                 json.dumps(assumptions, ensure_ascii=False),
                 int(what_if),
@@ -373,6 +379,7 @@ def _row_to_action(row: sqlite3.Row) -> dict:
         "strategy": row["strategy"],
         "label": row["label"],
         "net_value": row["net_value"],
+        "qty_kg": row["qty_kg"],
         "handled_at": row["handled_at"],
         "assumptions_used": json.loads(row["assumptions"]),
         "what_if": bool(row["what_if"]),

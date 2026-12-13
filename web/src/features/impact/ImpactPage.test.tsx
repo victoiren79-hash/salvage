@@ -596,3 +596,80 @@ describe("Impact screen: recorded actions and what is not measured", () => {
     expect(within(key).getByText(/not a measure of waste the app has prevented/i)).toBeVisible();
   });
 });
+
+/**
+ * The session ledger must be internally consistent: one quantity per value.
+ *
+ * The audit found Impact summing kilograms from today's batch rows while summing
+ * money from the recorded actions. Correct a handled batch from 40 kg to 10 kg and
+ * the card read "10 kg handled, 13 060 RWF" -- two true numbers about different
+ * things. Each action now carries the weight it was recorded at, and the card says
+ * which weight a figure belongs to.
+ */
+describe("Impact: one quantity per recorded value", () => {
+  const corrected: Impact = {
+    ...emptyLedger,
+    totals: {
+      batches_handled: 1,
+      kg_handled: 40,
+      expected_recovered_rwf: 13_060,
+      actions_without_recorded_quantity: 0,
+    },
+    session_ledger: [
+      {
+        batch_id: "b_001",
+        strategy: "processor",
+        label: "Sell to the processor",
+        net_value: 13_060,
+        // The batch is now 10 kg; the action was valued at 40 kg and says so.
+        qty_kg: 40,
+        handled_at: "2026-12-13T09:00:00Z",
+        assumptions_used: {},
+        what_if: false,
+      },
+    ],
+  };
+
+  it("shows the weight the figure was computed for, beside the figure", async () => {
+    await renderImpact({ impact: corrected });
+    const row = (await screen.findByText(/Sell to the processor/)).closest("li") as HTMLElement;
+    expect(within(row).getByText("13 060 RWF")).toBeVisible();
+    expect(row.textContent).toContain("40 kg");
+  });
+
+  it("states the total weight from the actions, not from today's batches", async () => {
+    await renderImpact({ impact: corrected });
+    await screen.findByText(/Weight covered by these actions/);
+    const label = screen.getByText("Weight covered by these actions");
+    expect(label.parentElement?.textContent).toContain("40 kg");
+  });
+
+  it("says so when an older action has no recorded weight, instead of guessing", async () => {
+    const legacy: Impact = {
+      ...emptyLedger,
+      totals: {
+        batches_handled: 1,
+        kg_handled: 0,
+        expected_recovered_rwf: 13_060,
+        actions_without_recorded_quantity: 1,
+      },
+      session_ledger: [
+        {
+          batch_id: "b_001",
+          strategy: "processor",
+          label: "Sell to the processor",
+          net_value: 13_060,
+          qty_kg: null,
+          handled_at: "2026-12-13T09:00:00Z",
+          assumptions_used: {},
+          what_if: false,
+        },
+      ],
+    };
+    await renderImpact({ impact: legacy });
+    const row = (await screen.findByText(/Sell to the processor/)).closest("li") as HTMLElement;
+    expect(row.textContent).toContain("weight not recorded");
+    expect(await screen.findByText(/no recorded weight/i)).toBeVisible();
+    expect(screen.queryByText(/10 kg/)).toBeNull();
+  });
+});

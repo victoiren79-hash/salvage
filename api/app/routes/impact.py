@@ -18,18 +18,30 @@ router = APIRouter(tags=["impact"])
     ),
 )
 def get_impact(store: Store = Depends(get_store)) -> ImpactOut:
-    # This vendor's live actions, plus the batches they were recorded on. Both are
-    # scoped by the authenticated vendor, so the totals describe one vendor's work.
-    handled = [batch for batch in store.list_sorted() if batch.handled]
+    """This vendor's live actions, plus the totals they add up to.
+
+    Both figures come from the **action rows**, not from today's batch rows. Each
+    action keeps the kilograms and the expected value it was recorded at, so a
+    later correction to the batch changes neither. The audit found the two halves
+    disagreeing: a batch handled at 40 kg / 13 060 RWF, then corrected to 10 kg,
+    was reported as "10 kg handled, 13 060 RWF" -- two true numbers about
+    different things, presented as one.
+
+    An action recorded before this was stored (schema v3) has no quantity. Those
+    are counted separately rather than filled in from today's weight, because the
+    weight at the time is not known and a guess would be indistinguishable from a
+    record.
+    """
     ledger: list[ActOut] = store.ledger()
+    recorded_kg = sum(entry.qty_kg for entry in ledger if entry.qty_kg is not None)
+    unrecorded = sum(1 for entry in ledger if entry.qty_kg is None)
     return ImpactOut(
         headline=None,
         totals=ImpactTotals(
-            batches_handled=len(handled),
-            kg_handled=round(sum(batch.qty_kg for batch in handled), 2),
-            expected_recovered_rwf=round(
-                sum(entry.net_value or 0.0 for entry in ledger), 2
-            ),
+            batches_handled=len(ledger),
+            kg_handled=round(recorded_kg, 2),
+            expected_recovered_rwf=round(sum(entry.net_value or 0.0 for entry in ledger), 2),
+            actions_without_recorded_quantity=unrecorded,
         ),
         session_ledger=ledger,
     )

@@ -52,19 +52,40 @@ class TestFreshAndForwardMigrations:
         }
         connection.close()
 
-    def test_version_one_migrates_to_version_two(self, tmp_path):
-        """The real upgrade path: photo_key goes, photo_jpeg arrives."""
+    def test_version_one_migrates_all_the_way_to_current(self, tmp_path):
+        """The real upgrade path: photo_key goes, photo_jpeg arrives, actions gain a quantity."""
         path = tmp_path / "v1.db"
         _at_version_one(path)
 
         connection = db.connect(path)
         assert "photo_key" in _table_columns(connection, "batches")
         db.migrate(connection)
-        assert _version(connection) == 2
+        assert _version(connection) == db.SCHEMA_VERSION
         columns = _table_columns(connection, "batches")
         assert "photo_key" not in columns
         assert "photo_jpeg" in columns
+        assert "qty_kg" in _table_columns(connection, "actions")
         connection.close()
+
+    def test_a_version_two_database_is_brought_forward(self, tmp_path):
+        """A database deployed during the previous release must not need a rebuild."""
+        path = tmp_path / "v2only.db"
+        _at_version_one(path)
+        # Apply migrations 1 and 2 only, as the previous release did.
+        connection = db.connect(path)
+        with db.transaction(connection):
+            for statement in db._MIGRATIONS[1][1]:
+                connection.execute(statement)
+            connection.execute("UPDATE schema_version SET version = 2")
+        assert _version(connection) == 2
+        connection.close()
+
+        upgraded = db.connect(path)
+        db.migrate(upgraded)
+        assert _version(upgraded) == db.SCHEMA_VERSION
+        assert "qty_kg" in _table_columns(upgraded, "actions")
+        # The old actions keep NULL: their weight at the time was never recorded.
+        upgraded.close()
 
     def test_a_completed_migration_is_not_run_again(self, tmp_path):
         """A second startup must not re-run migration 2 and fail on the dropped column."""
@@ -89,7 +110,7 @@ class TestFreshAndForwardMigrations:
 
         again = db.connect(path)
         db.migrate(again)
-        assert _version(again) == 2
+        assert _version(again) == db.SCHEMA_VERSION
         assert again.execute("SELECT name FROM vendors WHERE vendor_id = 'v_1'").fetchone()["name"] == "kept"
         again.close()
 
@@ -110,7 +131,9 @@ class TestAFailedMigrationChangesNothing:
         path = tmp_path / "interrupted.db"
         _at_version_one(path)
         failing = (version, [first, f"THIS IS NOT VALID SQL AS OF {second}"])
-        monkeypatch.setattr(db, "_MIGRATIONS", [db._MIGRATIONS[0], failing])
+        # Keep every later migration, so a successful retry still reaches the
+        # current version; only the injected one is broken.
+        monkeypatch.setattr(db, "_MIGRATIONS", [db._MIGRATIONS[0], failing, *db._MIGRATIONS[2:]])
         connection = db.connect(path)
         with pytest.raises(sqlite3.OperationalError):
             db.migrate(connection)
@@ -143,7 +166,7 @@ class TestAFailedMigrationChangesNothing:
 
         retry = db.connect(path)
         db.migrate(retry)  # must not fail on a half-applied schema
-        assert _version(retry) == 2
+        assert _version(retry) == db.SCHEMA_VERSION
         assert "photo_jpeg" in _table_columns(retry, "batches")
         retry.close()
 
@@ -152,7 +175,7 @@ class TestAFailedMigrationChangesNothing:
         path = tmp_path / "state.db"
         _at_version_one(path)
         failing = (2, ["ALTER TABLE batches DROP COLUMN photo_key", "THIS IS NOT VALID SQL"])
-        monkeypatch.setattr(db, "_MIGRATIONS", [db._MIGRATIONS[0], failing])
+        monkeypatch.setattr(db, "_MIGRATIONS", [db._MIGRATIONS[0], failing, *db._MIGRATIONS[2:]])
         connection = db.connect(path)
         with pytest.raises(sqlite3.OperationalError):
             db.migrate(connection)

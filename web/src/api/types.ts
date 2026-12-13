@@ -115,6 +115,12 @@ export interface Act {
   strategy: Strategy;
   label: string | null;
   net_value: number | null;
+  /**
+   * The batch's weight when the action was recorded. Frozen with the action, so a
+   * later correction to the batch cannot restate what this figure was computed for.
+   * Null only for actions recorded before schema v3.
+   */
+  qty_kg?: number | null;
   handled_at: string;
   /**
    * The economic parameters this action was valued at, including the what-if
@@ -130,8 +136,18 @@ export interface Impact {
   headline: SimHeadline | null;
   totals: {
     batches_handled: number;
+    /**
+     * Kilograms covered by the recorded actions, at the quantity each was recorded
+     * at. Not today's batch weights: a correction changes the batch, not history.
+     */
     kg_handled: number;
     expected_recovered_rwf: number | null;
+    /**
+     * Actions recorded before their quantity was stored. Counted separately rather
+     * than added to `kg_handled` from today's weight, which is not what they were
+     * valued at.
+     */
+    actions_without_recorded_quantity?: number;
   };
   session_ledger: Act[];
 }

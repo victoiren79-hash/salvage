@@ -331,6 +331,14 @@ class ActOut(BaseModel):
             "recorded beside it. This is the figure the vendor saw when they acted."
         ),
     )
+    qty_kg: float | None = Field(
+        default=None,
+        description=(
+            "The batch's weight when the action was recorded. Stored with the action so a "
+            "later correction to the batch cannot restate what this figure was computed for. "
+            "Null only for actions recorded before schema v3."
+        ),
+    )
     handled_at: datetime
     assumptions_used: dict[str, float | int | str | None] = Field(
         default_factory=dict,
@@ -387,9 +395,22 @@ class BatchHistoryOut(BaseModel):
 
 class ImpactTotals(BaseModel):
     batches_handled: int
-    kg_handled: float
+    kg_handled: float = Field(
+        description=(
+            "Kilograms covered by the recorded actions, using the quantity each action was "
+            "recorded at. A later correction to the batch does not change it."
+        )
+    )
     expected_recovered_rwf: float | None = Field(
         default=None, description="Sum of the chosen options' expected net values."
+    )
+    actions_without_recorded_quantity: int = Field(
+        default=0,
+        description=(
+            "Actions recorded before their quantity was stored (schema v3). They are counted "
+            "here rather than added to `kg_handled` from today's weight, which is not what "
+            "they were valued at."
+        ),
     )
 
 
