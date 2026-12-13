@@ -6,8 +6,10 @@ from collections.abc import Iterator
 from fastapi import APIRouter, Depends, Query, Request, Response
 
 from .. import db
+from ..auth import Vendor, current_vendor
 from ..config import Config
 from ..errors import api_error
+from ..inference import ImageTooLargeError, InferenceError
 from ..schemas import (
     ActIn,
     ActOut,
@@ -26,10 +28,8 @@ from ..service import (
     strategy_label,
     value_at,
 )
-from ..inference import ImageTooLargeError, InferenceError
-from ..thumbnails import decode_data_url, make_thumbnail
-from ..auth import Vendor, current_vendor
 from ..store import Batch, BatchAlreadyHandled, BatchNotFound, BatchRemoved, Store
+from ..thumbnails import decode_data_url, make_thumbnail
 from . import error_responses
 
 router = APIRouter(prefix="/batches", tags=["batches"])

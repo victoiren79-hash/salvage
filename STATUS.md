@@ -1,10 +1,7 @@
 # STATUS
 
-Last updated: 2026-12-11 (build session; the simulation was corrected and all
-of its outputs regenerated the same day, the Impact screen's labels were
-audited against their calculations, a batch from the photo check was made to
-enter stock only on the vendor's confirmed condition, and the Impact screen was
-made to say that its figures describe an earlier design, not that workflow).
+Last updated: 2026-12-13 (post-audit functional remediation: nine defects fixed in
+seven commits, each with a regression test that fails against the old code).
 This file records what is done, what is blocked, and what is next, plus the
 decisions worth knowing.
 
@@ -13,7 +10,7 @@ decisions worth knowing.
 - **Repo and config.** `config/assumptions.json`, `buyers.json`, `prices.json`
   are the single source of truth; the engine, API, UI assumptions sheet and
   simulation all read the same values.
-- **Engine** (`engine/`, 129 tests, mypy strict, ruff clean): stage dynamics,
+- **Engine** (`engine/`, 148 tests, mypy strict, ruff clean): stage dynamics,
   sell-through, retail/processor/feed/compost value functions, safety gating,
   ranking, template-only explanations, cost of waiting, break-even bisection.
   Pure stdlib; a test asserts no web/ML/numeric imports.
@@ -26,13 +23,13 @@ decisions worth knowing.
   colour-histogram baseline, ONNX export (0.38 MB, verified against PyTorch).
   Test accuracy 44.8% vs 13.6% baseline on the held-out January batch; per-class
   recall 81% / 52% / 35%. Artifacts committed.
-- **API** (`api/`, 71 tests): `/scan` (ONNX), `/batches` sorted by RWF at risk,
+- **API** (`api/`, 361 tests, ruff and mypy clean): `/scan` (ONNX), `/batches` sorted by RWF at risk,
   `/recommendation` with what-if parameters, `/act`, `/impact`, `/config`,
   `/demo/reset`, live `/simulate`. One error shape; committed `openapi.json`
   with a drift test. `/batches` refuses a photo check's estimate that arrives
   without the vendor's `confirmed_stage` (422 `batch_unconfirmed`), and so do
   `/recommendation` and `/act` for a stored batch with no confirmation.
-- **Simulation** (`sim/`, 44 tests): three arms on the same stock, classifier
+- **Simulation** (`sim/`, 46 tests): three arms on the same stock, classifier
   bootstrap from the real confusion matrix, sensitivity, misspecification,
   value-of-model. Every open batch is offered again each day. `sim/out/*.json`
   regenerated (a repeat run reproduces them byte for byte) and mirrored to
@@ -40,7 +37,7 @@ decisions worth knowing.
   workflow it simulates (`design`): the earlier design, with the engine on the
   photo check's probabilities and no vendor. The generated sentences name that
   design, never the app.
-- **Frontend** (`web/`, 59 tests, build and typecheck clean): Scan, Stock,
+- **Frontend** (`web/`, 125 tests, build and typecheck clean): Scan, Stock,
   Recommendation and Impact fully wired to the API, with empty, loading and error
   states, 48px targets, AA-safe palette, safe-area padding. The Impact screen's
   labels and figures are pinned by 31 tests that render it against the committed
@@ -63,6 +60,30 @@ decisions worth knowing.
   390×844: no tap target under 44px, no horizontal overflow. Dockerfile,
   render.yaml, vercel.json, CORS env, /health warm-up ping and `docs/deploy.md`.
 - **Demo script** with every number checked against the live app.
+- **Post-audit reliability fixes** (2026-12-13). An independent audit reproduced
+  nine defects; each is fixed with a regression test that fails against the code
+  as it was:
+  1. **Migrations are atomic.** `migrate` used `with connection:` on an autocommit
+     connection, so migration 2's `DROP COLUMN` committed on its own. A failure
+     before the `ADD COLUMN` left the database unusable on every later start.
+  2. **A batch that cannot be read is an error, not a wait.** The recommendation
+     screen showed its skeleton forever for a nonexistent or another stall's id.
+  3. **Abuse limits.** Registration and scanning are rate-limited per client, and
+     a request body over `SALVAGE_MAX_BODY_BYTES` is refused before parsing.
+  4. **Inference is off the event loop.** One 39.7 MP photo held `/health` for
+     543 ms; it now holds it for 19 ms.
+  5. **Impact keeps one quantity per value.** An action stores the weight it was
+     recorded at, so correcting a handled batch no longer reports 10 kg beside a
+     value computed for 40 kg.
+  6. **Serving preprocessing matches evaluation.** It scaled the long side where
+     training scaled the short side, distorting every non-square photo.
+  7. **EXIF orientation is applied**, once, for both the scanner and the
+     thumbnail.
+  8. **The warm-up banner clears** when the server returns, instead of latching.
+  9. **Vendor names** are whitespace-normalised and refuse control characters and
+     bidi overrides.
+  Ruff and mypy are now clean on the API (mypy was reporting 17 errors, 7 of them
+  a path configuration problem and 8 genuine).
 
 ## Decisions worth knowing
 

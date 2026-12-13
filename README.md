@@ -320,6 +320,11 @@ the archive's SHA-256 before extracting anything.
 - No marketplace, no multi-produce support, no offline mode, no payment or
   sale-confirmation flow: the app records an expected value, never what a buyer
   actually paid. Those are listed under what we would build next.
+- **Abuse limits are per process, not distributed.** Registration and scanning are
+  rate-limited per client, and request bodies are capped, but the counters live in
+  one process's memory. Run two API workers and the effective limit doubles; put a
+  real limit at the reverse proxy for a public deployment. `X-Forwarded-For` is
+  ignored unless `SALVAGE_TRUSTED_PROXIES` names your proxy. See `docs/deploy.md`.
 
 ## The honesty rules, in the build
 
