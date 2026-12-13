@@ -458,7 +458,7 @@ function BatchLedger({
       */}
       <div
         aria-hidden="true"
-        className="hidden grid-cols-[minmax(0,1fr)_8.5rem_6.5rem_7rem_5.5rem] gap-x-5 border-b border-rule py-2 md:grid"
+        className="hidden grid-cols-[minmax(0,1fr)_8.5rem_6.5rem_7rem_6rem] gap-x-5 border-b border-rule py-2 md:grid"
       >
         <span className="eyebrow text-ink-3">Batch</span>
         <span className="eyebrow text-ink-3">Best move</span>
@@ -494,7 +494,13 @@ function BatchRow({ batch, onRemove }: { batch: ConfirmedBatch; onRemove: (batch
   const urgent = waiting >= URGENT_LOSS_RWF;
 
   return (
-    <li className="group relative grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 py-3.5 transition-colors hover:bg-surface/70 md:grid-cols-[minmax(0,1fr)_8.5rem_6.5rem_7rem_5.5rem] md:items-center md:gap-x-5">
+    <li className="group relative grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 py-3.5 transition-colors hover:bg-surface/70 md:grid-cols-[minmax(0,1fr)_8.5rem_6.5rem_7rem_6rem] md:items-center md:gap-x-5">
+      {/*
+        The action column is 6rem, not 5.5rem: it holds two 44px targets with a 2px
+        gap, which is 90px, and a 5.5rem (88px) track made flex shrink both to 43px.
+        Sizing the track to the content is what keeps the 44px target the pass was
+        supposed to guarantee.
+      */}
       {/* ── identity: stamp, then the batch described once ─────────────────── */}
       <div className="flex min-w-0 flex-col gap-1.5 md:contents">
         <div className="flex min-w-0 items-start gap-3 md:order-1">
