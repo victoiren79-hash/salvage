@@ -21,7 +21,7 @@ from .errors import (
 )
 from .inference import PhotoClassifier
 from .ratelimit import BodySizeLimit
-from .routes import batches, config, demo, health, impact, scan, simulate, vendors
+from .routes import batches, config, demo, health, impact, model_card, scan, simulate, vendors
 from .seed_loader import load_seed
 
 DEFAULT_CORS_ORIGINS = ("http://localhost:5173", "http://127.0.0.1:5173")
@@ -89,12 +89,21 @@ def create_app(*, database: Path | None = None) -> FastAPI:
         }
         for entry in load_seed().get("batches", [])
     ]
+    scanning = app.state.config.assumptions.scan
     if seed_entries:
-        repository.seed_demo_batches(startup, auth.DEMO_VENDOR_ID, seed_entries, now=datetime.now(UTC))
+        repository.seed_demo_batches(
+            startup,
+            auth.DEMO_VENDOR_ID,
+            seed_entries,
+            human_check_below=scanning.human_check_below_confidence,
+            min_margin=scanning.min_margin,
+            now=datetime.now(UTC),
+        )
 
     artifacts = Path(__file__).resolve().parents[2] / "ml" / "artifacts"
     app.state.inference = PhotoClassifier.load(artifacts)
-    app.state.human_check_below = app.state.config.assumptions.human_check_below_confidence
+    app.state.human_check_below = scanning.human_check_below_confidence
+    app.state.scan_min_margin = scanning.min_margin
     app.add_middleware(
         CORSMiddleware,
         allow_origins=cors_origins(),
@@ -109,7 +118,7 @@ def create_app(*, database: Path | None = None) -> FastAPI:
     app.add_exception_handler(StarletteHTTPException, http_exception_handler)
     app.add_exception_handler(RequestValidationError, validation_exception_handler)
     app.add_exception_handler(sqlite3.Error, storage_exception_handler)
-    for module in (health, config, vendors, scan, batches, impact, simulate, demo):
+    for module in (health, config, vendors, scan, model_card, batches, impact, simulate, demo):
         app.include_router(module.router)
     # Kept open: a shared in-memory database exists only while a connection to it
     # does, so this is the anchor for the test runs that use `:memory:`.

@@ -613,6 +613,39 @@
         "title": "BreakevenOut",
         "type": "object"
       },
+      "ConfidenceTest": {
+        "description": "What the configured abstention threshold buys, as measured.\n\nThe figures are the nearest measured cut-off in `ml/artifacts/eval.json`, not an\ninterpolation: `threshold` is the cut-off they were measured at.",
+        "properties": {
+          "accuracy_on_covered": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Accuracy among the photographs it does name a stage for.",
+            "title": "Accuracy On Covered"
+          },
+          "coverage": {
+            "description": "Share of photographs the check names a stage for.",
+            "title": "Coverage",
+            "type": "number"
+          },
+          "threshold": {
+            "description": "The measured cut-off these figures are for.",
+            "title": "Threshold",
+            "type": "number"
+          }
+        },
+        "required": [
+          "threshold",
+          "coverage"
+        ],
+        "title": "ConfidenceTest",
+        "type": "object"
+      },
       "ConfigOut": {
         "description": "The exact config files the engine uses, unmodified.",
         "properties": {
@@ -858,6 +891,71 @@
         "title": "ImpactTotals",
         "type": "object"
       },
+      "ModelCardOut": {
+        "description": "What the photo check can do, and what it is not. Every figure is a measurement.",
+        "properties": {
+          "accuracy": {
+            "description": "Share of held-out photographs read correctly, all stages.",
+            "title": "Accuracy",
+            "type": "number"
+          },
+          "confidence_test": {
+            "$ref": "#/components/schemas/ConfidenceTest"
+          },
+          "model_version": {
+            "title": "Model Version",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "description": "The evaluation's own caveat about how to read the numbers.",
+            "title": "Note",
+            "type": "string"
+          },
+          "per_class": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/StagePerformance"
+            },
+            "title": "Per Class",
+            "type": "object"
+          },
+          "split": {
+            "description": "Which photographs were held out, in the evaluation's own words.",
+            "title": "Split",
+            "type": "string"
+          },
+          "statement": {
+            "description": "What the photo check is not, in the vendor's words.",
+            "title": "Statement",
+            "type": "string"
+          },
+          "test_images": {
+            "description": "Held-out photographs the measurement was taken on.",
+            "title": "Test Images",
+            "type": "integer"
+          },
+          "thresholds": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "The two abstention tests in force: the top probability and the lead over the runner-up.",
+            "title": "Thresholds",
+            "type": "object"
+          }
+        },
+        "required": [
+          "model_version",
+          "test_images",
+          "accuracy",
+          "per_class",
+          "confidence_test",
+          "thresholds",
+          "statement",
+          "split"
+        ],
+        "title": "ModelCardOut",
+        "type": "object"
+      },
       "OptionOut": {
         "properties": {
           "allowed": {
@@ -995,10 +1093,10 @@
         "type": "object"
       },
       "ScanOut": {
-        "description": "What the photo check saw. A belief over stages, not just a label.",
+        "description": "What the photo check saw. A belief over stages, and a reading only when it can defend one.",
         "properties": {
           "confidence": {
-            "description": "Probability of the top stage, 0 to 1.",
+            "description": "Probability of the most likely stage, 0 to 1. Reported with an inconclusive reading too, where it explains why no reading was given; it is never shown as the confidence of a named stage.",
             "title": "Confidence",
             "type": "number"
           },
@@ -1014,31 +1112,49 @@
             "title": "Model Version"
           },
           "needs_human_check": {
-            "description": "True when confidence is below the configured threshold. Never a guess.",
+            "description": "True when the photo check cannot name a stage confidently: either the top probability is below the configured threshold or it does not lead the runner-up by the configured margin. Never a guess.",
             "title": "Needs Human Check",
             "type": "boolean"
           },
           "note": {
-            "description": "One-line observation from a fixed lookup per stage.",
+            "description": "One-line observation, in the vendor's words.",
             "title": "Note",
+            "type": "string"
+          },
+          "reading": {
+            "description": "'reading': the model is confident and one stage clearly leads, so `top_stage` is named (still an estimate). 'inconclusive': no stage is named, `top_stage` is null, and the vendor must decide from looking at the produce.",
+            "enum": [
+              "reading",
+              "inconclusive"
+            ],
+            "title": "Reading",
             "type": "string"
           },
           "stage_probs": {
             "$ref": "#/components/schemas/StageProbs"
           },
           "top_stage": {
-            "enum": [
-              "fresh",
-              "deteriorating",
-              "severe"
+            "anyOf": [
+              {
+                "enum": [
+                  "fresh",
+                  "deteriorating",
+                  "severe"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
             ],
-            "title": "Top Stage",
-            "type": "string"
+            "description": "The stage the photo check names, or null when it cannot assess the produce confidently. Null is not an error: the vendor chooses the condition either way, and the screen says 'Unable to assess confidently' rather than guessing.",
+            "title": "Top Stage"
           }
         },
         "required": [
           "stage_probs",
           "top_stage",
+          "reading",
           "confidence",
           "needs_human_check",
           "note"
@@ -1123,6 +1239,33 @@
           "timeline"
         ],
         "title": "SimulateOut",
+        "type": "object"
+      },
+      "StagePerformance": {
+        "description": "One stage's measured performance on the held-out photographs.",
+        "properties": {
+          "precision": {
+            "description": "Share of this stage's predictions that were right.",
+            "title": "Precision",
+            "type": "number"
+          },
+          "recall": {
+            "description": "Share of this stage's photographs that were recognised.",
+            "title": "Recall",
+            "type": "number"
+          },
+          "support": {
+            "description": "Photographs of this stage in the held-out batch.",
+            "title": "Support",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "support",
+          "precision",
+          "recall"
+        ],
+        "title": "StagePerformance",
         "type": "object"
       },
       "StageProbs": {
@@ -2163,6 +2306,30 @@
           }
         },
         "summary": "Photo check: a belief over three freshness stages, or 'needs a human check'.",
+        "tags": [
+          "scan"
+        ]
+      }
+    },
+    "/scan/model": {
+      "get": {
+        "operationId": "get_model_card",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelCardOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "description": "The model's evaluation file is unreadable."
+          }
+        },
+        "summary": "What the photo check can do, measured on held-out photographs: accuracy, per-stage recall, and the rule for naming a stage. Public, because the number backs a claim.",
         "tags": [
           "scan"
         ]

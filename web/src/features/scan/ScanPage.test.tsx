@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ScanResult } from "../../api/types";
+import type { ModelCard, ScanResult } from "../../api/types";
 import { ScanPage } from "./ScanPage";
 
 /**
@@ -40,18 +40,25 @@ vi.mock("../../api/client", async (importOriginal) => {
 const SAYS_FRESH: ScanResult = {
   stage_probs: { fresh: 0.72, deteriorating: 0.21, severe: 0.07 },
   top_stage: "fresh",
+  reading: "reading",
   confidence: 0.72,
   needs_human_check: false,
-  note: "Firm, even colour, no soft spots visible.",
+  note: "Looks fresh: firm, even colour, no soft spots visible.",
   model_version: "mobilenet_v3_small-tomato-v1",
 };
 
-const IS_UNSURE: ScanResult = {
-  stage_probs: { fresh: 0.45, deteriorating: 0.35, severe: 0.2 },
-  top_stage: "fresh",
-  confidence: 0.45,
+/**
+ * The vendor's reported result, verbatim: the model's own output for a photograph
+ * of fresh, intact red tomatoes. The server now declines to name a stage, and the
+ * screen must not name one either.
+ */
+const CANNOT_TELL: ScanResult = {
+  stage_probs: { fresh: 0.248, deteriorating: 0.2918, severe: 0.4602 },
+  top_stage: null,
+  reading: "inconclusive",
+  confidence: 0.4602,
   needs_human_check: true,
-  note: "Firm, even colour, no soft spots visible. The photo is not clear enough to be sure.",
+  note: "Unable to assess confidently. Look at the produce and choose its condition yourself.",
   model_version: "mobilenet_v3_small-tomato-v1",
 };
 
@@ -70,11 +77,32 @@ function sentBatches(): Array<Record<string, unknown>> {
     .map(([, init]) => JSON.parse(init?.body as string) as Record<string, unknown>);
 }
 
-/** A server that answers `/scan` with `estimate`, and `/batches` with whatever `added` replies. */
+/** The model card the disclosure reads, with the shape of `GET /scan/model`. */
+const MODEL_CARD: ModelCard = {
+  model_version: "mobilenet_v3_small-tomato-v1",
+  test_images: 154,
+  accuracy: 0.4481,
+  per_class: {
+    fresh: { support: 21, precision: 0.4048, recall: 0.8095 },
+    deteriorating: { support: 33, precision: 0.2429, recall: 0.5152 },
+    severe: { support: 100, precision: 0.8333, recall: 0.35 },
+  },
+  confidence_test: { threshold: 0.6, coverage: 0.487, accuracy_on_covered: 0.52 },
+  thresholds: { human_check_below_confidence: 0.6, min_margin: 0.2 },
+  statement: "The photo check is a visual estimate, not a food-safety assessment.",
+  split: "January batch (held out); originals only",
+  note: "",
+};
+
+/**
+ * A server that answers `/scan` with `estimate`, `/batches` with whatever `added`
+ * replies, and `/scan/model` with the model card.
+ */
 function server(estimate: ScanResult | "unavailable", added: () => Response = () => reply(true, 201, { batch_id: "b_004" })) {
   fetchMock.mockImplementation(async (input, init) => {
     void init; // recorded by the mock for sentBatches(); the throwaway arg keeps the signature
     const url = String(input);
+    if (url.endsWith("/scan/model")) return reply(true, 200, MODEL_CARD);
     if (url.endsWith("/scan")) {
       return estimate === "unavailable" ? reply(false, 503, NO_PHOTO_CHECK) : reply(true, 200, estimate);
     }
@@ -133,9 +161,13 @@ describe("Scan screen: the estimate is shown, never chosen", () => {
     expect(within(result).getByText("Fresh")).toBeVisible();
     expect(within(result).getByRole("progressbar", { name: "How sure the AI is" })).toHaveAttribute("aria-valuenow", "72");
     expect(within(result).getByText("72%")).toBeVisible();
-    expect(result.textContent).toContain("Firm, even colour, no soft spots visible.");
+    expect(result.textContent).toContain("Looks fresh: firm, even colour, no soft spots visible.");
     expect(result.textContent).toContain("It does not decide anything until you confirm the condition below.");
-    expect(screen.getByText("The photo check is a visual estimate, not a food-safety assessment.")).toBeVisible();
+    expect(
+      screen.getByText("The photo check is a visual estimate, not a food-safety assessment.", {
+        selector: "span",
+      }),
+    ).toBeVisible();
   });
 
   it("does not take the estimate as the vendor's choice, and adds nothing until they choose", async () => {
@@ -205,29 +237,50 @@ describe("Scan screen: the estimate is shown, never chosen", () => {
   });
 });
 
-describe("Scan screen: an unsure photo check", () => {
-  it("warns clearly, and still waits for the vendor's choice", async () => {
+describe("Scan screen: the photo check cannot assess the batch", () => {
+  it("says so plainly, names no condition, and draws no stamp", async () => {
     const user = userEvent.setup();
-    server(IS_UNSURE);
+    server(CANNOT_TELL);
     vi.stubGlobal("fetch", fetchMock);
     renderScan();
     await uploadPhoto(user);
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "The AI is not sure. Look at the tomatoes and choose the condition yourself.",
+    const result = await screen.findByLabelText("Photo check result");
+    expect(within(result).getByRole("alert")).toHaveTextContent(
+      "The photo check could not assess this batch confidently.",
     );
-    expect(screen.getByLabelText("Photo check result").textContent).toContain("AI is unsure");
-    expect(screen.getByRole("button", { name: "Retake photo" })).toBeVisible();
+    // Not one of the three condition words is printed by the estimate: naming
+    // "Severely deteriorated" at 46% was the defect the vendor reported.
+    expect(result.textContent).not.toMatch(/Looks fresh|May be deteriorating|Looks severely deteriorated/);
+    expect(within(result).queryByText("Severely deteriorated")).toBeNull();
+    expect(within(result).queryByText("Fresh")).toBeNull();
+    expect(within(result).queryByRole("progressbar")).toBeNull();
+    expect(result.textContent).toContain("The photo check could not assess this batch confidently.");
+    expect(result.textContent).toContain("Look at the tomatoes yourself and choose below.");
 
+    // Nothing is pre-selected, and the retake is named for what it is.
     expect(pressed()).toEqual(["false", "false", "false"]);
     expect(addButton()).toBeDisabled();
     expect(sentBatches()).toEqual([]);
+    expect(screen.getByRole("button", { name: "Take a clearer photo" })).toBeVisible();
+  });
 
-    // The vendor's choice is what is confirmed, with the unsure estimate kept as it was.
-    await user.click(choice().getByRole("button", { name: "Deteriorating" }));
+  it("still sends the probabilities and the vendor's own choice", async () => {
+    const user = userEvent.setup();
+    server(CANNOT_TELL);
+    vi.stubGlobal("fetch", fetchMock);
+    renderScan();
+    await uploadPhoto(user);
+    await screen.findByLabelText("Photo check result");
+
+    await user.click(choice().getByRole("button", { name: "Fresh" }));
+    expect(screen.getByText("You confirmed Fresh. The photo check could not assess the produce.")).toBeVisible();
     await user.click(addButton());
+
     await waitFor(() => expect(sentBatches()).toHaveLength(1));
-    expect(sentBatches()[0]).toMatchObject({ stage_probs: IS_UNSURE.stage_probs, confirmed_stage: "deteriorating" });
+    // The evidence is kept; the stage is not invented by the screen.
+    expect(sentBatches()[0].stage_probs).toEqual(CANNOT_TELL.stage_probs);
+    expect(sentBatches()[0].confirmed_stage).toBe("fresh");
   });
 });
 
@@ -265,7 +318,9 @@ describe("Scan screen: no usable photo check", () => {
 
     await waitFor(() => expect(sentBatches()).toHaveLength(1));
     expect(sentBatches()[0]).toEqual({ stage_override: "deteriorating", qty_kg: 20, mold_flag: false });
-    expect(fetchMock).toHaveBeenCalledTimes(1); // nothing was sent to /scan
+    // Nothing was sent to /scan: the batch is the vendor's own entry.
+    const scanned = fetchMock.mock.calls.filter(([input]) => String(input).endsWith("/scan"));
+    expect(scanned).toHaveLength(0);
   });
 
   it("starts the confirmation again when a new photo is taken", async () => {

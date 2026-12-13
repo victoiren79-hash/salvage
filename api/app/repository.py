@@ -118,6 +118,7 @@ def create_batch(
     payload: BatchIn,
     *,
     human_check_below: float,
+    min_margin: float,
     now: datetime,
     photo_jpeg: bytes | None = None,
 ) -> dict:
@@ -147,7 +148,9 @@ def create_batch(
         else:
             if payload.stage_probs is None or payload.confirmed_stage is None:
                 raise ValueError("a batch from the photo check needs the vendor's confirmed stage")
-            assessment = assess_photo(payload.stage_probs, human_check_below)
+            # The two abstention tests are applied here as they are on `/scan`, so a
+            # batch stored from an estimate records the same reading the vendor saw.
+            assessment = assess_photo(payload.stage_probs, human_check_below, min_margin=min_margin)
             values = {
                 "source": "ai_scan",
                 "confirmed_stage": payload.confirmed_stage,
@@ -417,7 +420,15 @@ def history(connection: sqlite3.Connection, vendor_id: str, batch_id: str) -> li
     ]
 
 
-def seed_demo_batches(connection: sqlite3.Connection, vendor_id: str, entries: list[dict], *, now: datetime) -> int:
+def seed_demo_batches(
+    connection: sqlite3.Connection,
+    vendor_id: str,
+    entries: list[dict],
+    *,
+    human_check_below: float,
+    min_margin: float,
+    now: datetime,
+) -> int:
     """Load the sample inventory for the demo vendor, skipping any already present.
 
     Idempotent, so a restart does not duplicate the samples, and it does not touch
@@ -451,7 +462,9 @@ def seed_demo_batches(connection: sqlite3.Connection, vendor_id: str, entries: l
             if exists:
                 continue
             if probs is not None:
-                assessment = assess_photo(StageProbs(**probs), human_check_below=0.6)
+                assessment = assess_photo(
+                    StageProbs(**probs), human_check_below=human_check_below, min_margin=min_margin
+                )
                 ai_stage, ai_confidence, needs_check = (
                     assessment.stage,
                     assessment.confidence,

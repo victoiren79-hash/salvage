@@ -128,7 +128,14 @@ class TestTheRouteReturnsTheDocumentedErrorShape:
         assert response.status_code == 200
         body = response.json()
         assert 0.0 <= body["confidence"] <= 1.0
-        assert body["top_stage"] in ("fresh", "deteriorating", "severe")
+        # A reading names a stage; an inconclusive one names none, and never both.
+        assert body["reading"] in ("reading", "inconclusive")
+        if body["reading"] == "reading":
+            assert body["top_stage"] in ("fresh", "deteriorating", "severe")
+            assert body["needs_human_check"] is False
+        else:
+            assert body["top_stage"] is None
+            assert body["needs_human_check"] is True
 
     def test_the_route_never_returns_a_500_for_bad_input(self, client):
         """One documented body per failure, which is the whole point of errors.py."""

@@ -37,3 +37,6 @@ Thumbs.db
 
 # Model checkpoints are reproducible; the deployed artifacts are committed.
 ml/runs/
+
+# Scratch directory used while diagnosing a report; never committed.
+.probe/

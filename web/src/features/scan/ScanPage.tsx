@@ -1,8 +1,8 @@
 import { useRef, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
-import { apiPostPhoto, apiPost, ApiError, asDataUrl, compressPhoto } from "../../api/client";
-import type { Batch, ScanResult, Stage } from "../../api/types";
+import { apiGet, apiPostPhoto, apiPost, ApiError, asDataUrl, compressPhoto } from "../../api/client";
+import type { Batch, ModelCard, ScanResult, Stage } from "../../api/types";
 import { STAGE_LABEL } from "../../lib/format";
 import { Icon } from "../../design/Icon";
 import { Button } from "../../design/Button";
@@ -143,12 +143,17 @@ export function ScanPage() {
 
   const analyzing = phase === "analyzing";
   const showResult = phase === "result" || analyzing;
-  const unsure = estimate?.needs_human_check ?? false;
+  /** True when the check answered but named no stage: no reading to show. */
+  const inconclusive = estimate !== null && estimate.top_stage === null;
   const checkFailed = showResult && phase === "result" && !estimate;
 
   function confirmationStatus(): string | null {
     if (!confirmed) return null;
     if (!estimate) return `Entered by hand: ${STAGE_LABEL[confirmed]}. No photo check was used.`;
+    if (estimate.top_stage === null) {
+      // The check named nothing, so there is nothing to agree or disagree with.
+      return `You confirmed ${STAGE_LABEL[confirmed]}. The photo check could not assess the produce.`;
+    }
     if (confirmed === estimate.top_stage) {
       return `You confirmed ${STAGE_LABEL[confirmed]}, as the photo check estimated.`;
     }
@@ -244,30 +249,21 @@ export function ScanPage() {
                   <span className="block h-2 w-full animate-pulse rounded-xs bg-rule" />
                   <span className="block h-2 w-1/2 animate-pulse rounded-xs bg-rule" />
                 </div>
-              ) : estimate ? (
+              ) : estimate && estimate.top_stage !== null ? (
+                /*
+                  A reading: the model is confident enough to name a stage. It is
+                  still an estimate, and it is set in the sunken panel as the
+                  app's opinion rather than the vendor's decision.
+                */
                 <div className="flex flex-col gap-3 px-4 py-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <ConditionStamp stage={estimate.top_stage} />
-                    {unsure ? (
-                      <span className="text-[0.75rem] font-semibold text-amber-ink">AI is unsure</span>
-                    ) : null}
+                    <span className="text-[0.75rem] font-semibold text-ink-3">AI estimate</span>
                   </div>
 
-                  <ConfidenceMeter value={estimate.confidence} caution={unsure} />
+                  <ConfidenceMeter value={estimate.confidence} />
 
                   <p className="text-[0.8125rem] leading-relaxed text-ink-2">{estimate.note}</p>
-
-                  {unsure ? (
-                    <div
-                      role="alert"
-                      className="flex items-start gap-2 rounded-xs border border-amber bg-amber-tint px-2.5 py-2"
-                    >
-                      <Icon name="warning" size={15} className="mt-[2px] shrink-0 text-amber-ink" />
-                      <p className="text-[0.8125rem] leading-snug font-semibold text-ink">
-                        The AI is not sure. Look at the tomatoes and choose the condition yourself.
-                      </p>
-                    </div>
-                  ) : null}
 
                   {/*
                     The sentence is load-bearing: it is the interface's promise that
@@ -276,6 +272,35 @@ export function ScanPage() {
                   */}
                   <p className="border-t border-rule pt-2.5 font-display text-[0.8125rem] leading-relaxed text-ink-3 italic">
                     It does not decide anything until you confirm the condition below.
+                  </p>
+                </div>
+              ) : estimate ? (
+                /*
+                  No reading. The model could not name a stage, and the screen must
+                  not name one either: no stamp, no suggested condition, no
+                  percentage printed as though it were the certainty of a label.
+                  This is the case the vendor reported -- a fresh crate labelled
+                  severely deteriorated at 44% -- and the honest answer is that the
+                  app cannot tell.
+                */
+                <div className="flex flex-col gap-3 px-4 py-4">
+                  <div className="flex items-start gap-2.5" role="alert">
+                    <Icon name="warning" size={17} className="mt-[2px] shrink-0 text-amber-ink" />
+                    <div className="min-w-0">
+                      <p className="text-[0.9375rem] leading-snug font-semibold text-ink">
+                        The photo check could not assess this batch confidently.
+                      </p>
+                      <p className="mt-1 text-[0.8125rem] leading-relaxed text-ink-2">
+                        The photo is not clear enough for the app to name a condition. It may
+                        be the light, the angle, or produce the model has not seen before.
+                        Look at the tomatoes yourself and choose below.
+                      </p>
+                    </div>
+                  </div>
+
+                  <p className="border-t border-rule pt-2.5 font-display text-[0.8125rem] leading-relaxed text-ink-3 italic">
+                    A confident photo check is still only an estimate. This one is not
+                    confident, so it gives no condition at all.
                   </p>
                 </div>
               ) : (
@@ -292,14 +317,14 @@ export function ScanPage() {
             </div>
           ) : null}
 
-          {unsure || checkFailed ? (
+          {estimate?.needs_human_check || checkFailed ? (
             <Button
               variant="secondary"
               icon="camera"
               onClick={() => inputRef.current?.click()}
               className="self-start"
             >
-              Retake photo
+              {inconclusive ? "Take a clearer photo" : "Retake photo"}
             </Button>
           ) : null}
         </div>
@@ -487,6 +512,8 @@ export function ScanPage() {
               <Icon name="info" size={13} className="mt-[2px] shrink-0" />
               <span>The photo check is a visual estimate, not a food-safety assessment.</span>
             </p>
+
+            <HowWellItWorks />
           </div>
         </div>
       </div>
@@ -508,23 +535,79 @@ export function ScanPage() {
 }
 
 /**
+ * What the photo check can do, measured.
+ *
+ * A vendor is being asked to trust a number, so the number it gets right belongs
+ * one tap away rather than in a README. The figures are read from
+ * `GET /scan/model`, which in turn reads `ml/artifacts/eval.json`: nothing on this
+ * screen is typed by hand. If the card cannot load, the disclosure says only what
+ * is always true and never invents a percentage.
+ *
+ * It is a `<details>`, closed by default: the vendor's next step is the condition,
+ * and this is the footnote a sceptical reader can open.
+ */
+function HowWellItWorks() {
+  const card = useQuery({
+    queryKey: ["model", "card"],
+    queryFn: () => apiGet<ModelCard>("/scan/model"),
+    retry: 0,
+    staleTime: Infinity,
+  });
+
+  return (
+    <details className="group border-t border-rule pt-2.5">
+      <summary className="flex min-h-8 cursor-pointer list-none items-center gap-1.5 text-[0.75rem] font-medium text-ink-2 transition-colors hover:text-ink">
+        <Icon
+          name="chevron-right"
+          size={12}
+          className="transition-transform group-open:rotate-90"
+        />
+        How well does the photo check work?
+      </summary>
+
+      {card.isSuccess ? (
+        <div className="mt-2 flex flex-col gap-2 text-[0.75rem] leading-relaxed text-ink-2">
+          <p>
+            On {card.data.test_images} photographs it had never seen, it read the condition
+            correctly {Math.round(card.data.accuracy * 100)}% of the time. A batch can read
+            as one stage when it is another, so you confirm every batch yourself.
+          </p>
+          <p>
+            It was least reliable on partly spoiled produce: it recognised{" "}
+            {Math.round(card.data.per_class.deteriorating.recall * 100)}% of
+            deteriorating batches and {Math.round(card.data.per_class.severe.recall * 100)}% of
+            severely deteriorated ones.
+          </p>
+          <p className="text-ink-3">
+            The photo check cannot tell you whether produce is safe to eat, or how many days
+            it will keep. Those are questions for your own eyes and your buyers.
+          </p>
+        </div>
+      ) : (
+        <p className="mt-2 text-[0.75rem] leading-relaxed text-ink-3">
+          The photo check is an estimate made from a single picture. It can read a batch as
+          one condition when it is another, and on some photographs it cannot judge at all.
+          That is why you confirm every batch yourself.
+        </p>
+      )}
+    </details>
+  );
+}
+
+/**
  * The confidence meter.
  *
  * A ruler rather than a progress bar: ticks at every 20%, a filled span, and the
  * number printed at the end. The percentage is the signal; the bar is the reading
  * aid, so a vendor who cannot judge a bar still has the figure and the word.
  */
-function ConfidenceMeter({ value, caution }: { value: number; caution: boolean }) {
+function ConfidenceMeter({ value }: { value: number }) {
   const pct = Math.round(value * 100);
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-[0.75rem] font-medium text-ink-3">How sure the AI is</span>
-        <span
-          className={`figure tablet text-[0.9375rem] ${caution ? "text-amber-ink" : "text-ink"}`}
-        >
-          {pct}%
-        </span>
+        <span className="figure tablet text-[0.9375rem] text-ink">{pct}%</span>
       </div>
       <div
         className="relative h-2 w-full overflow-hidden rounded-xs bg-rule/60"
@@ -534,10 +617,7 @@ function ConfidenceMeter({ value, caution }: { value: number; caution: boolean }
         aria-valuemax={100}
         aria-label="How sure the AI is"
       >
-        <div
-          className={`h-full rounded-xs ${caution ? "bg-amber" : "bg-brand"}`}
-          style={{ width: `${pct}%` }}
-        />
+        <div className="h-full rounded-xs bg-brand" style={{ width: `${pct}%` }} />
       </div>
       <div aria-hidden="true" className="flex justify-between px-px">
         {[0, 20, 40, 60, 80, 100].map((tick) => (

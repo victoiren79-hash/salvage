@@ -67,15 +67,38 @@ class StageProbs(BaseModel):
 
 
 class ScanOut(BaseModel):
-    """What the photo check saw. A belief over stages, not just a label."""
+    """What the photo check saw. A belief over stages, and a reading only when it can defend one."""
 
     stage_probs: StageProbs
-    top_stage: StageName
-    confidence: float = Field(description="Probability of the top stage, 0 to 1.")
-    needs_human_check: bool = Field(
-        description="True when confidence is below the configured threshold. Never a guess."
+    top_stage: StageName | None = Field(
+        description=(
+            "The stage the photo check names, or null when it cannot assess the produce "
+            "confidently. Null is not an error: the vendor chooses the condition either way, "
+            "and the screen says 'Unable to assess confidently' rather than guessing."
+        )
     )
-    note: str = Field(description="One-line observation from a fixed lookup per stage.")
+    reading: Literal["reading", "inconclusive"] = Field(
+        description=(
+            "'reading': the model is confident and one stage clearly leads, so `top_stage` is "
+            "named (still an estimate). 'inconclusive': no stage is named, `top_stage` is null, "
+            "and the vendor must decide from looking at the produce."
+        )
+    )
+    confidence: float = Field(
+        description=(
+            "Probability of the most likely stage, 0 to 1. Reported with an inconclusive "
+            "reading too, where it explains why no reading was given; it is never shown as "
+            "the confidence of a named stage."
+        )
+    )
+    needs_human_check: bool = Field(
+        description=(
+            "True when the photo check cannot name a stage confidently: either the top "
+            "probability is below the configured threshold or it does not lead the runner-up "
+            "by the configured margin. Never a guess."
+        )
+    )
+    note: str = Field(description="One-line observation, in the vendor's words.")
     model_version: str | None = None
 
 
@@ -479,3 +502,41 @@ class ErrorDetail(BaseModel):
 
 class ErrorOut(BaseModel):
     detail: ErrorDetail
+
+
+class StagePerformance(BaseModel):
+    """One stage's measured performance on the held-out photographs."""
+
+    support: int = Field(description="Photographs of this stage in the held-out batch.")
+    precision: float = Field(description="Share of this stage's predictions that were right.")
+    recall: float = Field(description="Share of this stage's photographs that were recognised.")
+
+
+class ConfidenceTest(BaseModel):
+    """What the configured abstention threshold buys, as measured.
+
+    The figures are the nearest measured cut-off in `ml/artifacts/eval.json`, not an
+    interpolation: `threshold` is the cut-off they were measured at.
+    """
+
+    threshold: float = Field(description="The measured cut-off these figures are for.")
+    coverage: float = Field(description="Share of photographs the check names a stage for.")
+    accuracy_on_covered: float | None = Field(
+        default=None, description="Accuracy among the photographs it does name a stage for."
+    )
+
+
+class ModelCardOut(BaseModel):
+    """What the photo check can do, and what it is not. Every figure is a measurement."""
+
+    model_version: str
+    test_images: int = Field(description="Held-out photographs the measurement was taken on.")
+    accuracy: float = Field(description="Share of held-out photographs read correctly, all stages.")
+    per_class: dict[str, StagePerformance]
+    confidence_test: ConfidenceTest
+    thresholds: dict[str, float] = Field(
+        description="The two abstention tests in force: the top probability and the lead over the runner-up."
+    )
+    statement: str = Field(description="What the photo check is not, in the vendor's words.")
+    split: str = Field(description="Which photographs were held out, in the evaluation's own words.")
+    note: str = Field(default="", description="The evaluation's own caveat about how to read the numbers.")

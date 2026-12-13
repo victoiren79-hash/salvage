@@ -33,7 +33,7 @@ BASE_ASSUMPTIONS = {
     "processor": {"pickup_lag_days": 1},
     "costs": {"handling_rwf_per_kg": 20},
     "compost": {"avoided_disposal_rwf_per_kg": 50},
-    "scan": {"human_check_below_confidence": 0.6},
+    "scan": {"human_check_below_confidence": 0.6, "min_margin": 0.2},
 }
 
 BASE_BUYERS = {
@@ -103,6 +103,7 @@ def test_parse_assumptions_accepts_the_real_shape():
         ({"costs.handling_rwf_per_kg": -1}, "must not be negative"),
         ({"compost.avoided_disposal_rwf_per_kg": -1}, "must not be negative"),
         ({"scan.human_check_below_confidence": 0.0}, "above 0"),
+        ({"scan.min_margin": 1.5}, "between 0 and 1"),
     ],
 )
 def test_bad_assumptions_rejected(mutation, message):

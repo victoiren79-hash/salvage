@@ -50,9 +50,11 @@ def new_store(*, clock=None, seed: bool = True) -> Store:
             connection,
             vendor.vendor_id,
             json.loads(SEED_PATH.read_text(encoding="utf-8"))["batches"],
+            human_check_below=0.6,
+            min_margin=0.2,
             now=datetime(2026, 12, 11, tzinfo=UTC),
         )
-    return Store(connection, vendor.vendor_id, human_check_below=0.6, clock=clock)
+    return Store(connection, vendor.vendor_id, human_check_below=0.6, scan_min_margin=0.2, clock=clock)
 
 
 class _StubPayload:
@@ -205,8 +207,9 @@ class TestAnEstimateAloneCannotEnterStock:
         body = scanned(client, "deteriorating", PHOTO_CHECK_IS_UNSURE, qty=6)
         assert body["needs_human_check"] is True
         assert body["ai_confidence"] < threshold
-        # What the photo check said, and what the vendor said: both kept.
-        assert body["ai_stage"] == "fresh"
+        # An unsure estimate names no stage at all -- that is the point -- and the
+        # vendor's confirmation is the one condition the record carries.
+        assert body["ai_stage"] is None
         assert body["stage_probs"] == PHOTO_CHECK_IS_UNSURE
         assert body["confirmed_stage"] == "deteriorating"
         assert body["best_move"] is not None
@@ -299,6 +302,7 @@ class TestAManualEntryIsAManualEntry:
         qty_kg=5,
     ),
                 human_check_below=0.6,
+                min_margin=0.2,
                 now=datetime(2026, 12, 11, tzinfo=UTC),
             )
 
@@ -467,8 +471,15 @@ class TestTheSeedSaysWhatWasConfirmed:
         connection = db.connect(Path(":memory:"), uri=db.in_memory_uri())
         db.migrate(connection)
         vendor, _token = auth.register_vendor(connection, "Test stall")
-        repository.seed_demo_batches(connection, vendor.vendor_id, seed["batches"], now=datetime.now(UTC))
-        (batch,) = Store(connection, vendor.vendor_id, human_check_below=0.6).list_sorted()
+        repository.seed_demo_batches(
+            connection,
+            vendor.vendor_id,
+            seed["batches"],
+            human_check_below=0.6,
+            min_margin=0.2,
+            now=datetime.now(UTC),
+        )
+        (batch,) = Store(connection, vendor.vendor_id, human_check_below=0.6, scan_min_margin=0.2).list_sorted()
         assert batch.source == "manual"
         assert batch.confirmed_stage == "deteriorating"
         assert batch.stage_probs is None
@@ -502,7 +513,14 @@ class TestTheSeedSaysWhatWasConfirmed:
         db.migrate(connection)
         vendor, _token = auth.register_vendor(connection, "Test stall")
         with pytest.raises(ValueError, match="needs|no photo check|a condition"):
-            repository.seed_demo_batches(connection, vendor.vendor_id, [entry], now=datetime.now(UTC))
+            repository.seed_demo_batches(
+                connection,
+                vendor.vendor_id,
+                [entry],
+                human_check_below=0.6,
+                min_margin=0.2,
+                now=datetime.now(UTC),
+            )
 
 
 class TestTheWorkflowStillWorks:

@@ -60,6 +60,7 @@ def get_store(request: Request, vendor: Vendor = Depends(current_vendor)) -> Ite
             connection,
             vendor.vendor_id,
             human_check_below=request.app.state.human_check_below,
+            scan_min_margin=request.app.state.scan_min_margin,
         )
     finally:
         connection.close()

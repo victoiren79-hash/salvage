@@ -152,13 +152,35 @@ export interface Impact {
   session_ledger: Act[];
 }
 
+/**
+ * What the photo check saw.
+ *
+ * `reading: "inconclusive"` means no stage is named (`top_stage` is null) and the
+ * vendor must decide from looking at the produce. The screen must not answer that
+ * with a stamp, a suggested condition, or a confidence printed as if it were the
+ * certainty of a label.
+ */
 export interface ScanResult {
   stage_probs: StageProbs;
-  top_stage: Stage;
+  top_stage: Stage | null;
+  reading: "reading" | "inconclusive";
   confidence: number;
   needs_human_check: boolean;
   note: string;
   model_version: string | null;
+}
+
+/** The photo check's measured performance, from `GET /scan/model`. */
+export interface ModelCard {
+  model_version: string;
+  test_images: number;
+  accuracy: number;
+  per_class: Record<Stage, { support: number; precision: number; recall: number }>;
+  confidence_test: { threshold: number; coverage: number; accuracy_on_covered: number | null };
+  thresholds: { human_check_below_confidence: number; min_margin: number };
+  statement: string;
+  split: string;
+  note: string;
 }
 
 export interface Config {

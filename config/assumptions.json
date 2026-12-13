@@ -86,8 +86,9 @@
   },
   "scan": {
     "label": "Assumption",
-    "description": "Below this top-class probability the photo check says it needs a human check instead of giving a result.",
+    "description": "The photo check gives a reading only when both tests pass. Below `human_check_below_confidence` (the top stage's probability) it says it cannot assess the produce confidently. It must also lead the runner-up by at least `min_margin`. The second test is kept because the first is not sufficient on its own: with a lower confidence threshold, a near-tie can clear it.",
     "human_check_below_confidence": 0.6,
-    "source": "Build plan starting value. Tune on the validation set."
+    "min_margin": 0.2,
+    "source": "Both are stated cut-offs, not tuned values. At the 0.6 threshold the margin test is currently non-binding: on three stages a top share of 0.6 already implies a lead of at least 0.2, and tightening the margin to 0.5 moves held-out accuracy from 0.520 to 0.556 while halving coverage (48 of 154 photographs read). It is retained as a guard for a future threshold, and its non-binding status at today's threshold is stated rather than presented as a filter. Measured against ml/artifacts/eval.json; no probability is adjusted to make any photograph pass."
   }
 }

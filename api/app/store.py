@@ -127,6 +127,7 @@ class Store:
         vendor_id: str,
         *,
         human_check_below: float,
+        scan_min_margin: float,
         clock: Callable[[], datetime] | None = None,
         connection_factory: Callable[[], sqlite3.Connection] | None = None,
     ) -> None:
@@ -135,6 +136,7 @@ class Store:
         self._local = threading.local()
         self.vendor_id = vendor_id
         self._human_check_below = human_check_below
+        self._scan_min_margin = scan_min_margin
         self._clock = clock or (lambda: datetime.now(UTC))
 
     @property
@@ -202,6 +204,7 @@ class Store:
             self.vendor_id,
             payload,
             human_check_below=self._human_check_below,
+            min_margin=self._scan_min_margin,
             now=self.now(),
             photo_jpeg=photo_jpeg,
         )
@@ -262,6 +265,6 @@ BatchNotFound = repository.BatchNotFound
 BatchRemoved = repository.BatchRemoved
 
 
-def assessment_note(probs: StageProbs, human_check_below: float) -> str:
+def assessment_note(probs: StageProbs, human_check_below: float, min_margin: float) -> str:
     """The one-line observation `assess_photo` produces, for callers that need it alone."""
-    return assess_photo(probs, human_check_below).note
+    return assess_photo(probs, human_check_below, min_margin=min_margin).note

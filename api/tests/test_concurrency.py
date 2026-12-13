@@ -50,6 +50,8 @@ def demo_store(*, clock=None, tmp_path=None) -> Store:
         connection,
         vendor.vendor_id,
         json.loads(SEED_PATH.read_text(encoding="utf-8"))["batches"],
+        human_check_below=0.6,
+        min_margin=0.2,
         now=datetime(2026, 12, 12, tzinfo=UTC),
     )
     # A factory gives each thread its own connection, as separate requests would.
@@ -57,6 +59,7 @@ def demo_store(*, clock=None, tmp_path=None) -> Store:
         connection,
         vendor.vendor_id,
         human_check_below=0.6,
+        scan_min_margin=0.2,
         clock=clock,
         connection_factory=lambda: db.connect(path),
     )

@@ -15,6 +15,8 @@ router = APIRouter(tags=["scan"])
 MAX_PHOTO_BYTES = 5 * 1024 * 1024
 ALLOWED_CONTENT_TYPES = ("image/jpeg", "image/png", "image/webp")
 
+MODEL_VERSION = "mobilenet_v3_small-tomato-v1"
+
 
 @router.post(
     "/scan",
@@ -74,14 +76,18 @@ async def scan_photo(
 
     probabilities = {stage: float(value) for stage, value in zip(classifier.stages, probs, strict=True)}
     stage_probs = StageProbs(**probabilities)
+    scanning = request.app.state.config.assumptions.scan
     assessment = assess_photo(
-        stage_probs, request.app.state.config.assumptions.human_check_below_confidence
+        stage_probs,
+        scanning.human_check_below_confidence,
+        min_margin=scanning.min_margin,
     )
     return ScanOut(
         stage_probs=stage_probs,
-        top_stage=assessment.stage,  # type: ignore[arg-type]
+        top_stage=assessment.stage,  # type: ignore[arg-type]  # engine stage names are the API's literals
+        reading=assessment.reading,  # type: ignore[arg-type]
         confidence=assessment.confidence,
         needs_human_check=assessment.needs_human_check,
         note=assessment.note,
-        model_version="mobilenet_v3_small-tomato-v1",
+        model_version=MODEL_VERSION,
     )

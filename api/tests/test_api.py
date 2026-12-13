@@ -70,7 +70,15 @@ class TestBatches:
         assert body["confirmed_stage"] == "fresh"
         assert body["handled"] is False
 
-    def test_tie_goes_to_the_worse_stage(self, client):
+    def test_a_tie_is_not_a_reading(self, client):
+        """0.50 against 0.50 names no stage: an exact tie leads by nothing.
+
+        The old rule broke a tie toward the worse stage and stored it as the AI's
+        stage. That reads a coin toss as a finding, which is what put *Severely
+        deteriorated, 44%* on a photo of fresh tomatoes. A tie is now stored as
+        evidence (`stage_probs`, `ai_confidence`) with no stage named, and it is
+        flagged for the vendor to decide.
+        """
         response = client.post(
             "/batches",
             json={
@@ -79,7 +87,26 @@ class TestBatches:
                 "qty_kg": 5,
             },
         )
-        assert response.json()["ai_stage"] == "deteriorating"
+        assert response.status_code == 201
+        body = response.json()
+        assert body["ai_stage"] is None
+        assert body["needs_human_check"] is True
+        assert body["ai_confidence"] == pytest.approx(0.5)
+        # The vendor's own confirmation is what the recommendation uses, and it is kept.
+        assert body["confirmed_stage"] == "fresh"
+
+    def test_a_clear_lead_is_stored_as_the_reading(self, client):
+        response = client.post(
+            "/batches",
+            json={
+                "stage_probs": {"fresh": 0.7, "deteriorating": 0.2, "severe": 0.1},
+                "confirmed_stage": "fresh",
+                "qty_kg": 5,
+            },
+        )
+        body = response.json()
+        assert body["ai_stage"] == "fresh"
+        assert body["needs_human_check"] is False
 
     def test_manual_entry_records_no_photo_check(self, client):
         response = client.post("/batches", json={"stage_override": "severe", "qty_kg": 5, "mold_flag": True})

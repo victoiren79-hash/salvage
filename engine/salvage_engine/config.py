@@ -71,6 +71,20 @@ class Costs:
 
 
 @dataclass(frozen=True, slots=True)
+class Scanning:
+    """How sure the photo check must be before it names a stage.
+
+    Two tests, both required: the top probability at least `human_check_below_confidence`,
+    and the top leading the runner-up by at least `min_margin`. The second is what
+    stops a near-tie -- 0.35 against 0.34 -- from being read as a label just
+    because the top happened to clear the first test.
+    """
+
+    human_check_below_confidence: float
+    min_margin: float
+
+
+@dataclass(frozen=True, slots=True)
 class Assumptions:
     schema_version: int
     stage_dynamics: StageDynamics
@@ -80,7 +94,7 @@ class Assumptions:
     processor_pickup_lag_days: int
     costs: Costs
     compost: Compost
-    human_check_below_confidence: float
+    scan: Scanning
 
 
 @dataclass(frozen=True, slots=True)
@@ -225,6 +239,15 @@ def _retail(raw: Mapping[str, Any], sell_through: SellThrough) -> Retail:
     return Retail(horizon_days=_count_value(where, raw, "horizon_days"), discounts_pct=tuple(discounts))
 
 
+def _scanning(raw: Mapping[str, Any]) -> Scanning:
+    """The photo check's two abstention tests, both required to be probabilities."""
+    where = "scan"
+    return Scanning(
+        human_check_below_confidence=_probability(where, raw, "human_check_below_confidence", above_zero=True),
+        min_margin=_probability(where, raw, "min_margin"),
+    )
+
+
 def parse_assumptions(raw: Mapping[str, Any]) -> Assumptions:
     """Validate the parsed `assumptions.json`."""
     where = "assumptions"
@@ -256,9 +279,7 @@ def parse_assumptions(raw: Mapping[str, Any]) -> Assumptions:
                 "compost", _section(raw, where, "compost"), "avoided_disposal_rwf_per_kg"
             )
         ),
-        human_check_below_confidence=_probability(
-            "scan", _section(raw, where, "scan"), "human_check_below_confidence", above_zero=True
-        ),
+        scan=_scanning(_section(raw, where, "scan")),
     )
 
 
