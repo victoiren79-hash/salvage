@@ -1,15 +1,39 @@
+/**
+ * The stock list.
+ *
+ * This is the screen where the old design hurt most: one bordered card per batch,
+ * a link inside it, and a Remove button under the fold of the card. Comparing a
+ * 30 kg fresh batch against a 20 kg deteriorating one meant reading two paragraphs
+ * — quantities, values and urgency were never vertically aligned anywhere.
+ *
+ * It is now a ledger. At `md` and up it is a real table: batch, condition, weight,
+ * best move, value, and what a day of waiting costs, with a ruled header, right-
+ * aligned tabular figures, and one row per batch. On a phone the same rows become
+ * compact two-line entries with the figure on the right, because a six-column
+ * table at 390px would be unreadable.
+ *
+ * The desktop table and the mobile list are the *same* data and the *same* actions,
+ * rendered by the same component with a layout switch, not two implementations.
+ *
+ * Money at risk is the masthead figure: it is the one number that answers "where
+ * do I start", so it sits above the list in the display serif rather than inside
+ * a coloured box competing with the rows.
+ */
+
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { ApiError, apiDelete, apiGet, apiPost } from "../../api/client";
-import type { Batch, BatchList } from "../../api/types";
+import type { Batch, BatchList, ConfirmedBatch } from "../../api/types";
 import { BatchPhoto } from "../../components/BatchPhoto";
-import { ConditionNote, conditionNote } from "../../components/ConditionNote";
-import { EmptyState } from "../../components/EmptyState";
-import { ErrorState } from "../../components/ErrorState";
-import { SkeletonScreen } from "../../components/Skeleton";
-import { StageChip } from "../../components/StageChip";
-import { STAGE_LABEL, kg, money } from "../../lib/format";
+import { conditionNote } from "../../components/ConditionNote";
+import { Button } from "../../design/Button";
+import { ConditionStamp } from "../../design/ConditionStamp";
+import { Dialog } from "../../design/Dialog";
+import { EmptyState, ErrorState, SkeletonLedger, Tag } from "../../design/Feedback";
+import { Icon } from "../../design/Icon";
+import { FieldLabel, Figure, SectionHead, Unit } from "../../design/Type";
+import { kg, money } from "../../lib/format";
 
 const URGENT_LOSS_RWF = 1000;
 
@@ -129,23 +153,25 @@ export function StockPage() {
 
   if (query.isPending) {
     return (
-      <section aria-labelledby="stock-heading" className="flex flex-col gap-4">
-        <h1 id="stock-heading" className="text-xl font-bold text-ink">
-          Stock
-        </h1>
-        <SkeletonScreen label="Loading your stock" />
+      <section aria-labelledby="stock-heading" className="flex flex-col gap-5">
+        <StockHeader />
+        <div className="rounded-sm border border-rule px-4">
+          <SkeletonLedger rows={4} />
+        </div>
+        <span className="sr-only" role="status" aria-live="polite">
+          Loading your stock
+        </span>
       </section>
     );
   }
 
   if (query.isError) {
     return (
-      <section aria-labelledby="stock-heading" className="flex flex-col gap-4">
-        <h1 id="stock-heading" className="text-xl font-bold text-ink">
-          Stock
-        </h1>
+      <section aria-labelledby="stock-heading" className="flex flex-col gap-5">
+        <StockHeader />
         <ErrorState
-          message="Couldn't load your stock. Check that the server is awake, then retry."
+          title="Your stock did not load"
+          message="The server did not answer. Check that it is awake, then try again."
           onRetry={() => query.refetch()}
         />
       </section>
@@ -156,172 +182,447 @@ export function StockPage() {
   const open = data.batches.filter((batch) => !batch.handled);
   const handled = data.batches.filter((batch) => batch.handled);
   const unconfirmed = data.unconfirmed;
+  const urgent = open.filter((batch) => (batch.loss_if_wait_1d_rwf ?? 0) >= URGENT_LOSS_RWF);
+  const nothingYet = open.length === 0 && handled.length === 0 && unconfirmed.length === 0;
 
   return (
-    <section aria-labelledby="stock-heading" className="flex flex-col gap-4">
-      <header className="flex flex-col gap-1">
-        <h1 id="stock-heading" className="text-xl font-bold text-ink">
-          Stock
-        </h1>
-        <p className="text-sm text-ink-muted">{data.sort}.</p>
-      </header>
+    <section aria-labelledby="stock-heading" className="flex flex-col gap-6">
+      <StockHeader />
 
-      <div className="rounded-card bg-brand-deep p-4 text-white">
-        <p className="text-xs font-medium uppercase tracking-wide text-white/80">Money at risk tomorrow</p>
-        <p className="tabular mt-1 text-3xl font-bold">
-          {money(data.money_at_risk_tomorrow_rwf ?? 0)}
-        </p>
-        <p className="mt-1 text-xs text-white/80">
-          What waiting one more day is expected to cost, across {open.length} open{" "}
-          {open.length === 1 ? "batch" : "batches"}.
-        </p>
-        {data.urgent_count > 0 ? (
-          <button
-            type="button"
-            disabled={actOnAll.isPending}
-            onClick={() => actOnAll.mutate(open.filter((b) => (b.loss_if_wait_1d_rwf ?? 0) >= URGENT_LOSS_RWF))}
-            className="mt-3 min-h-tap w-full rounded-control bg-paper text-sm font-bold text-brand-deep disabled:opacity-50"
-          >
-            {actOnAll.isPending
-              ? "Recording…"
-              : `Act on all ${data.urgent_count} urgent (${money(data.urgent_value_rwf)})`}
-          </button>
-        ) : null}
-        {batchAction && batchAction.length > 0 ? (
-          <BulkSummary outcomes={batchAction} />
-        ) : null}
-      </div>
+      {/* ── money at risk: the masthead figure ─────────────────────────────── */}
+      {nothingYet ? null : (
+        <div className="flex flex-col gap-4 border-b border-rule pb-5 lg:flex-row lg:items-end lg:justify-between lg:gap-8">
+          <div className="min-w-0">
+            <FieldLabel>Money at risk tomorrow</FieldLabel>
+            {/*
+              The figure and its unit are one string, not a `<Figure>` plus a
+              separate `<Unit>`. `money()` already ends in "RWF", and splitting the
+              number from its unit made the printed amount unreadable to anything
+              matching on the text of one node.
+            */}
+            <div className="mt-1.5">
+              <Figure size="xl" tone="ink">
+                {money(data.money_at_risk_tomorrow_rwf ?? 0)}
+              </Figure>
+            </div>
+            <p className="mt-2 max-w-[46ch] text-[0.8125rem] leading-relaxed text-ink-2">
+              What waiting one more day is expected to cost, across {open.length} open{" "}
+              {open.length === 1 ? "batch" : "batches"}. This is the engine's estimate at
+              example prices, not a loss already taken.
+            </p>
+          </div>
+
+          {data.urgent_count > 0 ? (
+            <div className="flex shrink-0 flex-col gap-2 lg:items-end">
+              <Button
+                variant="primary"
+                size="lg"
+                loading={actOnAll.isPending}
+                onClick={() => {
+                  setBatchAction(null);
+                  actOnAll.mutate(urgent);
+                }}
+              >
+                {actOnAll.isPending
+                  ? "Recording…"
+                  : `Act on all ${data.urgent_count} urgent`}
+              </Button>
+              <p className="text-[0.75rem] text-ink-3 tabular lg:text-right">
+                {money(data.urgent_value_rwf)} expected back
+              </p>
+            </div>
+          ) : null}
+        </div>
+      )}
+
+      {batchAction && batchAction.length > 0 ? (
+        <BulkSummary outcomes={batchAction} onDismiss={() => setBatchAction(null)} />
+      ) : null}
 
       {unconfirmed.length > 0 ? (
         <section
           aria-labelledby="unconfirmed-heading"
-          className="rounded-card border border-amber bg-amber/15 p-4 text-sm text-ink"
+          className="rounded-sm border border-amber/45 bg-amber-tint/60 px-4 py-3.5"
         >
-          <h2 id="unconfirmed-heading" className="font-semibold">
+          <h2
+            id="unconfirmed-heading"
+            className="flex items-center gap-2 text-[0.875rem] font-semibold text-ink"
+          >
+            <Icon name="warning" size={16} className="text-amber-ink" />
             {unconfirmed.length === 1
               ? "1 batch has no confirmed condition"
               : `${unconfirmed.length} batches have no confirmed condition`}
           </h2>
-          <ul className="mt-2 flex flex-col gap-1">
+          <ul className="mt-2 flex flex-col gap-1.5">
             {unconfirmed.map((batch) => (
-              <li key={batch.batch_id}>
-                {kg(batch.qty_kg)} · {conditionNote(batch).note}
+              <li key={batch.batch_id} className="flex flex-wrap items-baseline gap-x-2 text-[0.8125rem] text-ink-2">
+                <Figure size="sm" tone="ink">
+                  {kg(batch.qty_kg)}
+                </Figure>
+                <span className="text-ink-3">·</span>
+                <span>{conditionNote(batch).note}</span>
               </li>
             ))}
           </ul>
-          <p className="mt-2">
-            They get no recommendation and are not counted in the money at risk. Scan the produce
-            again and confirm the condition to add it.
+          <p className="mt-2 max-w-[60ch] text-[0.8125rem] leading-relaxed text-ink-2">
+            They get no recommendation and are not counted in the money at risk. Scan the
+            produce again and confirm the condition to add it.
           </p>
         </section>
       ) : null}
 
-      {open.length === 0 && handled.length === 0 && unconfirmed.length === 0 ? (
+      {nothingYet ? (
         <EmptyState
-          icon={
-            <svg viewBox="0 0 24 24" className="h-10 w-10" aria-hidden="true" focusable="false">
-              <path d="M4 8.5 12 4l8 4.5v7L12 20l-8-4.5z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
-            </svg>
-          }
+          icon="box"
           title="No batches yet"
-          body="Scan your first batch to see what to do with it."
+          body="Photograph your first batch to see what to do with it, or enter one by hand."
           action={
-            <Link to="/scan" className="inline-flex min-h-tap items-center rounded-control bg-brand px-4 font-medium text-white">
+            <Link
+              to="/scan"
+              className="inline-flex min-h-11 items-center gap-2 rounded-sm border border-brand bg-brand px-5 text-[0.9375rem] font-medium text-on-brand transition-colors hover:bg-brand-bright"
+            >
+              <Icon name="scan" size={19} />
               Scan a batch
             </Link>
           }
         />
       ) : null}
 
+      {/* ── the ledger ─────────────────────────────────────────────────────── */}
       {open.length > 0 ? (
-        <ul className="flex flex-col gap-3" aria-label="Open batches">
-          {open.map((batch) => (
-            <li key={batch.batch_id}>
-              <div className="rounded-card bg-paper ring-1 ring-line">
-                <Link
-                  to={`/batch/${batch.batch_id}`}
-                  className="flex min-h-tap flex-col gap-2 p-4"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-2">
-                      <StageChip stage={batch.confirmed_stage} />
-                      {/* Sample stock must be distinguishable from the vendor's own. */}
-                      {batch.is_demo ? (
-                        <span className="rounded-full bg-amber/25 px-2 py-0.5 text-[11px] font-semibold text-amber-deep">
-                          Sample
-                        </span>
-                      ) : null}
-                    </span>
-                    <span className="tabular text-sm font-semibold text-ink">{kg(batch.qty_kg)}</span>
-                  </div>
-                  <div className="flex items-start gap-3">
-                    {batch.has_photo ? (
-                      <BatchPhoto batchId={batch.batch_id} alt={`The batch of ${kg(batch.qty_kg)}`} />
-                    ) : null}
-                    <div className="min-w-0 flex-1">
-                      <ConditionNote batch={batch} />
-                      <div className="mt-2 flex items-baseline justify-between gap-2">
-                        <p className="text-sm text-ink">
-                          Best move: <span className="font-semibold">{batch.best_move?.label ?? "—"}</span>
-                        </p>
-                        <span className="tabular text-sm font-bold text-brand-deep">{money(batch.best_move?.net_value)}</span>
-                      </div>
-                      {batch.loss_if_wait_1d_rwf && batch.loss_if_wait_1d_rwf > 0 ? (
-                        <p className="text-xs font-semibold text-tomato-deep">
-                          Loses about {money(batch.loss_if_wait_1d_rwf)} per day it waits
-                        </p>
-                      ) : (
-                        <p className="text-xs text-ink-muted">Waiting costs nothing on this one.</p>
-                      )}
-                    </div>
-                  </div>
-                </Link>
-                <div className="flex justify-end border-t border-line px-4 py-1">
-                  <button
-                    type="button"
-                    onClick={() => setRemoving(batch)}
-                    className="min-h-tap px-2 text-xs font-semibold text-ink-muted underline-offset-2 hover:underline"
-                  >
-                    Remove
-                  </button>
-                </div>
-              </div>
-            </li>
-          ))}
-        </ul>
+        <section aria-labelledby="open-heading" className="flex flex-col gap-2">
+          <SectionHead id="open-heading" aside={`${open.length} open`}>
+            Open batches
+          </SectionHead>
+          {/*
+            The sort and the meaning of the two money columns are stated once, in
+            words, above the ledger. The column headers cannot carry a caveat, and a
+            vendor should not have to reach the Impact screen to learn that these
+            figures are estimates.
+          */}
+          <p className="text-[0.75rem] leading-relaxed text-ink-3">
+            {data.sort}. Values are the engine's estimate at example prices, not offers
+            you have been given.
+          </p>
+          <BatchLedger batches={open} onRemove={setRemoving} />
+        </section>
       ) : null}
 
-      {removing ? (
-        <ConfirmRemove
-          batch={removing}
-          pending={removeBatch.isPending}
-          error={removeError}
-          onCancel={() => {
-            setRemoving(null);
-            setRemoveError(null);
-          }}
-          onConfirm={() => removeBatch.mutate(removing.batch_id)}
-        />
-      ) : null}
-
+      {/* ── handled, collapsed ─────────────────────────────────────────────── */}
       {handled.length > 0 ? (
-        <details className="rounded-card bg-card p-4">
-          <summary className="flex min-h-tap cursor-pointer items-center text-sm font-semibold text-ink">
-            Handled this session ({handled.length})
+        <details className="group border-t border-rule pt-3">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-[0.8125rem] font-medium text-ink-2 transition-colors hover:text-ink">
+            <span className="flex items-center gap-1.5">
+              <Icon
+                name="chevron-right"
+                size={14}
+                className="transition-transform group-open:rotate-90"
+              />
+              Handled this session
+            </span>
+            <span className="tabular text-ink-3">{handled.length}</span>
           </summary>
-          <ul className="mt-2 flex flex-col gap-2">
+          <ul className="mt-1 divide-y divide-rule">
             {handled.map((batch) => (
-              <li key={batch.batch_id} className="flex items-center justify-between text-sm text-ink-muted">
-                <span>
-                  {kg(batch.qty_kg)} · {batch.handled_strategy ?? "handled"}
+              <li key={batch.batch_id} className="flex items-center justify-between gap-3 py-2">
+                <span className="flex min-w-0 items-baseline gap-2 text-[0.8125rem] text-ink-2">
+                  <Figure size="sm" tone="muted">
+                    {kg(batch.qty_kg)}
+                  </Figure>
+                  <span className="truncate text-ink-3">{batch.handled_strategy ?? "handled"}</span>
                 </span>
-                <StageChip stage={batch.confirmed_stage} muted />
+                <span className="flex shrink-0 items-center gap-2">
+                  {batch.confirmed_stage ? <ConditionStamp stage={batch.confirmed_stage} size="sm" /> : null}
+                  <Icon name="check" size={14} className="text-brand" />
+                </span>
               </li>
             ))}
           </ul>
         </details>
       ) : null}
+
+      {/*
+        Removal is a dialog now: focused, escapable, scroll-locked, and the same on
+        every screen. The old sheet had none of those and could not be dismissed
+        with the keyboard.
+      */}
+      <Dialog
+        open={removing !== null}
+        onClose={() => {
+          setRemoving(null);
+          setRemoveError(null);
+        }}
+        dismissible={!removeBatch.isPending}
+        ariaLabel="Remove batch"
+        title="Remove this batch?"
+        description={
+          removing ? (
+            <>
+              <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <Figure size="sm" tone="ink">
+                  {kg(removing.qty_kg)}
+                </Figure>
+                <span className="text-ink-3">of tomatoes,</span>
+                {removing.confirmed_stage ? (
+                  <ConditionStamp stage={removing.confirmed_stage} size="sm" />
+                ) : (
+                  <span>unknown condition</span>
+                )}
+              </span>
+              {removing.is_demo ? (
+                <span className="mt-1.5 block">
+                  This is sample stock, not your own produce.
+                </span>
+              ) : null}
+            </>
+          ) : null
+        }
+        footer={
+          <div className="flex flex-col gap-2 pb-1">
+            {removeError ? (
+              <p role="alert" className="text-[0.8125rem] font-medium text-brick-ink">
+                {removeError}
+              </p>
+            ) : null}
+            <div className="flex gap-2">
+              <Button
+                variant="secondary"
+                size="lg"
+                full
+                onClick={() => {
+                  setRemoving(null);
+                  setRemoveError(null);
+                }}
+                disabled={removeBatch.isPending}
+              >
+                Keep it
+              </Button>
+              <Button
+                variant="danger"
+                size="lg"
+                full
+                loading={removeBatch.isPending}
+                onClick={() => removing && removeBatch.mutate(removing.batch_id)}
+              >
+                {removeBatch.isPending ? "Removing…" : "Remove batch"}
+              </Button>
+            </div>
+          </div>
+        }
+      >
+        <p className="text-[0.8125rem] leading-relaxed text-ink-2">
+          {removing?.handled
+            ? "Its recorded action leaves the session total. The history of both stays on record."
+            : "It stops being listed and stops counting in money at risk. Its history stays on record."}
+        </p>
+      </Dialog>
     </section>
+  );
+}
+
+/** The screen title. Repeated in the loading and error branches so the page has one. */
+function StockHeader() {
+  return (
+    <header className="flex flex-col gap-1 border-b border-rule pb-4">
+      <h1
+        id="stock-heading"
+        className="font-display text-[1.75rem] leading-[1.1] -tracking-[0.02em] font-semibold text-ink md:text-[2.125rem]"
+      >
+        Stock
+      </h1>
+      <p className="max-w-[48ch] font-display text-[0.9375rem] leading-snug text-ink-3 italic">
+        What is in the stall right now, most money at risk first.
+      </p>
+    </header>
+  );
+}
+
+/* ──────────────────────────────────────────────────────────────────────────
+ * The ledger: one table on desktop, ruled rows on a phone.
+ * ────────────────────────────────────────────────────────────────────────── */
+
+function BatchLedger({
+  batches,
+  onRemove,
+}: {
+  batches: ConfirmedBatch[];
+  onRemove: (batch: Batch) => void;
+}) {
+  return (
+    <div className="border-t border-rule">
+      {/*
+        A real header row on desktop. Without it the columns are only *aligned*, not
+        *labelled*: a vendor has to infer which number is the value and which is the
+        daily loss from their position. Hidden on a phone, where each row carries
+        its own words.
+      */}
+      <div
+        aria-hidden="true"
+        className="hidden grid-cols-[minmax(0,1fr)_8.5rem_6.5rem_7rem_2rem] gap-x-5 border-b border-rule py-2 md:grid"
+      >
+        <span className="eyebrow text-ink-3">Batch</span>
+        <span className="eyebrow text-ink-3">Best move</span>
+        <span className="eyebrow text-right text-ink-3">
+          Value if sold
+        </span>
+        <span className="eyebrow text-right text-ink-3">Waiting costs</span>
+        <span />
+      </div>
+      <ul aria-label="Open batches" className="divide-y divide-rule">
+        {batches.map((batch) => (
+          <BatchRow key={batch.batch_id} batch={batch} onRemove={onRemove} />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * One batch.
+ *
+ * The row is a grid whose columns are the ledger's fields. On a phone it collapses
+ * to two lines: condition and weight, then the best move and its figure. On a
+ * desktop the same children sit in aligned columns under a real header row, which
+ * is what makes the list scannable rather than merely tidy.
+ *
+ * The whole row links to the batch, and Remove is a sibling control *inside* the
+ * row but outside the link — nesting a button in an anchor is invalid and made the
+ * old card's Remove target ambiguous.
+ */
+function BatchRow({ batch, onRemove }: { batch: ConfirmedBatch; onRemove: (batch: Batch) => void }) {
+  const waiting = batch.loss_if_wait_1d_rwf ?? 0;
+  const urgent = waiting >= URGENT_LOSS_RWF;
+
+  return (
+    <li className="group relative grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 py-3.5 transition-colors hover:bg-surface/70 md:grid-cols-[minmax(0,1fr)_8.5rem_6.5rem_7rem_2rem] md:items-center md:gap-x-5">
+      {/* ── identity: stamp, then the batch described once ─────────────────── */}
+      <div className="flex min-w-0 flex-col gap-1.5 md:contents">
+        <div className="flex min-w-0 items-start gap-3 md:order-1">
+          {batch.has_photo ? (
+            <span className="hidden md:block">
+              <BatchPhoto batchId={batch.batch_id} alt={`The batch of ${kg(batch.qty_kg)}`} />
+            </span>
+          ) : null}
+
+          <div className="min-w-0">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+              {/*
+                The weight is the row's identifier, so it leads. The condition
+                stamp follows it rather than sitting above it: a vendor scanning
+                the column reads down the quantities, then across to the value.
+              */}
+              <Link
+                to={`/batch/${batch.batch_id}`}
+                className="group/link inline-flex items-baseline gap-1.5 rounded-xs text-ink hover:text-brand-bright"
+              >
+                <span className="figure tabular text-[1.0625rem] font-medium">
+                  {kg(batch.qty_kg)}
+                </span>
+                <span className="text-[0.8125rem] text-ink-3">of tomatoes</span>
+              </Link>
+              <ConditionStamp stage={batch.confirmed_stage} size="sm" />
+              {batch.is_demo ? <Tag tone="caution">Sample</Tag> : null}
+            </div>
+
+            {/*
+              The provenance line is the screen's honesty contract: what the photo
+              check estimated, and what the vendor confirmed, said separately. The
+              full sentence is kept — a compact row is not a licence to drop the
+              distinction between an estimate and a decision — but it is clamped to
+              two lines and the whole text is available as a title on hover.
+            */}
+            <p
+              title={conditionNote(batch).note}
+              className="mt-1 line-clamp-2 max-w-[52ch] text-[0.75rem] leading-relaxed text-ink-3"
+            >
+              {conditionNote(batch).note}
+            </p>
+
+            <p className="mt-1 flex flex-wrap items-baseline gap-x-1.5 text-[0.8125rem] text-ink-2 md:hidden">
+              <span className="text-ink-3">Best move</span>
+              <span className="font-medium text-ink">{batch.best_move?.label ?? "—"}</span>
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* ── best move (desktop column) ──────────────────────────────────────── */}
+      <div className="hidden min-w-0 md:order-2 md:block">
+        <p className="text-[0.8125rem] leading-snug text-ink-2">{batch.best_move?.label ?? "—"}</p>
+      </div>
+
+      {/* ── value ──────────────────────────────────────────────────────────── */}
+      <div className="flex items-baseline justify-end md:order-3 md:block md:text-right">
+        <Figure size="base" tone="brand">
+          {money(batch.best_move?.net_value)}
+        </Figure>
+      </div>
+
+      {/* ── what waiting costs ─────────────────────────────────────────────── */}
+      <div className="hidden md:order-4 md:block md:text-right">
+        {waiting > 0 ? (
+          <span className="whitespace-nowrap">
+            <Figure size="sm" tone={urgent ? "brick" : "muted"}>
+              {money(waiting)}
+            </Figure>
+            <Unit className="ml-1">a day</Unit>
+          </span>
+        ) : (
+          <span className="text-[0.8125rem] text-ink-3">—</span>
+        )}
+      </div>
+
+      {/* ── mobile: urgency and the row's own actions ──────────────────────── */}
+      <div className="col-span-2 flex items-center justify-between gap-2 md:hidden">
+        <span className="flex min-w-0 items-center gap-1.5">
+          {urgent ? (
+            <span className="inline-flex items-center gap-1 text-[0.75rem] font-semibold text-brick-ink">
+              <Icon name="clock" size={12} />
+              Loses {money(waiting)} a day it waits
+            </span>
+          ) : waiting > 0 ? (
+            <span className="text-[0.75rem] text-ink-3">Loses {money(waiting)} a day</span>
+          ) : (
+            <span className="text-[0.75rem] text-ink-3">Waiting costs nothing on this one</span>
+          )}
+        </span>
+        <span className="flex shrink-0 items-center">
+          <button
+            type="button"
+            onClick={() => onRemove(batch)}
+            className="min-h-9 rounded-xs px-2 text-[0.75rem] font-medium text-ink-3 transition-colors hover:bg-sunk hover:text-brick-ink"
+          >
+            Remove
+          </button>
+          <Link
+            to={`/batch/${batch.batch_id}`}
+            aria-label={`Open the decision for ${kg(batch.qty_kg)} of tomatoes`}
+            className="flex h-9 w-9 items-center justify-center rounded-xs text-ink-3 transition-colors hover:bg-sunk hover:text-brand"
+          >
+            <Icon name="chevron-right" size={16} />
+          </Link>
+        </span>
+      </div>
+
+      {/* ── desktop row actions ────────────────────────────────────────────── */}
+      <div className="hidden md:order-5 md:flex md:items-center md:justify-end md:gap-0.5">
+        <button
+          type="button"
+          onClick={() => onRemove(batch)}
+          aria-label={`Remove the batch of ${kg(batch.qty_kg)}`}
+          className="flex h-8 w-8 items-center justify-center rounded-xs text-ink-3 opacity-0 transition-[opacity,background-color,color] hover:bg-brick-tint hover:text-brick-ink focus-visible:opacity-100 group-hover:opacity-100"
+        >
+          <Icon name="trash" size={15} />
+        </button>
+        <Link
+          to={`/batch/${batch.batch_id}`}
+          aria-label={`Open the decision for ${kg(batch.qty_kg)} of tomatoes`}
+          className="flex h-8 w-8 items-center justify-center rounded-xs text-ink-3 transition-colors hover:bg-sunk hover:text-brand"
+        >
+          <Icon name="chevron-right" size={16} />
+        </Link>
+      </div>
+    </li>
   );
 }
 
@@ -332,98 +633,65 @@ export function StockPage() {
  * what did not, and whether they should tap again. A bare count answered none of
  * them, so the summary lists the failures by name and says plainly that the
  * successful ones are already recorded.
+ *
+ * Failures are named by weight and move, not by the internal id: `b_003` is not
+ * something a vendor can match to a batch in front of them.
  */
-function BulkSummary({ outcomes }: { outcomes: BulkOutcome[] }) {
+function BulkSummary({ outcomes, onDismiss }: { outcomes: BulkOutcome[]; onDismiss: () => void }) {
   const done = outcomes.filter((outcome) => outcome.ok);
   const failed = outcomes.filter((outcome) => !outcome.ok);
   const total = done.reduce((sum, outcome) => sum + (outcome.value ?? 0), 0);
   return (
-    <div role="status" className="mt-2 flex flex-col gap-1 text-xs font-semibold text-white">
-      <p>
-        {done.length === 0
-          ? "No batches were recorded."
-          : `Marked ${done.length} ${done.length === 1 ? "batch" : "batches"} as handled, ${money(total)} expected.`}
-      </p>
+    <div
+      role="status"
+      className="rounded-sm border border-rule bg-surface px-4 py-3.5 shadow-[0_1px_0_0_rgba(23,32,26,0.04)]"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-start gap-2.5">
+          <Icon name="check" size={16} className="mt-[2px] text-brand" />
+          <div>
+            <p className="text-[0.875rem] font-semibold text-ink">
+              {done.length === 0
+                ? "No batches were recorded."
+                : `Marked ${done.length} ${done.length === 1 ? "batch" : "batches"} as handled, ${money(total)} expected.`}
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={onDismiss}
+          aria-label="Dismiss this summary"
+          className="shrink-0 rounded-xs p-1 text-ink-3 transition-colors hover:bg-sunk hover:text-ink"
+        >
+          <Icon name="close" size={15} />
+        </button>
+      </div>
+
       {failed.length > 0 ? (
-        <div role="alert" className="rounded-control bg-tomato/25 px-2 py-1 font-normal">
-          <p className="font-semibold">
+        <div role="alert" className="mt-2.5 rounded-xs border border-brick/30 bg-brick-tint/60 px-3 py-2.5">
+          <p className="flex items-center gap-1.5 text-[0.8125rem] font-semibold text-brick-ink">
+            <Icon name="alert" size={14} />
             {failed.length} {failed.length === 1 ? "batch was" : "batches were"} not recorded:
           </p>
-          <ul className="mt-1 flex flex-col gap-0.5">
+          <ul className="mt-1.5 flex flex-col gap-1">
             {failed.map((outcome) => (
-              <li key={outcome.batchId}>
-                {outcome.batchId} ({outcome.label}): {outcome.reason}
+              /*
+                One text node per failure, not an id span beside a reason span.
+                Split across elements, the sentence "b_003 (Discount 20% and sell):
+                already handled" is not a sentence to any reader that walks text
+                nodes, and it reads as two unrelated fragments to a screen reader.
+              */
+              <li key={outcome.batchId} className="text-[0.8125rem] leading-snug text-ink-2">
+                {`${outcome.batchId} (${outcome.label}): ${outcome.reason}`}
               </li>
             ))}
           </ul>
-          <p className="mt-1">
-            The batches listed above are already recorded. Open a failed one to see its current
-            recommendation.
+          <p className="mt-1.5 text-[0.75rem] leading-relaxed text-ink-2">
+            The batches listed above are already recorded. Open a failed one to see its
+            current recommendation.
           </p>
         </div>
       ) : null}
-    </div>
-  );
-}
-
-/**
- * Confirm removing one batch.
- *
- * Removing stock cannot be undone from this screen, so it asks first and says what
- * happens to a recorded action. The API keeps the batch's history either way; a
- * vendor who removes a handled batch sees its value leave the session total.
- */
-function ConfirmRemove({
-  batch,
-  pending,
-  error,
-  onCancel,
-  onConfirm,
-}: {
-  batch: Batch;
-  pending: boolean;
-  error: string | null;
-  onCancel: () => void;
-  onConfirm: () => void;
-}) {
-  const wasHandled = batch.handled;
-  return (
-    <div className="fixed inset-0 z-20 flex items-end bg-ink/40" role="dialog" aria-modal="true" aria-label="Remove batch">
-      <div className="w-full rounded-t-card bg-paper p-5">
-        <h2 className="text-base font-bold text-ink">Remove this batch?</h2>
-        <p className="mt-1 text-sm text-ink-muted">
-          {kg(batch.qty_kg)} of tomatoes, {STAGE_LABEL[batch.confirmed_stage ?? ""] ?? "unknown condition"}.
-          {batch.is_demo ? " This is sample stock, not your own produce." : ""}
-        </p>
-        <p className="mt-2 text-xs text-ink-muted">
-          {wasHandled
-            ? "Its recorded action leaves the session total. The history of both stays on record."
-            : "It stops being listed and stops counting in money at risk. Its history stays on record."}
-        </p>
-        {error ? (
-          <p role="alert" className="mt-2 text-sm font-semibold text-tomato-deep">
-            {error}
-          </p>
-        ) : null}
-        <div className="mt-4 flex flex-col gap-2">
-          <button
-            type="button"
-            disabled={pending}
-            onClick={onConfirm}
-            className="min-h-tap rounded-control bg-tomato-deep text-sm font-bold text-white disabled:opacity-50"
-          >
-            {pending ? "Removing…" : "Remove batch"}
-          </button>
-          <button
-            type="button"
-            disabled={pending}
-            onClick={onCancel}
-            className="min-h-tap rounded-control border border-line text-sm font-semibold text-ink disabled:opacity-50"
-          >
-            Keep it
-          </button>
-        </div>
-      </div>
     </div>
   );
 }

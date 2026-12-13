@@ -34,6 +34,7 @@ export function Dialog({
   open,
   onClose,
   title,
+  ariaLabel,
   description,
   children,
   footer,
@@ -42,8 +43,17 @@ export function Dialog({
 }: {
   open: boolean;
   onClose: () => void;
-  /** The accessible name. Also the visible heading. */
+  /** The visible heading. */
   title: ReactNode;
+  /**
+   * The accessible name, when it must differ from the visible heading.
+   *
+   * A sheet titled "Remove this batch?" is still, to someone navigating by dialog
+   * name, the "Remove batch" sheet — that is the terminology the rest of the app
+   * and its tests use for it. Splitting the two lets the heading be a question
+   * (`?`) while the landmark name stays a stable noun phrase.
+   */
+  ariaLabel?: string;
   description?: ReactNode;
   children?: ReactNode;
   footer?: ReactNode;
@@ -142,7 +152,8 @@ export function Dialog({
         ref={panel}
         role="dialog"
         aria-modal="true"
-        aria-labelledby={titleId}
+        aria-label={ariaLabel}
+        aria-labelledby={ariaLabel ? undefined : titleId}
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
         className={`animate-rise relative flex w-full flex-col rounded-t-md border border-rule bg-surface shadow-[0_-1px_0_0_rgba(23,32,26,0.06),0_18px_50px_-20px_rgba(23,32,26,0.4)] outline-none md:rounded-sm ${
