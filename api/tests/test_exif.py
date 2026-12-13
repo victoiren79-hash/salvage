@@ -180,7 +180,8 @@ class TestEndToEnd:
             json={"stage_override": "fresh", "qty_kg": 4, "photo_thumb": data_url},
             headers=headers,
         )
-        stored = Image.open(io.BytesIO(client.get(f"/batches/{created.json()['batch_id']}/photo", headers=headers).content))
+        photo = client.get(f"/batches/{created.json()['batch_id']}/photo", headers=headers)
+        stored = Image.open(io.BytesIO(photo.content))
         assert stored.height > stored.width
         top, _ = halves(stored)
         assert top[2] > top[0], "orientation 8 puts the blue half on top"

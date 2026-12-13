@@ -15,3 +15,13 @@ ignore = ["B008"]
 [tool.mypy]
 python_version = "3.11"
 files = ["app"]
+# `app` imports the two sibling packages this repo installs editable, so mypy has
+# to search them or report 7 phantom `import-not-found` errors. Their locations
+# are the repo, not site-packages, and are stable relative to api/.
+mypy_path = ["../engine", "../sim"]
+# onnxruntime ships no `py.typed` marker and no stubs. That is a property of the
+# dependency, not a defect in this code, so it is named explicitly rather than
+# weakening the whole run with `ignore_missing_imports`.
+[[tool.mypy.overrides]]
+module = ["onnxruntime"]
+ignore_missing_imports = true

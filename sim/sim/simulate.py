@@ -153,7 +153,8 @@ def sample_stock(world: WorldConfig, n_runs: int) -> list[list[StockItem]]:
         for day in range(HORIZON_DAYS):
             for _ in range(int(rng.poisson(world.mean_batches_per_week / 7.0))):
                 kg = float(rng.uniform(world.min_kg, world.max_kg))
-                price = max(100.0, float(rng.normal(world.normal_price_rwf_per_kg, world.normal_price_rwf_per_kg * world.price_jitter)))
+                jittered = world.normal_price_rwf_per_kg * world.price_jitter
+                price = max(100.0, float(rng.normal(world.normal_price_rwf_per_kg, jittered)))
                 age = int(rng.integers(0, 4))
                 belief = advance(StageBelief.one_hot("fresh"), age, dynamics)
                 probs = np.array([belief[name] for name in STAGES])

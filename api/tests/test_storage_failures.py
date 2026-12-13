@@ -11,7 +11,6 @@ These tests break the database on purpose and assert the app says so.
 from __future__ import annotations
 
 import sqlite3
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient

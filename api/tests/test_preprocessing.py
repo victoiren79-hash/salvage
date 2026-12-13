@@ -118,9 +118,9 @@ class TestAgainstTorchvisionItself:
 
 class TestNormalizationAndTensor:
     def test_the_tensor_is_the_shape_and_dtype_the_model_declares(self):
-        import onnxruntime  # noqa: F401
-
         from pathlib import Path
+
+        import onnxruntime  # noqa: F401
 
         artifacts = Path(__file__).resolve().parents[2] / "ml" / "artifacts"
         classifier = PhotoClassifier.load(artifacts)

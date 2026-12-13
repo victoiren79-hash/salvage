@@ -44,14 +44,20 @@ REQUEST_ERROR_CODES = frozenset({"batch_unconfirmed"})
 async def http_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     # Starlette's base class covers its own routing errors and FastAPI's subclass alike.
     assert isinstance(exc, StarletteHTTPException)
-    detail = exc.detail
-    if not (isinstance(detail, dict) and "code" in detail):
-        detail = {"code": "http_error", "message": str(detail)}
+    # `detail` is whatever the raiser passed: our own {code, message} dict, or a
+    # plain string from Starlette's routing (404, 405). Normalise both to the one
+    # shape before it reaches the client.
+    raw = exc.detail
+    detail: dict[str, str] = (
+        {"code": str(raw["code"]), "message": str(raw.get("message", ""))}
+        if isinstance(raw, dict) and "code" in raw
+        else {"code": "http_error", "message": str(raw)}
+    )
     headers = dict(exc.headers or {})
     if exc.status_code == 429 and "retry-after" not in {key.lower() for key in headers}:
         # A client that is told to slow down should be told for how long. The message
         # already says it in words; the header is what a library reads.
-        match = re.search(r"(\d+) second", str(detail.get("message", "")))
+        match = re.search(r"(\d+) second", detail["message"])
         headers["Retry-After"] = match.group(1) if match else "60"
     return JSONResponse(status_code=exc.status_code, content={"detail": detail}, headers=headers or None)
 

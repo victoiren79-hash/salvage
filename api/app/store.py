@@ -23,10 +23,11 @@ import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
+from typing import cast
 
 from . import repository
 from .assessment import assess_photo
-from .schemas import ActOut, BatchIn, BatchOut, BatchSource, StageName, StageProbs
+from .schemas import ActOut, BatchIn, BatchOut, BatchSource, StageName, StageProbs, StrategyId
 
 AI_SCAN: BatchSource = "ai_scan"
 MANUAL: BatchSource = "manual"
@@ -79,7 +80,10 @@ class Batch:
             mold_flag=self.mold_flag,
             days_since_scan=max(0, (today - self.created_on).days),
             handled=self.handled,
-            handled_strategy=self.handled_strategy,
+            # The column is plain TEXT; every value written to it comes from
+            # `StrategyId`-typed request models or `service.strategy_label`'s fixed
+            # set, so this narrows a storage type rather than an unchecked value.
+            handled_strategy=cast(StrategyId | None, self.handled_strategy),
             is_demo=self.is_demo,
             has_photo=self.has_photo,
         )

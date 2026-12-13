@@ -10,7 +10,6 @@ has its own tests).
 from __future__ import annotations
 
 import pytest
-from fastapi.testclient import TestClient
 
 from app import throttle
 
@@ -54,7 +53,6 @@ class TestOneAtATime:
 
     def test_the_slot_is_released_when_a_run_fails(self, client, monkeypatch):
         """A crashed run must not leave the endpoint permanently busy."""
-        import app.routes.simulate as route
 
         def explode(*args, **kwargs):
             raise RuntimeError("the simulation blew up")

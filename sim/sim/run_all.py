@@ -57,7 +57,9 @@ def run(n_runs: int, seed: int, *, quick: bool = False) -> None:
     arms = {
         "baseline": simulate_arm("baseline", stock, world, assumptions, buyers),
         "rule_of_thumb": simulate_arm("rule_of_thumb", stock, world, assumptions, buyers, seed_offset=1),
-        "salvage": simulate_arm("salvage", stock, world, assumptions, buyers, classify=classifier.sample, seed_offset=2),
+        "salvage": simulate_arm(
+            "salvage", stock, world, assumptions, buyers, classify=classifier.sample, seed_offset=2
+        ),
     }
     _write(
         "headline.json",

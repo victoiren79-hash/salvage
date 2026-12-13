@@ -195,7 +195,8 @@ def client_ip(scope: Scope) -> str:
     address that is not itself a trusted proxy is taken: a caller may prepend
     anything, but cannot remove the hop its own connection added.
     """
-    socket_host = scope.get("client")[0] if scope.get("client") else "unknown"
+    client = scope.get("client")
+    socket_host = client[0] if client else "unknown"
     trusted = _trusted_proxies()
     if not trusted or not _is_trusted(socket_host, trusted):
         return socket_host

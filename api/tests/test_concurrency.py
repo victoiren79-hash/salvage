@@ -24,7 +24,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import auth, db, repository
-from app.schemas import BatchIn, StageProbs
+from app.schemas import BatchIn
 from app.store import Store
 
 SEED_PATH = Path(__file__).resolve().parents[1] / "seed" / "seed.json"

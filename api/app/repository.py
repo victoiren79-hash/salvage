@@ -128,13 +128,17 @@ def create_batch(
     """
     with transaction(connection):
         batch_id = _next_batch_id(connection, vendor_id)
+        # One dict for the whole insert, with an explicit type: the two branches
+        # fill different halves of it, and mypy needs to know a value may be a
+        # str, float, int or None rather than inferring one shape from branch one.
+        values: dict[str, str | float | int | None]
         if payload.stage_override is not None:
             if payload.stage_probs is not None:
                 raise ValueError("a manual entry has no photo check estimate")
             values = {
                 "source": "manual",
                 "confirmed_stage": payload.stage_override,
-                "confirmed_at": now,
+                "confirmed_at": now.isoformat(),
                 "stage_probs": None,
                 "ai_stage": None,
                 "ai_confidence": None,
@@ -147,7 +151,7 @@ def create_batch(
             values = {
                 "source": "ai_scan",
                 "confirmed_stage": payload.confirmed_stage,
-                "confirmed_at": now,
+                "confirmed_at": now.isoformat(),
                 "stage_probs": json.dumps(payload.stage_probs.model_dump()),
                 "ai_stage": assessment.stage,
                 "ai_confidence": assessment.confidence,
@@ -169,7 +173,7 @@ def create_batch(
                 now.date().isoformat(),
                 values["source"],
                 values["confirmed_stage"],
-                values["confirmed_at"].isoformat(),
+                values["confirmed_at"],
                 values["stage_probs"],
                 values["ai_stage"],
                 values["ai_confidence"],
@@ -289,7 +293,10 @@ def remove_batch(
 ) -> None:
     """Soft-delete a batch and withdraw any recorded action from the session totals."""
     with transaction(connection):
-        row = _scoped(connection, vendor_id, batch_id)
+        # `_scoped` is the authorization check: it raises BatchNotFound for someone
+        # else's id and BatchRemoved for one already removed. Its row is not needed
+        # afterwards, so the call is kept for its refusal, not its return value.
+        _scoped(connection, vendor_id, batch_id)
         action = connection.execute(
             "SELECT id, net_value FROM actions WHERE vendor_id = ? AND batch_id = ? AND reversed = 0",
             (vendor_id, batch_id),

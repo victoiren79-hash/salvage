@@ -126,8 +126,11 @@ class TestTheDockerfileUsesTheDeclaredList:
     def test_the_image_does_not_hand_list_runtime_packages(self):
         """A second, hand-maintained list is how the Pillow bug reached production."""
         dockerfile = DOCKERFILE.read_text(encoding="utf-8")
+        hand_listed_prefixes = ("RUN pip", "fastapi", "onnxruntime", "numpy")
         install_block = "\n".join(
-            line for line in dockerfile.splitlines() if line.strip().startswith(("RUN pip", "fastapi", "onnxruntime", "numpy"))
+            line
+            for line in dockerfile.splitlines()
+            if line.strip().startswith(hand_listed_prefixes)
         )
         for hand_listed in ("onnxruntime", "numpy", "python-multipart", "fastapi"):
             assert hand_listed not in install_block, (

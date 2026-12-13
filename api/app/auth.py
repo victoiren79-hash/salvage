@@ -27,6 +27,7 @@ import hashlib
 import hmac
 import secrets
 import sqlite3
+import unicodedata
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -63,6 +64,55 @@ class Vendor:
     name: str
 
 
+MAX_NAME_LENGTH = 120
+
+#: Characters a stall name may not contain.
+#:
+#: The audit registered accounts called `"a\x00b\x1bc"` and `"stall\nGET /health
+#: 200"`. React escapes on render so neither was an injection, but a control
+#: character in a stored name breaks logs, exports and CSV, and a newline is how a
+#: forged log line gets made. Format characters (zero-width joiners, RTL overrides)
+#: are included because they make a name that renders differently from what was
+#: sent.
+_FORBIDDEN_CATEGORIES = frozenset({"Cc", "Cf", "Cs", "Co", "Cn"})
+#: Bidirectional overrides: a name is not a place to reorder its neighbours' text.
+_BIDI_OVERRIDES = frozenset({"\u202a", "\u202b", "\u202c", "\u202d", "\u202e", "\u2066", "\u2067", "\u2068", "\u2069"})
+
+
+def clean_name(raw: str) -> str:
+    """The display name to store, or `ValueError` with a reason a vendor can act on.
+
+    Ordinary Unicode is welcome -- a Kigali stall may be named in Kinyarwanda, and
+    emoji and punctuation are fine. What is refused is text that cannot be shown or
+    logged faithfully: control characters, unpaired surrogates and bidi overrides.
+
+    Whitespace is normalised first, and that is deliberate: a newline or tab *is*
+    whitespace, so `"Mukamana\\nstall"` becomes `"Mukamana stall"` rather than being
+    rejected. A pasted name from a spreadsheet should work. Everything else in the
+    control range -- NUL, escape, delete, vertical tab, form feed -- is not
+    whitespace and is refused, because it has no display meaning and corrupts a
+    log line. Whitespace-only input is refused as empty.
+
+    Leading and trailing whitespace is trimmed *before* the length check, so 5 000
+    spaces do not turn a one-character name into an over-long one.
+    """
+    if not isinstance(raw, str):
+        raise ValueError("a vendor needs a name")
+    cleaned = " ".join(raw.split())
+    if not cleaned:
+        raise ValueError("a vendor needs a name")
+    if len(cleaned) > MAX_NAME_LENGTH:
+        raise ValueError(f"that name is too long; keep it to {MAX_NAME_LENGTH} characters")
+
+    for char in cleaned:
+        if char in _BIDI_OVERRIDES or unicodedata.category(char) in _FORBIDDEN_CATEGORIES:
+            raise ValueError(
+                "that name contains a character that cannot be displayed; "
+                "use ordinary letters, numbers and punctuation"
+            )
+    return cleaned
+
+
 def register_vendor(connection: sqlite3.Connection, name: str) -> tuple[Vendor, str]:
     """Create a vendor and return it with its token. The token is shown once.
 
@@ -70,11 +120,7 @@ def register_vendor(connection: sqlite3.Connection, name: str) -> tuple[Vendor, 
     would let one vendor infer how many others exist. It is not a secret (the
     token is), but there is no reason to leak it.
     """
-    cleaned = name.strip()
-    if not cleaned:
-        raise ValueError("a vendor needs a name")
-    if len(cleaned) > 120:
-        raise ValueError("that name is too long")
+    cleaned = clean_name(name)
     vendor_id = "v_" + secrets.token_hex(8)
     token = new_token()
     now = datetime.now(UTC).isoformat()

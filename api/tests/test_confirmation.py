@@ -293,7 +293,11 @@ class TestAManualEntryIsAManualEntry:
             repository.create_batch(
                 store._connection,
                 store.vendor_id,
-                _StubPayload(stage_override="fresh", stage_probs=StageProbs(fresh=1.0, deteriorating=0.0, severe=0.0), qty_kg=5),
+                _StubPayload(
+        stage_override="fresh",
+        stage_probs=StageProbs(fresh=1.0, deteriorating=0.0, severe=0.0),
+        qty_kg=5,
+    ),
                 human_check_below=0.6,
                 now=datetime(2026, 12, 11, tzinfo=UTC),
             )
