@@ -35,7 +35,18 @@ import { Field, Input } from "../../design/Field";
 
 type VendorOut = { vendor_id: string; name: string; token: string };
 
-export function SignInPage({ onSignedIn }: { onSignedIn: (session: Session) => void }) {
+export function SignInPage({
+  onSignedIn,
+  expired = false,
+}: {
+  onSignedIn: (session: Session) => void;
+  /**
+   * True when the shell arrived here because the server rejected the stored token.
+   * The reason is shown, because being dropped back at sign-in with no explanation
+   * reads as the app having lost the stall.
+   */
+  expired?: boolean;
+}) {
   const [name, setName] = useState("");
   const [pasted, setPasted] = useState("");
   /** Which form raised the error, so it appears beside the control that failed. */
@@ -175,6 +186,20 @@ export function SignInPage({ onSignedIn }: { onSignedIn: (session: Session) => v
           <p className="mt-1.5 max-w-[38ch] text-[0.875rem] leading-relaxed text-ink-2">
             Your stock is private to your stall. This browser keeps the key to it.
           </p>
+
+          {expired ? (
+            <div
+              role="status"
+              className="mt-4 flex items-start gap-2 rounded-xs border border-amber/50 bg-amber-tint px-3 py-2.5"
+            >
+              <Icon name="clock" size={16} className="mt-[1px] text-amber-ink" />
+              <p className="text-[0.8125rem] leading-relaxed text-ink">
+                <span className="font-semibold">That key is no longer accepted.</span> The
+                server did not recognise it — the stall may have been reset, or the key
+                may be from a different deployment. Sign in again to continue.
+              </p>
+            </div>
+          ) : null}
 
           {/* ── start a stall ─────────────────────────────────────────────── */}
           <form

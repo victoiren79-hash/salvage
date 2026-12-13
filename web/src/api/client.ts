@@ -51,10 +51,23 @@ function headers(extra: Record<string, string> = {}): Record<string, string> {
  * CORS refusal, no connection. The browser's own message ("Failed to fetch") names
  * no cause and suggests no action, so it is replaced with one that does. `ApiError`
  * keeps the code `network_unreachable` so callers can test it rather than match text.
+ *
+ * A 401 is handled here rather than in each screen. The token lives in this browser
+ * and can stop being valid — the database was reset, the stall was created on
+ * another device and its row is gone, or a demo deployment rotated its data. Every
+ * screen would otherwise have to recognise the same status, and the one that forgot
+ * would sit on its loading skeleton forever: a disabled React Query reports
+ * `isPending` indefinitely, so a failed read can look exactly like a slow one.
+ *
+ * Announcing it as an event lets the shell — the one component that owns the
+ * session — clear the token and show the sign-in screen, once, wherever it happened.
  */
+export const SESSION_EXPIRED_EVENT = "salvage:session-expired";
+
 async function request(path: string, init: RequestInit): Promise<Response> {
+  let response: Response;
   try {
-    return await fetch(`${API_BASE_URL}${path}`, init);
+    response = await fetch(`${API_BASE_URL}${path}`, init);
   } catch {
     throw new ApiError(
       "network_unreachable",
@@ -62,6 +75,13 @@ async function request(path: string, init: RequestInit): Promise<Response> {
       0,
     );
   }
+  if (response.status === 401) {
+    // Only when a token was actually sent: an unauthenticated request to a
+    // deployment that requires one is a different thing from a token going stale.
+    const sent = new Headers(init.headers).has("Authorization");
+    if (sent) window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+  }
+  return response;
 }
 
 export async function apiGet<T>(path: string): Promise<T> {

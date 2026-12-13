@@ -4,19 +4,31 @@ import { Link, useNavigate, useParams } from "react-router";
 import { ApiError, apiGet, apiPatch, apiPost } from "../../api/client";
 import type { Act, Batch, Recommendation, Stage, Strategy } from "../../api/types";
 import { ConditionNote } from "../../components/ConditionNote";
-import { ErrorState } from "../../components/ErrorState";
-import { OptionCard } from "../../components/OptionCard";
-import { SimulatedTag } from "../../components/SimulatedTag";
-import { SkeletonScreen } from "../../components/Skeleton";
-import { StageChip } from "../../components/StageChip";
-import { WaitingStrip } from "../../components/WaitingStrip";
-import { STAGE_LABEL, kg, money } from "../../lib/format";
+import { OptionRow, WaitingCost } from "../../components/OptionCard";
+import { Button, TextAction } from "../../design/Button";
+import { ConditionStamp, STAGE_TEXT } from "../../design/ConditionStamp";
+import { Dialog } from "../../design/Dialog";
+import { ErrorState, Loading, Tag } from "../../design/Feedback";
+import { Choice, Field, Input } from "../../design/Field";
+import { Icon, type IconName } from "../../design/Icon";
+import { Figure, Note, SectionHead, Unit } from "../../design/Type";
+import { kg, money } from "../../lib/format";
 
 /** The API's own weight bounds, mirrored from BatchUpdateIn (gt 0, le 10 000). */
 function correctionValid(correction: { qty: string }): boolean {
   const value = Number(correction.qty.replace(",", "."));
   return Number.isFinite(value) && value > 0 && value <= 10000;
 }
+
+const STRATEGY_GLYPH: Record<Strategy, IconName> = {
+  full_price: "tag",
+  discount_10: "tag",
+  discount_20: "tag",
+  discount_30: "tag",
+  processor: "factory",
+  feed: "feed",
+  compost: "compost",
+};
 
 export function RecommendationPage() {
   const { batchId = "" } = useParams();
@@ -101,7 +113,7 @@ export function RecommendationPage() {
     },
     onError: (err) => {
       setPendingChoice(null);
-      // The two failures a vendor can actually hit, named instead of swallowed.
+      // The failures a vendor can actually hit, named instead of swallowed.
       if (err instanceof ApiError && err.code === "recommendation_changed") {
         setActError(err.message);
         void recQuery.refetch();
@@ -148,23 +160,47 @@ export function RecommendationPage() {
    *
    * `recQuery` is `enabled: batchQuery.isSuccess`, so when the batch read fails the
    * recommendation query is *disabled* -- and a disabled query reports
-   * `isPending === true` forever. The old guard below tested `recQuery.isPending`
-   * first, so a nonexistent or another stall's batch showed "Loading the decision"
-   * indefinitely and the error branch was unreachable. The audit reproduced it with
-   * `b_999` and with a real cross-vendor id.
-   *
-   * Only wait for the recommendation when the batch that gates it has succeeded.
+   * `isPending === true` forever. The old guard tested `recQuery.isPending` first,
+   * so a nonexistent or another stall's batch showed "Loading the decision"
+   * indefinitely and the error branch was unreachable.
    */
   const batchFailed = batchQuery.isError || (batchQuery.isSuccess && !batchQuery.data);
   const waiting = batchQuery.isPending || (!batchFailed && recQuery.isPending);
 
   if (waiting) {
     return (
-      <section className="flex flex-col gap-3">
-        <SkeletonScreen label="Loading the decision" />
+      <section className="flex flex-col gap-5" aria-busy="true">
+        <Link
+          to="/stock"
+          className="inline-flex w-fit items-center gap-1.5 text-[0.8125rem] font-medium text-ink-2 underline decoration-rule-strong underline-offset-[5px] hover:text-brand"
+        >
+          <Icon name="arrow-left" size={15} />
+          Stock
+        </Link>
+        <Loading label="Loading the decision">
+          <div className="flex flex-col gap-3">
+            <span className="block h-3 w-24 animate-pulse rounded-xs bg-sunk" />
+            <span className="block h-9 w-2/3 animate-pulse rounded-xs bg-sunk" />
+            <span className="block h-16 w-48 animate-pulse rounded-xs bg-sunk" />
+          </div>
+        </Loading>
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+          <div className="flex flex-col gap-3">
+            <span className="block h-px w-full bg-rule" />
+            <span className="block h-4 w-full animate-pulse rounded-xs bg-sunk" />
+            <span className="block h-4 w-5/6 animate-pulse rounded-xs bg-sunk" />
+            <span className="block h-4 w-4/6 animate-pulse rounded-xs bg-sunk" />
+          </div>
+          <div className="flex flex-col gap-3">
+            <span className="block h-4 w-32 animate-pulse rounded-xs bg-sunk" />
+            <span className="block h-4 w-full animate-pulse rounded-xs bg-sunk" />
+            <span className="block h-4 w-full animate-pulse rounded-xs bg-sunk" />
+          </div>
+        </div>
       </section>
     );
   }
+
   if (batchFailed || recQuery.isError || !batchQuery.data || !recQuery.data) {
     /**
      * The two failures a vendor can meet, named. A missing batch and another
@@ -189,8 +225,16 @@ export function RecommendationPage() {
             ? "Cannot reach the server. Check your connection, then try again."
             : "Couldn't load this batch's recommendation.";
     return (
-      <section className="flex flex-col gap-3">
+      <section className="flex flex-col gap-4">
+        <Link
+          to="/stock"
+          className="inline-flex w-fit items-center gap-1.5 text-[0.8125rem] font-medium text-ink-2 underline decoration-rule-strong underline-offset-[5px] transition-colors hover:text-brand"
+        >
+          <Icon name="arrow-left" size={15} />
+          Stock
+        </Link>
         <ErrorState
+          title={offline ? "The server did not answer" : "This batch cannot be opened"}
           message={message}
           // Retrying a missing batch cannot help; retrying a dropped request can.
           onRetry={
@@ -202,7 +246,10 @@ export function RecommendationPage() {
                 }
           }
         />
-        <Link to="/stock" className="text-center text-sm font-semibold text-brand-deep underline">
+        <Link
+          to="/stock"
+          className="text-center text-[0.8125rem] font-medium text-brand underline decoration-rule-strong underline-offset-[5px]"
+        >
           Back to Stock
         </Link>
       </section>
@@ -215,313 +262,525 @@ export function RecommendationPage() {
   const others = rec.options.filter((option) => option.strategy !== rec.top.strategy);
   const nominalPrice = Number(rec.assumptions_used["normal_price_rwf_per_kg"] ?? 1000);
   const currentProcessorPrice = Number(rec.assumptions_used["processor_price_rwf_per_kg"] ?? nominalPrice);
+  const adjusted = processorPrice !== null || boost !== 1;
 
+  /* ── recorded: the success screen ────────────────────────────────────────── */
   if (done) {
     return (
-      <section className="flex flex-col items-center gap-4 py-8 text-center">
-        <div className="flex h-20 w-20 items-center justify-center rounded-full bg-brand text-white" aria-hidden="true">
-          <svg viewBox="0 0 24 24" className="h-10 w-10" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M4 12.5 9.5 18 20 6.5" />
-          </svg>
+      <section className="mx-auto flex max-w-[34rem] flex-col items-start gap-5 py-6 md:py-12">
+        <span
+          className="flex h-14 w-14 items-center justify-center rounded-full border border-brand/30 bg-brand-tint text-brand"
+          aria-hidden="true"
+        >
+          <Icon name="check" size={26} strokeWidth={2.4} />
+        </span>
+
+        <div className="flex flex-col gap-1.5">
+          <h1 className="font-display text-[1.75rem] leading-tight -tracking-[0.02em] font-semibold text-ink">
+            Marked as handled
+          </h1>
+          <p className="max-w-[42ch] text-[0.9375rem] leading-relaxed text-ink-2">
+            {done.label ?? done.strategy}. Expected to recover{" "}
+            <Figure size="base" tone="brand">
+              {money(done.net_value)}
+            </Figure>
+            .
+          </p>
         </div>
-        <h1 className="text-xl font-bold text-ink">Marked as handled</h1>
-        <p className="text-sm text-ink-muted">
-          {done.label ?? done.strategy}. Expected to recover{" "}
-          <span className="tabular font-semibold text-brand-deep">{money(done.net_value)}</span>.
-        </p>
-        {/* Recorded is not verified. The figure is an estimate at the assumptions the
-            vendor was shown, and nothing here confirms a sale happened. */}
-        <p className="text-xs text-ink-muted">
-          This is expected value, not a confirmed sale. Nothing in the app records what the
-          buyer actually paid.
-        </p>
-        <div className="flex w-full flex-col gap-2">
-          <Link to="/stock" className="flex min-h-tap items-center justify-center rounded-control bg-brand px-4 text-sm font-semibold text-white">
+
+        {/* Recorded is not verified. */}
+        <Note tone="caution">
+          This is expected value, not a confirmed sale. Nothing in the app records what
+          the buyer actually paid.
+        </Note>
+
+        <div className="flex w-full flex-col gap-2 border-t border-rule pt-4 sm:flex-row">
+          <Link
+            to="/stock"
+            className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-sm border border-brand bg-brand px-5 text-[0.9375rem] font-medium text-on-brand transition-colors hover:bg-brand-bright"
+          >
             Back to Stock
           </Link>
-          <button
-            type="button"
-            onClick={() => navigate("/impact")}
-            className="min-h-tap rounded-control border border-line px-4 text-sm font-semibold text-brand-deep"
-          >
+          <Button variant="secondary" size="lg" onClick={() => navigate("/impact")} className="flex-1">
             See this session's impact
-          </button>
+          </Button>
         </div>
       </section>
     );
   }
 
+  /* ── the decision ────────────────────────────────────────────────────────── */
   return (
-    <section aria-labelledby="rec-heading" className="flex flex-col gap-4">
-      <header className="flex flex-col gap-2">
+    <section aria-labelledby="rec-heading" className="flex flex-col gap-6">
+      {/* ── header: what batch, on what basis ─────────────────────────────── */}
+      <header className="flex flex-col gap-3 border-b border-rule pb-4">
         <Link
           to="/stock"
-          className="inline-flex min-h-tap items-center text-xs font-semibold text-brand-deep underline-offset-2 hover:underline"
+          className="inline-flex w-fit items-center gap-1.5 text-[0.8125rem] font-medium text-ink-2 underline decoration-rule-strong underline-offset-[5px] transition-colors hover:text-brand"
         >
-          ← Stock
+          <Icon name="arrow-left" size={15} />
+          Stock
         </Link>
-        <div className="flex items-center justify-between gap-2">
-          <h1 id="rec-heading" className="text-lg font-bold text-ink">
-            {kg(batch.qty_kg)} of tomatoes
-          </h1>
-          {batch.confirmed_stage ? <StageChip stage={batch.confirmed_stage} /> : null}
+
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-1">
+            <h1
+              id="rec-heading"
+              className="font-display text-[1.625rem] leading-tight -tracking-[0.02em] font-semibold text-ink md:text-[1.875rem]"
+            >
+              {kg(batch.qty_kg)} of tomatoes
+            </h1>
+            {batch.confirmed_stage ? <ConditionStamp stage={batch.confirmed_stage} /> : null}
+            {batch.mold_flag ? <Tag tone="caution">Mold</Tag> : null}
+          </div>
+
+          <TextAction
+            icon="sliders"
+            onClick={() => {
+              setCorrection({
+                qty: String(batch.qty_kg),
+                stage: (batch.confirmed_stage ?? "fresh") as Stage,
+              });
+              setCorrectError(null);
+            }}
+          >
+            Correct this batch
+          </TextAction>
         </div>
-        {/* The condition this recommendation is built on: what the vendor confirmed, and what the photo check had estimated. */}
+
+        {/*
+          The condition this recommendation is built on, and where it came from.
+          `ConditionNote` renders the full provenance sentence and appends the
+          "photo check was unsure" warning when the estimate was flagged — a
+          shortened line here would have dropped the one signal that says the
+          model's opinion was itself weak.
+        */}
         <ConditionNote batch={batch} />
-        {/* A vendor who mis-tapped a condition or a weight can correct it here. The
-            estimate stays as evidence; the correction is recorded with both values. */}
-        <button
-          type="button"
-          onClick={() => {
-            setCorrection({
-              qty: String(batch.qty_kg),
-              stage: (batch.confirmed_stage ?? "fresh") as Stage,
-            });
-            setCorrectError(null);
-          }}
-          className="mt-1 inline-flex min-h-tap items-center self-start text-xs font-semibold text-brand-deep underline-offset-2 hover:underline"
-        >
-          Correct this batch
-        </button>
       </header>
 
-      <div className="rounded-card bg-brand-deep p-5 text-white shadow-md">
-        <p className="text-xs font-semibold uppercase tracking-wide text-white/75">Recommended</p>
-        <p className="mt-1 text-xl font-bold">{rec.top.label}</p>
-        <p className="tabular mt-3 text-4xl font-bold">{money(rec.top.net_value)}</p>
-        <p className="mt-2 text-sm text-white/85">{rec.explanation}</p>
-        <button
-          type="button"
-          onClick={() => {
-            setActError(null);
-            setPendingChoice({
-              strategy: rec.top.strategy,
-              label: rec.top.label,
-              value: rec.top.net_value,
-            });
-          }}
-          className="mt-4 min-h-tap w-full rounded-control bg-paper text-sm font-bold text-brand-deep"
-        >
-          Do this
-        </button>
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_19rem] lg:gap-8">
+        {/* ── left: the decision and its alternatives ──────────────────────── */}
+        <div className="flex flex-col gap-6">
+          {/*
+            The recommendation is the page. It is not a coloured banner: it is the
+            beginning of the reading order, set in the largest type on the screen,
+            with the figure directly under it and the reason under that. The green
+            rule to its left is the only decoration, and it marks the answer.
+          */}
+          <section
+            aria-labelledby="top-heading"
+            className="border-l-2 border-brand pl-4 md:pl-5"
+          >
+            <p id="top-heading" className="eyebrow flex items-center gap-1.5 text-brand">
+              <Icon name={STRATEGY_GLYPH[rec.top.strategy]} size={13} />
+              {severeOnly ? "The only move left" : "Recommended"}
+            </p>
+
+            <p className="text-xl mt-1.5 font-display leading-tight -tracking-[0.01em] font-semibold text-ink">
+              {rec.top.label}
+            </p>
+
+            <div className="mt-2.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+              <Figure size="xl" tone="brand">
+                {money(rec.top.net_value)}
+              </Figure>
+              <span className="text-[0.8125rem] text-ink-3">
+                expected back for {kg(batch.qty_kg)}
+              </span>
+            </div>
+
+            <p className="mt-3 max-w-[54ch] text-[0.9375rem] leading-relaxed text-ink-2">
+              {rec.explanation}
+            </p>
+
+            <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
+              <Button
+                variant="primary"
+                size="lg"
+                iconAfter="arrow-right"
+                onClick={() => {
+                  setActError(null);
+                  setPendingChoice({
+                    strategy: rec.top.strategy,
+                    label: rec.top.label,
+                    value: rec.top.net_value,
+                  });
+                }}
+              >
+                Do this
+              </Button>
+              {adjusted ? (
+                <span className="text-[0.75rem] leading-snug text-amber-ink">
+                  At your changed assumptions below
+                </span>
+              ) : null}
+            </div>
+          </section>
+
+          {actError ? (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 rounded-xs border border-brick/40 bg-brick-tint px-3.5 py-3"
+            >
+              <Icon name="alert" size={16} className="mt-[2px] shrink-0 text-brick-ink" />
+              <p className="text-[0.8125rem] leading-relaxed font-medium text-brick-ink">{actError}</p>
+            </div>
+          ) : null}
+
+          {severeOnly ? (
+            <div className="flex items-start gap-2.5 rounded-xs border border-brick/35 bg-brick-tint/60 px-3.5 py-3">
+              <Icon name="alert" size={16} className="mt-[2px] shrink-0 text-brick-ink" />
+              <p className="text-[0.875rem] font-semibold text-ink">
+                Not suitable for food or feed.
+              </p>
+            </div>
+          ) : null}
+
+          {/* ── alternatives ─────────────────────────────────────────────── */}
+          {others.length > 0 ? (
+            <section aria-labelledby="others-heading" className="flex flex-col gap-1">
+              <SectionHead id="others-heading">Other options</SectionHead>
+              <ul className="divide-y divide-rule">
+                {others.map((option) => (
+                  <OptionRow
+                    key={option.strategy}
+                    option={option}
+                    topValue={rec.top.net_value}
+                    onChoose={
+                      option.allowed
+                        ? () => {
+                            setActError(null);
+                            setPendingChoice({
+                              strategy: option.strategy,
+                              label: option.label,
+                              value: option.net_value,
+                            });
+                          }
+                        : undefined
+                    }
+                  />
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
+          {/* ── why this one: the reasoning, in the engine's own words ───── */}
+          <div className="flex flex-col gap-4">
+            {rec.breakeven ? (
+              <Note tone="brand">
+                <span className="not-italic">
+                  <span className="mr-1.5 font-sans text-[0.75rem] font-semibold tracking-[0.04em] uppercase text-ink-3">
+                    The point where it flips
+                  </span>
+                  {rec.breakeven.sentence}
+                </span>
+              </Note>
+            ) : null}
+
+            {/*
+              The what-if controls are *part of the decision*, not a display detail:
+              the screen refetches the recommendation at the values chosen here and
+              sends them with the action. They therefore sit inside a labelled
+              group that says so, rather than looking like a settings panel.
+            */}
+            {!severeOnly ? (
+              <section
+                aria-labelledby="whatif-heading"
+                className="flex flex-col gap-4 rounded-sm border border-rule bg-surface px-4 py-3.5"
+              >
+                <div className="flex items-baseline justify-between gap-3">
+                  <h2 id="whatif-heading" className="eyebrow text-ink-2">
+                    What if the numbers change?
+                  </h2>
+                  {adjusted ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProcessorPrice(null);
+                        setBoost(1);
+                      }}
+                      className="text-[0.75rem] font-medium text-brand underline decoration-rule-strong underline-offset-4 hover:decoration-brand"
+                    >
+                      Reset
+                    </button>
+                  ) : null}
+                </div>
+
+                <label className="flex flex-col gap-2">
+                  <span className="flex items-baseline justify-between gap-2">
+                    <span className="text-[0.8125rem] text-ink-2">Processor price per kg</span>
+                    <span className="tabular text-[0.875rem] font-semibold text-ink">
+                      {money(processorPrice ?? currentProcessorPrice)}/kg
+                    </span>
+                  </span>
+                  <input
+                    type="range"
+                    min={100}
+                    max={1500}
+                    step={10}
+                    value={processorPrice ?? currentProcessorPrice}
+                    onChange={(event) => setProcessorPrice(Number(event.target.value))}
+                    aria-label="Processor price in RWF per kilogram"
+                    className="w-full accent-brand"
+                  />
+                  <span className="flex justify-between text-[0.6875rem] text-ink-3 tabular">
+                    <span>100</span>
+                    <span>1 500</span>
+                  </span>
+                </label>
+
+                <label className="flex flex-col gap-2">
+                  <span className="flex items-baseline justify-between gap-2">
+                    <span className="text-[0.8125rem] text-ink-2">How easily discounts sell</span>
+                    <span className="tabular text-[0.875rem] font-semibold text-ink">
+                      {boost.toFixed(2)}×
+                    </span>
+                  </span>
+                  <input
+                    type="range"
+                    min={0.5}
+                    max={1.5}
+                    step={0.05}
+                    value={boost}
+                    onChange={(event) => setBoost(Number(event.target.value))}
+                    aria-label="Multiplier on how easily discounted produce sells"
+                    className="w-full accent-brand"
+                  />
+                  <span className="flex justify-between text-[0.6875rem] text-ink-3 tabular">
+                    <span>0.50×</span>
+                    <span>1.50×</span>
+                  </span>
+                </label>
+
+                <p className="text-[0.75rem] leading-relaxed text-ink-3">
+                  The recommendation above is recalculated at these values, and they are
+                  recorded with the action so the ledger keeps the figure you saw.
+                </p>
+              </section>
+            ) : null}
+          </div>
+        </div>
+
+        {/* ── right: the supporting figures, as a rail ─────────────────────── */}
+        <aside className="flex flex-col gap-5 lg:sticky lg:top-24">
+          <WaitingCost
+            today={rec.cost_of_waiting.today}
+            wait1d={rec.cost_of_waiting.wait_1d}
+            wait2d={rec.cost_of_waiting.wait_2d}
+          />
+
+          <section aria-labelledby="basis-heading" className="flex flex-col gap-2">
+            <SectionHead id="basis-heading">This batch</SectionHead>
+            <dl className="flex flex-col gap-1.5 text-[0.8125rem]">
+              <div className="flex items-baseline justify-between gap-3">
+                <dt className="text-ink-3">Weight</dt>
+                <dd className="tabular font-medium text-ink">{kg(batch.qty_kg)}</dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-3">
+                <dt className="text-ink-3">Condition</dt>
+                <dd className="font-medium text-ink">
+                  {batch.confirmed_stage ? STAGE_TEXT[batch.confirmed_stage] : "—"}
+                </dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-3">
+                <dt className="text-ink-3">Days in stock</dt>
+                <dd className="tabular font-medium text-ink">{batch.days_since_scan}</dd>
+              </div>
+            </dl>
+            <p className="text-[0.75rem] leading-relaxed text-ink-3">
+              The engine answers for the condition you confirmed. It is not told what
+              the photo check estimated.
+            </p>
+          </section>
+
+          <div className="flex flex-col gap-2 border-t border-rule pt-3">
+            <TextAction icon="info" onClick={() => setSheetOpen(true)}>
+              Assumptions used
+            </TextAction>
+            <p className="text-[0.75rem] leading-relaxed text-ink-3">
+              Every price is an example. This is a prototype, and the figures are the
+              engine's estimates, not offers.
+            </p>
+          </div>
+        </aside>
       </div>
 
-      {actError ? (
-        <p role="alert" className="rounded-card border border-tomato/40 bg-tomato/10 px-3 py-2 text-sm font-semibold text-tomato-deep">
-          {actError}
-        </p>
-      ) : null}
+      {/* ── assumptions sheet ──────────────────────────────────────────────── */}
+      <Dialog
+        open={sheetOpen}
+        onClose={() => setSheetOpen(false)}
+        title="Assumptions used"
+        description="Every estimate below is a stated assumption, not a measurement."
+        ariaLabel="Assumptions used"
+      >
+        <dl className="flex flex-col">
+          {Object.entries(rec.assumptions_used).map(([key, value]) => (
+            <div
+              key={key}
+              className="flex items-baseline justify-between gap-4 border-b border-rule py-2 last:border-0"
+            >
+              <dt className="text-[0.8125rem] text-ink-2">{key.replaceAll("_", " ")}</dt>
+              <dd className="tabular shrink-0 text-[0.875rem] font-medium text-ink">
+                {String(value)}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </Dialog>
 
-      <WaitingStrip waiting={rec.cost_of_waiting} />
-
-      {others.length > 0 ? (
-        <section aria-labelledby="others-heading" className="flex flex-col gap-2">
-          <h2 id="others-heading" className="text-sm font-semibold text-ink">
-            Other options
-          </h2>
-          {others.map((option) => (
-            <OptionCard
-              key={option.strategy}
-              option={option}
-              onChoose={
-                option.allowed
-                  ? () => {
-                      setActError(null);
-                      setPendingChoice({ strategy: option.strategy, label: option.label, value: option.net_value });
-                    }
+      {/* ── correction sheet ───────────────────────────────────────────────── */}
+      <Dialog
+        open={correction !== null}
+        onClose={() => {
+          setCorrection(null);
+          setCorrectError(null);
+        }}
+        title="Correct this batch"
+        ariaLabel="Correct batch"
+        dismissible={!correct.isPending}
+        description="The photo check's estimate stays as it was recorded. Your correction is saved beside it, with the value it replaced."
+        footer={
+          <div className="flex flex-col gap-2 pb-1">
+            <Button
+              variant="primary"
+              size="lg"
+              full
+              loading={correct.isPending}
+              disabled={correction === null || !correctionValid(correction)}
+              onClick={() => {
+                if (!correction) return;
+                correct.mutate({
+                  qty_kg: Number(correction.qty.replace(",", ".")),
+                  confirmed_stage: correction.stage,
+                });
+              }}
+            >
+              {correct.isPending ? "Saving…" : "Save correction"}
+            </Button>
+            <Button
+              variant="quiet"
+              size="md"
+              full
+              disabled={correct.isPending}
+              onClick={() => {
+                setCorrection(null);
+                setCorrectError(null);
+              }}
+            >
+              Cancel
+            </Button>
+          </div>
+        }
+      >
+        {correction ? (
+          <div className="flex flex-col gap-4 pb-1">
+            <Field
+              label="Weight"
+              htmlFor="correct-qty"
+              suffix={<Unit>kg</Unit>}
+              error={
+                correction.qty.trim() !== "" && !correctionValid(correction)
+                  ? "Enter a weight between 0.5 and 10 000 kg."
                   : undefined
               }
-            />
-          ))}
-        </section>
-      ) : null}
+            >
+              <Input
+                id="correct-qty"
+                type="number"
+                inputMode="decimal"
+                min={0.5}
+                max={10000}
+                step="0.5"
+                value={correction.qty}
+                onChange={(event) => setCorrection({ ...correction, qty: event.target.value })}
+                aria-label="Corrected weight in kilograms"
+                className="figure pr-9 text-[1.125rem]"
+              />
+            </Field>
 
-      {rec.breakeven ? (
-        <p className="flex items-start gap-2 rounded-card bg-card px-3 py-2 text-xs text-ink-muted">
-          <span aria-hidden="true" className="mt-0.5 font-bold text-brand-deep">
-            i
-          </span>
-          {rec.breakeven.sentence}
-        </p>
-      ) : null}
-
-      {severeOnly ? (
-        <p className="rounded-card border border-tomato/40 bg-tomato/10 px-3 py-2 text-sm font-semibold text-tomato-deep">
-          Not suitable for food or feed.
-        </p>
-      ) : null}
-
-      {!severeOnly ? (
-        <section aria-labelledby="whatif-heading" className="rounded-card bg-paper p-4 ring-1 ring-line">
-          <h2 id="whatif-heading" className="text-sm font-semibold text-ink">
-            What if the numbers change?
-          </h2>
-          <label className="mt-3 flex flex-col gap-1 text-xs text-ink-muted">
-            <span className="flex justify-between">
-              <span>Processor price</span>
-              <span className="tabular font-semibold text-ink">{money(processorPrice ?? currentProcessorPrice)}/kg</span>
-            </span>
-            <input
-              type="range"
-              min={100}
-              max={1500}
-              step={10}
-              value={processorPrice ?? currentProcessorPrice}
-              onChange={(event) => setProcessorPrice(Number(event.target.value))}
-              className="accent-[#1F6F43]"
-              aria-label="Processor price in RWF per kilogram"
-            />
-          </label>
-          <label className="mt-3 flex flex-col gap-1 text-xs text-ink-muted">
-            <span className="flex justify-between">
-              <span>How easily discounts sell</span>
-              <span className="tabular font-semibold text-ink">{boost.toFixed(2)}×</span>
-            </span>
-            <input
-              type="range"
-              min={0.5}
-              max={1.5}
-              step={0.05}
-              value={boost}
-              onChange={(event) => setBoost(Number(event.target.value))}
-              className="accent-[#1F6F43]"
-              aria-label="Multiplier on how easily discounted produce sells"
-            />
-          </label>
-        </section>
-      ) : null}
-
-      <button
-        type="button"
-        onClick={() => setSheetOpen(true)}
-        className="min-h-tap rounded-control border border-line px-4 text-sm font-semibold text-brand-deep"
-      >
-        Assumptions used
-      </button>
-      <div className="flex justify-center">
-        <SimulatedTag />
-      </div>
-
-      {correction ? (
-        <div className="fixed inset-0 z-20 flex items-end bg-ink/40" role="dialog" aria-modal="true" aria-label="Correct batch">
-          <div className="w-full rounded-t-card bg-paper p-5">
-            <h2 className="text-base font-bold text-ink">Correct this batch</h2>
-            <p className="mt-1 text-xs text-ink-muted">
-              The photo check's estimate stays as it was recorded. Your correction is saved beside
-              it, with the value it replaced.
-            </p>
-            <label className="mt-3 flex flex-col gap-1 text-xs text-ink-muted">
-              <span>Weight</span>
-              <span className="flex items-baseline gap-2">
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  min={0.5}
-                  max={10000}
-                  step="0.5"
-                  value={correction.qty}
-                  onChange={(event) => setCorrection({ ...correction, qty: event.target.value })}
-                  aria-label="Corrected weight in kilograms"
-                  className="tabular min-h-tap w-full rounded-control border border-line bg-paper px-3 text-lg font-bold text-ink"
-                />
-                <span className="text-sm font-semibold text-ink-muted">kg</span>
+            <div role="group" aria-labelledby="correct-stage" className="flex flex-col gap-2">
+              <span id="correct-stage" className="eyebrow text-ink-3">
+                Condition
               </span>
-            </label>
-            <fieldset className="mt-3">
-              <legend className="text-xs text-ink-muted">Condition</legend>
-              <div className="mt-1 flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-1.5">
                 {(["fresh", "deteriorating", "severe"] as Stage[]).map((stage) => (
-                  <button
+                  <Choice
                     key={stage}
-                    type="button"
-                    aria-pressed={correction.stage === stage}
+                    pressed={correction.stage === stage}
                     onClick={() => setCorrection({ ...correction, stage })}
-                    className={`min-h-tap rounded-control border px-3 text-xs font-semibold ${
-                      correction.stage === stage ? "border-brand bg-brand text-white" : "border-line bg-paper text-ink"
-                    }`}
                   >
-                    {STAGE_LABEL[stage]}
-                  </button>
+                    {STAGE_TEXT[stage]}
+                  </Choice>
                 ))}
               </div>
-            </fieldset>
+            </div>
+
             {correctError ? (
-              <p role="alert" className="mt-2 text-sm font-semibold text-tomato-deep">
+              <p role="alert" className="text-[0.8125rem] font-medium text-brick-ink">
                 {correctError}
               </p>
             ) : null}
-            <div className="mt-4 flex flex-col gap-2">
-              <button
-                type="button"
-                disabled={correct.isPending || !correctionValid(correction)}
-                onClick={() =>
-                  correct.mutate({
-                    qty_kg: Number(correction.qty.replace(",", ".")),
-                    confirmed_stage: correction.stage,
-                  })
-                }
-                className="min-h-tap rounded-control bg-brand text-sm font-bold text-white disabled:opacity-50"
-              >
-                {correct.isPending ? "Saving…" : "Save correction"}
-              </button>
-              <button
-                type="button"
-                disabled={correct.isPending}
-                onClick={() => {
-                  setCorrection(null);
-                  setCorrectError(null);
-                }}
-                className="min-h-tap rounded-control border border-line text-sm font-semibold text-ink disabled:opacity-50"
-              >
-                Cancel
-              </button>
-            </div>
           </div>
-        </div>
-      ) : null}
+        ) : null}
+      </Dialog>
 
-      {sheetOpen ? (
-        <div className="fixed inset-0 z-20 flex items-end bg-ink/40" role="dialog" aria-modal="true" aria-label="Assumptions used">
-          <div className="max-h-[80vh] w-full overflow-auto rounded-t-card bg-paper p-5">
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-base font-bold text-ink">Assumptions used</h2>
-              <button type="button" onClick={() => setSheetOpen(false)} className="min-h-tap px-2 text-sm font-semibold text-brand-deep">
-                Close
-              </button>
-            </div>
-            <p className="mb-3 text-xs text-ink-muted">
-              Every estimate below is a stated assumption, not a measurement.
-            </p>
-            <dl className="flex flex-col gap-2">
-              {Object.entries(rec.assumptions_used).map(([key, value]) => (
-                <div key={key} className="flex items-baseline justify-between gap-3 border-b border-line pb-2">
-                  <dt className="text-xs text-ink-muted">{key.replaceAll("_", " ")}</dt>
-                  <dd className="tabular text-sm font-semibold text-ink">{String(value)}</dd>
-                </div>
-              ))}
-            </dl>
+      {/* ── the confirmation: what will be recorded, before it is ──────────── */}
+      <Dialog
+        open={pendingChoice !== null}
+        onClose={() => setPendingChoice(null)}
+        title="Confirm"
+        ariaLabel="Confirm"
+        dismissible={!act.isPending}
+        description={pendingChoice ? `${pendingChoice.label}?` : undefined}
+        footer={
+          <div className="flex flex-col gap-2 pb-1">
+            <Button
+              variant="primary"
+              size="lg"
+              full
+              loading={act.isPending}
+              onClick={() => {
+                // `disabled` alone does not stop a second click that lands before
+                // React re-renders. The ref closes that window synchronously.
+                if (submitting.current) return;
+                if (!pendingChoice) return;
+                act.mutate({ strategy: pendingChoice.strategy, expectedValue: pendingChoice.value });
+              }}
+            >
+              {act.isPending ? "Recording…" : "Confirm"}
+            </Button>
+            <Button
+              variant="quiet"
+              size="md"
+              full
+              disabled={act.isPending}
+              onClick={() => setPendingChoice(null)}
+            >
+              Cancel
+            </Button>
           </div>
-        </div>
-      ) : null}
-
-      {pendingChoice ? (
-        <div className="fixed inset-0 z-20 flex items-end bg-ink/40" role="dialog" aria-modal="true" aria-label="Confirm">
-          <div className="w-full rounded-t-card bg-paper p-5">
-            <h2 className="text-base font-bold text-ink">{pendingChoice.label}?</h2>
-            {/* What is being recorded, before it is recorded: the option, the batch, the money. */}
-            <dl className="mt-3 flex flex-col gap-1 text-sm">
-              <div className="flex justify-between gap-3">
-                <dt className="text-ink-muted">Batch</dt>
-                <dd className="tabular font-semibold text-ink">{kg(batch.qty_kg)} of tomatoes</dd>
+        }
+      >
+        {pendingChoice ? (
+          <div className="flex flex-col gap-3">
+            {/* What is being recorded: the option, the batch, the money. */}
+            <dl className="flex flex-col divide-y divide-rule">
+              <div className="flex items-baseline justify-between gap-4 py-2">
+                <dt className="text-[0.8125rem] text-ink-3">Batch</dt>
+                <dd className="tabular font-medium text-ink">{kg(batch.qty_kg)} of tomatoes</dd>
               </div>
-              <div className="flex justify-between gap-3">
-                <dt className="text-ink-muted">Expected to recover</dt>
-                <dd className="tabular font-semibold text-ink">{money(pendingChoice.value)}</dd>
+              <div className="flex items-baseline justify-between gap-4 py-2">
+                <dt className="text-[0.8125rem] text-ink-3">Expected to recover</dt>
+                <dd>
+                  <Figure size="base" tone="brand">
+                    {money(pendingChoice.value)}
+                  </Figure>
+                </dd>
               </div>
-              {processorPrice !== null || boost !== 1 ? (
-                <div className="flex justify-between gap-3">
-                  <dt className="text-ink-muted">At your changed assumptions</dt>
-                  <dd className="text-right text-xs text-ink">
+              {adjusted ? (
+                <div className="flex items-start justify-between gap-4 py-2">
+                  <dt className="text-[0.8125rem] text-ink-3">At your changed assumptions</dt>
+                  <dd className="text-right text-[0.75rem] leading-snug text-amber-ink">
                     {processorPrice !== null ? `processor ${money(processorPrice)}/kg` : null}
                     {processorPrice !== null && boost !== 1 ? ", " : null}
                     {boost !== 1 ? `discount effect ${boost.toFixed(2)}×` : null}
@@ -529,35 +788,13 @@ export function RecommendationPage() {
                 </div>
               ) : null}
             </dl>
-            <p className="mt-3 text-xs text-ink-muted">
+
+            <p className="text-[0.75rem] leading-relaxed text-ink-3">
               This records the action and its expected value. It does not record a sale.
             </p>
-            <div className="mt-4 flex flex-col gap-2">
-              <button
-                type="button"
-                disabled={act.isPending}
-                onClick={() => {
-                  // `disabled` alone does not stop a second click that lands before
-                  // React re-renders. The ref closes that window synchronously.
-                  if (submitting.current) return;
-                  act.mutate({ strategy: pendingChoice.strategy, expectedValue: pendingChoice.value });
-                }}
-                className="min-h-tap rounded-control bg-brand text-sm font-bold text-white disabled:opacity-50"
-              >
-                {act.isPending ? "Recording…" : "Confirm"}
-              </button>
-              <button
-                type="button"
-                disabled={act.isPending}
-                onClick={() => setPendingChoice(null)}
-                className="min-h-tap rounded-control border border-line text-sm font-semibold text-ink disabled:opacity-50"
-              >
-                Cancel
-              </button>
-            </div>
           </div>
-        </div>
-      ) : null}
+        ) : null}
+      </Dialog>
     </section>
   );
 }

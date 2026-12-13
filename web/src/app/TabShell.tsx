@@ -13,10 +13,11 @@
  * one of each here.
  */
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useLocation } from "react-router";
 import { useServerWarmup, WarmupNotice } from "../lib/warmup";
+import { SESSION_EXPIRED_EVENT } from "../api/client";
 import { clearSession, readSession, type Session } from "../api/session";
 import { SignInPage } from "../features/auth/SignInPage";
 import { Icon, type IconName } from "../design/Icon";
@@ -73,6 +74,8 @@ export function Wordmark() {
 
 export function TabShell() {
   const [session, setSession] = useState<Session | null>(() => readSession());
+  /** Set when the server rejected the stored token, so the sign-in screen can say so. */
+  const [expired, setExpired] = useState(false);
   const warmup = useServerWarmup();
   const queryClient = useQueryClient();
   const { pathname } = useLocation();
@@ -92,8 +95,36 @@ export function TabShell() {
     setSession(null);
   }, [queryClient]);
 
+  /**
+   * A token the server no longer accepts is a sign-out, not a stuck screen.
+   *
+   * Without this, a request that failed with 401 left the page on its loading
+   * skeleton: the query had failed, but screens that gate a second query on the
+   * first (`enabled: batchQuery.isSuccess`) see a *disabled* query, which React
+   * Query reports as pending forever. The token is cleared and the sign-in screen
+   * explains why, because "you are back at sign-in" with no reason is alarming.
+   */
+  useEffect(() => {
+    function onExpired() {
+      clearSession();
+      queryClient.clear();
+      setExpired(true);
+      setSession(null);
+    }
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
+  }, [queryClient]);
+
   if (session === null) {
-    return <SignInPage onSignedIn={setSession} />;
+    return (
+      <SignInPage
+        onSignedIn={(next) => {
+          setExpired(false);
+          setSession(next);
+        }}
+        expired={expired}
+      />
+    );
   }
 
   return (
@@ -176,9 +207,15 @@ export function TabShell() {
       {/* ── page ──────────────────────────────────────────────────────────────── */}
       <main
         id="main"
-        className="flex-1 px-4 pt-5 pb-[calc(4.5rem+env(safe-area-inset-bottom))] sm:px-6 lg:px-8 lg:pt-8 lg:pb-16"
+        className="flex-1 px-4 pt-5 pb-[calc(4.5rem+env(safe-area-inset-bottom))] sm:px-6 lg:px-10 lg:pt-8 lg:pb-16 xl:px-16"
       >
-        <div className="mx-auto w-full max-w-[44rem] xl:max-w-[54rem]">
+        {/*
+          The content column is generous on a desktop — 62rem — and each screen
+          narrows that for its own prose. Putting a single 44rem limit here meant a
+          1280px window showed a 704px column with dead space either side, and left
+          the recommendation screen's two-column layout cramped into half a page.
+        */}
+        <div className="mx-auto w-full max-w-[62rem]">
           <WarmupNotice state={warmup} />
           <Outlet />
         </div>
