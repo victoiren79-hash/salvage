@@ -98,4 +98,30 @@ describe("without a session", () => {
     expect(screen.queryByRole("navigation", { name: "Main" })).toBeNull();
     expect(window.localStorage.getItem("salvage.vendor.token")).toBeNull();
   });
+
+  it("signing out also drops the cached rows, so the next stall starts clean", async () => {
+    /**
+     * The token is not the only thing that identifies a vendor. React Query keeps
+     * the last stall's batches and ledger under keys that do not name the vendor,
+     * so without clearing the cache a second stall signed in on the same device
+     * could be shown the first one's numbers until the refetch replaced them.
+     */
+    const user = userEvent.setup();
+    const queryClient = testQueryClient();
+    queryClient.setQueryData(["batches"], { batches: [{ batch_id: "b_001" }] });
+    queryClient.setQueryData(["impact"], { session_ledger: [{ batch_id: "b_001" }] });
+    expect(queryClient.getQueryData(["batches"])).toBeDefined();
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={["/scan"]}>
+          <AppRoutes />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
+
+    expect(queryClient.getQueryData(["batches"])).toBeUndefined();
+    expect(queryClient.getQueryData(["impact"])).toBeUndefined();
+  });
 });

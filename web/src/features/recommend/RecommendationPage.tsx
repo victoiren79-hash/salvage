@@ -143,28 +143,64 @@ export function RecommendationPage() {
     },
   });
 
-  if (batchQuery.isPending || recQuery.isPending) {
+  /**
+   * A batch request that has finished and failed is a terminal state, not a wait.
+   *
+   * `recQuery` is `enabled: batchQuery.isSuccess`, so when the batch read fails the
+   * recommendation query is *disabled* -- and a disabled query reports
+   * `isPending === true` forever. The old guard below tested `recQuery.isPending`
+   * first, so a nonexistent or another stall's batch showed "Loading the decision"
+   * indefinitely and the error branch was unreachable. The audit reproduced it with
+   * `b_999` and with a real cross-vendor id.
+   *
+   * Only wait for the recommendation when the batch that gates it has succeeded.
+   */
+  const batchFailed = batchQuery.isError || (batchQuery.isSuccess && !batchQuery.data);
+  const waiting = batchQuery.isPending || (!batchFailed && recQuery.isPending);
+
+  if (waiting) {
     return (
       <section className="flex flex-col gap-3">
         <SkeletonScreen label="Loading the decision" />
       </section>
     );
   }
-  if (batchQuery.isError || recQuery.isError || !batchQuery.data || !recQuery.data) {
-    // The server refuses to recommend for a batch whose condition nobody confirmed.
-    const unconfirmed = recQuery.error instanceof ApiError && recQuery.error.code === "batch_unconfirmed";
+  if (batchFailed || recQuery.isError || !batchQuery.data || !recQuery.data) {
+    /**
+     * The two failures a vendor can meet, named. A missing batch and another
+     * stall's batch are deliberately one message: the API answers both with the
+     * same 404, and inventing a distinction here would confirm an id exists.
+     */
+    const batchError = batchQuery.error;
+    const recError = recQuery.error;
+    const missing = batchError instanceof ApiError && batchError.code === "batch_not_found";
+    const removed = batchError instanceof ApiError && batchError.code === "batch_removed";
+    const offline =
+      (batchError instanceof ApiError && batchError.code === "network_unreachable") ||
+      (recError instanceof ApiError && recError.code === "network_unreachable");
+    const unconfirmed = recError instanceof ApiError && recError.code === "batch_unconfirmed";
+    const message = removed
+      ? "This batch was removed, so there is nothing left to decide. Its history is still on record."
+      : missing
+        ? "This batch is not in your stock. It may have been removed, or it was never yours. Check Stock for what you have."
+        : unconfirmed
+          ? "This batch has no confirmed condition, so there is no recommendation for it. Scan the produce again and confirm the condition."
+          : offline
+            ? "Cannot reach the server. Check your connection, then try again."
+            : "Couldn't load this batch's recommendation.";
     return (
       <section className="flex flex-col gap-3">
         <ErrorState
-          message={
-            unconfirmed
-              ? "This batch has no confirmed condition, so there is no recommendation for it. Scan the produce again and confirm the condition."
-              : "Couldn't load this batch's recommendation."
+          message={message}
+          // Retrying a missing batch cannot help; retrying a dropped request can.
+          onRetry={
+            missing || removed
+              ? undefined
+              : () => {
+                  void batchQuery.refetch();
+                  if (batchQuery.isSuccess) void recQuery.refetch();
+                }
           }
-          onRetry={() => {
-            void batchQuery.refetch();
-            void recQuery.refetch();
-          }}
         />
         <Link to="/stock" className="text-center text-sm font-semibold text-brand-deep underline">
           Back to Stock

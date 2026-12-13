@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { NavLink, Outlet } from "react-router";
 import { useServerWarmup, WarmupNotice } from "../lib/warmup";
 import { clearSession, readSession, type Session } from "../api/session";
@@ -57,11 +58,23 @@ const TABS: Tab[] = [
 export function TabShell() {
   const [session, setSession] = useState<Session | null>(() => readSession());
   const warmup = useServerWarmup();
+  const queryClient = useQueryClient();
 
+  /**
+   * Sign out: drop the token **and** the cached rows.
+   *
+   * The token alone was not enough. React Query keeps the last vendor's batches
+   * and ledger under keys that do not name the vendor ("batches", "impact"), so
+   * signing out and registering a second stall on the same device could show the
+   * first stall's stock for a moment before the refetch replaced it. Nothing was
+   * ever fetched with the wrong token, but showing another stall's numbers at all
+   * is a leak a vendor would have no way to explain.
+   */
   const signedOut = useCallback(() => {
     clearSession();
+    queryClient.clear();
     setSession(null);
-  }, []);
+  }, [queryClient]);
 
   if (session === null) {
     return <SignInPage onSignedIn={setSession} />;

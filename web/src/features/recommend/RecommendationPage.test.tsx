@@ -127,6 +127,106 @@ describe("Recommendation: the condition it is built on", () => {
 });
 
 /**
+ * A batch that cannot be read is an error, never an endless wait.
+ *
+ * The audit found this page stuck on "Loading the decision" for a nonexistent id
+ * and for another stall's id: `recQuery` is enabled only when the batch request
+ * succeeds, so a failed batch read left it disabled -- and a disabled query
+ * reports pending forever while the error branch below it was unreachable.
+ */
+describe("Recommendation: a batch that cannot be read", () => {
+  /** The batch read fails with the API's own code; the recommendation is never asked for. */
+  function batchFails(status: number, code: string, message: string) {
+    fetchMock.mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/recommendation")) throw new Error("the recommendation must not be requested");
+      if (url.includes("/batches/")) return reply(false, status, { detail: { code, message } });
+      throw new Error(`unexpected request: ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+  }
+
+  it("shows a not-found error for an id that does not exist, not a skeleton", async () => {
+    batchFails(404, "batch_not_found", "No batch b_999.");
+    renderAt("b_999");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/not in your stock/i);
+    expect(screen.queryByText("Loading the decision")).toBeNull();
+    // Nothing to retry: the id will never start existing.
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Back to Stock" })).toBeVisible();
+  });
+
+  it("gives another stall's batch the same answer as a nonexistent one", async () => {
+    // The API answers a cross-vendor id with the identical 404, and the screen must
+    // not distinguish them: a different message would confirm the id exists.
+    batchFails(404, "batch_not_found", "No batch b_001.");
+    renderAt("b_001");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/not in your stock/i);
+    expect(screen.queryByText("Loading the decision")).toBeNull();
+    expect(screen.queryByText(/another|someone else|not yours/i)).toBeNull();
+  });
+
+  it("says a removed batch was removed", async () => {
+    batchFails(410, "batch_removed", "b_001 was removed.");
+    renderAt("b_001");
+    expect(await screen.findByRole("alert")).toHaveTextContent(/was removed/i);
+    expect(screen.queryByText("Loading the decision")).toBeNull();
+  });
+
+  it("offers a retry when the request never reached the server", async () => {
+    batchFails(0, "network_unreachable", "Cannot reach the server. Check your connection, then try again.");
+    renderAt("b_001");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Cannot reach the server/i);
+    expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
+    expect(screen.queryByText("Loading the decision")).toBeNull();
+  });
+
+  it("recovers and shows the recommendation when a retry succeeds", async () => {
+    let attempt = 0;
+    fetchMock.mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/batches/b_002")) {
+        attempt += 1;
+        if (attempt === 1) {
+          return reply(false, 0, { detail: { code: "network_unreachable", message: "unreachable" } });
+        }
+        return reply(true, 200, softBatch);
+      }
+      if (url.includes("/recommendation")) return reply(true, 200, softRec);
+      throw new Error(`unexpected request: ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderAt("b_002");
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Cannot reach the server/i);
+    screen.getByRole("button", { name: "Try again" }).click();
+
+    expect(await screen.findByRole("button", { name: "Do this" })).toBeVisible();
+    expect(screen.queryByText("Loading the decision")).toBeNull();
+  });
+
+  it("shows an error, not a skeleton, when only the recommendation call fails", async () => {
+    fetchMock.mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/recommendation")) {
+        return reply(false, 503, { detail: { code: "storage_unavailable", message: "unreadable" } });
+      }
+      if (url.endsWith("/batches/b_002")) return reply(true, 200, softBatch);
+      throw new Error(`unexpected request: ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderAt("b_002");
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Couldn't load this batch's recommendation/i);
+    expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
+    expect(screen.queryByText("Loading the decision")).toBeNull();
+  });
+});
+
+/**
  * Recording an action: one confirmation flow for every option, the figure the
  * vendor was shown sent with the action, and failures that are visible.
  *
