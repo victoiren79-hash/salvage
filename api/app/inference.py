@@ -21,7 +21,7 @@ from pathlib import Path
 
 import numpy as np
 import onnxruntime as ort
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 
 MAX_PIXELS = 40_000_000
 """Largest image the photo check will decode: about 6300x6300.
@@ -80,6 +80,18 @@ def _decode(image_bytes: bytes) -> Image.Image:
 
     The size is checked from the header (`Image.open` is lazy) before any pixel
     buffer is allocated, so a decompression bomb costs a header read, not a decode.
+
+    **EXIF orientation is applied here, once.** A phone camera records the sensor
+    image and notes in EXIF (tag 274) how it should be turned for display; a photo
+    taken in portrait is usually stored landscape. Without `exif_transpose` the model
+    scored a sideways photo and the stored thumbnail was sideways too. The audit
+    found no handling at all, while 0 of 150 sampled training photos carried a
+    non-trivial tag -- so the model has never been asked to recognise a rotated
+    tomato.
+
+    Both callers -- `POST /scan` and the thumbnail path -- go through this function,
+    and no later step reads EXIF, so the correction cannot be applied twice. An
+    image without the tag is returned untouched.
     """
     try:
         with warnings.catch_warnings():
@@ -91,7 +103,15 @@ def _decode(image_bytes: bytes) -> Image.Image:
                 if width * height > MAX_PIXELS:
                     raise ImageTooLargeError("That photo is too large. Try a smaller one.")
                 opened.load()  # decode inside the handler, so a truncated file is caught here
-                return opened.convert("RGB")
+                # Transpose before RGB conversion, so a format with an alpha or
+                # palette channel is turned in its native mode.
+                upright = ImageOps.exif_transpose(opened)
+                if upright is not opened:
+                    # `exif_transpose` returns a new image and keeps the original's
+                    # EXIF; dropping it is what keeps metadata out of the thumbnail
+                    # even if a later save were to copy it.
+                    upright.info.pop("exif", None)
+                return upright.convert("RGB")
     except (ImageTooLargeError, InferenceError):
         raise
     except (Image.DecompressionBombError, Image.DecompressionBombWarning) as exc:
