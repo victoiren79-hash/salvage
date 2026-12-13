@@ -98,16 +98,67 @@ export function TabShell() {
 
   return (
     <div className="relative z-10 flex min-h-dvh flex-col">
-      {/* ── masthead: bar on phone, inline nav row on desktop ───────────────── */}
+      {/*
+        The masthead. On a phone it is a bar holding the wordmark and the account,
+        and the navigation is docked to the bottom edge with `position: fixed` —
+        which takes it out of this header's flow without needing a second copy of
+        it. From `lg` up the navigation returns to static flow and joins this same
+        row, so a desktop reads as one header: brand, sections, account.
+      */}
       <header className="sticky top-0 z-30 border-b border-rule bg-paper/95 backdrop-blur-sm">
-        <div className="mx-auto flex w-full max-w-[68rem] items-center justify-between gap-4 px-4 py-2.5 sm:px-6 lg:px-8 lg:py-3">
-          <Link to="/scan" className="inline-flex rounded-xs" aria-label="Salvage, go to Scan">
+        <div className="mx-auto flex w-full max-w-[68rem] items-center gap-4 px-4 py-2.5 sm:px-6 lg:gap-7 lg:px-8 lg:py-0">
+          <Link
+            to="/scan"
+            className="inline-flex shrink-0 rounded-xs lg:py-3.5"
+            aria-label="Salvage, go to Scan"
+          >
             <Wordmark />
           </Link>
 
-          <div className="flex min-w-0 items-center gap-3">
+          <div className="min-w-0 flex-1" />
+
+          <nav
+            aria-label="Main"
+            className="fixed inset-x-0 bottom-0 z-40 border-t border-rule bg-paper/97 backdrop-blur-sm lg:static lg:inset-auto lg:z-auto lg:self-stretch lg:border-t-0 lg:bg-transparent lg:backdrop-blur-none"
+            style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+          >
+            <div className="mx-auto flex w-full max-w-[46rem] lg:h-full lg:max-w-none lg:items-stretch lg:gap-1">
+              {TABS.map((tab) => {
+                const current = tab.owns ? tab.owns(pathname) : pathname === tab.to;
+                return (
+                  <Link
+                    key={tab.to}
+                    to={tab.to}
+                    aria-current={current ? "page" : undefined}
+                    className={`relative flex min-h-[3.25rem] flex-1 flex-col items-center justify-center gap-0.5 py-1.5 transition-colors lg:min-h-0 lg:flex-none lg:flex-row lg:items-center lg:justify-start lg:gap-2 lg:border-b-2 lg:px-1.5 lg:text-[0.8125rem] lg:font-medium ${
+                      current
+                        ? "text-brand lg:border-brand lg:text-brand"
+                        : "text-ink-3 hover:text-ink lg:border-transparent lg:text-ink-2 lg:hover:border-rule-strong lg:hover:text-ink"
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`absolute inset-x-3 top-0 h-[2px] rounded-full transition-opacity lg:hidden ${
+                        current ? "bg-brand opacity-100" : "opacity-0"
+                      }`}
+                    />
+                    <Icon name={tab.icon} size={21} className="lg:h-[16px] lg:w-[16px]" />
+                    <span
+                      className={`text-[0.6875rem] tracking-[0.02em] lg:text-[0.8125rem] ${
+                        current ? "font-semibold" : "font-medium"
+                      }`}
+                    >
+                      {tab.label}
+                    </span>
+                  </Link>
+                );
+              })}
+            </div>
+          </nav>
+
+          <div className="flex min-w-0 shrink-0 items-center gap-3">
             {session.name ? (
-              <span className="hidden max-w-[12rem] truncate text-[0.75rem] text-ink-3 sm:block">
+              <span className="hidden max-w-[12rem] truncate text-[0.75rem] text-ink-3 xl:block">
                 {session.name}
               </span>
             ) : null}
@@ -120,51 +171,6 @@ export function TabShell() {
             </button>
           </div>
         </div>
-
-        {/*
-          The one navigation. `fixed` on a phone so it docks to the bottom edge;
-          `static` from lg so it sits in the masthead under the wordmark. It is a
-          single element either way — `position: fixed` takes it out of the
-          header's flow without needing a second copy of it.
-        */}
-        <nav
-          aria-label="Main"
-          className="fixed inset-x-0 bottom-0 z-40 border-t border-rule bg-paper/97 backdrop-blur-sm lg:static lg:inset-auto lg:z-auto lg:border-t-0 lg:border-b-0 lg:bg-transparent lg:backdrop-blur-none"
-          style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
-        >
-          <div className="mx-auto flex w-full max-w-[46rem] lg:max-w-[68rem] lg:px-8">
-            {TABS.map((tab) => {
-              const current = tab.owns ? tab.owns(pathname) : pathname === tab.to;
-              return (
-                <Link
-                  key={tab.to}
-                  to={tab.to}
-                  aria-current={current ? "page" : undefined}
-                  className={`relative flex min-h-[3.25rem] flex-1 flex-col items-center justify-center gap-0.5 py-1.5 transition-colors lg:min-h-[2.25rem] lg:flex-row lg:flex-none lg:justify-start lg:gap-2 lg:rounded-xs lg:px-3 lg:py-1.5 lg:text-[0.8125rem] lg:font-medium ${
-                    current
-                      ? "text-brand lg:bg-brand-tint/80 lg:text-brand"
-                      : "text-ink-3 hover:text-ink lg:text-ink-2 lg:hover:bg-sunk/60 lg:hover:text-ink"
-                  }`}
-                >
-                  <span
-                    aria-hidden="true"
-                    className={`absolute inset-x-3 top-0 h-[2px] rounded-full transition-opacity lg:hidden ${
-                      current ? "bg-brand opacity-100" : "opacity-0"
-                    }`}
-                  />
-                  <Icon name={tab.icon} size={21} className="lg:h-[17px] lg:w-[17px]" />
-                  <span
-                    className={`text-[0.6875rem] tracking-[0.02em] lg:text-[0.8125rem] ${
-                      current ? "font-semibold" : "font-medium"
-                    }`}
-                  >
-                    {tab.label}
-                  </span>
-                </Link>
-              );
-            })}
-          </div>
-        </nav>
       </header>
 
       {/* ── page ──────────────────────────────────────────────────────────────── */}

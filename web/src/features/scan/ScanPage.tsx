@@ -3,9 +3,13 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import { apiPostPhoto, apiPost, ApiError, asDataUrl, compressPhoto } from "../../api/client";
 import type { Batch, ScanResult, Stage } from "../../api/types";
-import { ConfidenceBar } from "../../components/ConfidenceBar";
-import { StageChip } from "../../components/StageChip";
 import { STAGE_LABEL } from "../../lib/format";
+import { Icon } from "../../design/Icon";
+import { Button } from "../../design/Button";
+import { Choice, Field, Input, Toggle } from "../../design/Field";
+import { ConditionStamp } from "../../design/ConditionStamp";
+import { FieldLabel, Figure, Unit } from "../../design/Type";
+import { Notice, Tag } from "../../design/Feedback";
 
 const STAGES: Stage[] = ["fresh", "deteriorating", "severe"];
 
@@ -46,6 +50,12 @@ function checkFailure(err: unknown): string {
  * The estimate is shown, never chosen: no condition is selected until the vendor
  * taps one, and nothing is sent until they have. The server refuses a batch that
  * arrives any other way (`batch_unconfirmed`), so the off button is not the only guard.
+ *
+ * The screen is built as two columns on a desktop and one on a phone, and the
+ * split is the argument: the left column is *what the app thinks*, marked as an
+ * estimate and set on a sunken panel; the right column is *what the vendor
+ * asserts*, marked as a confirmation and led by the action. The estimate is never
+ * styled like a decision.
  */
 export function ScanPage() {
   const [phase, setPhase] = useState<Phase>("empty");
@@ -131,7 +141,8 @@ export function ScanPage() {
     scan.mutate(chosen);
   }
 
-  const showResult = phase === "result" || phase === "analyzing";
+  const analyzing = phase === "analyzing";
+  const showResult = phase === "result" || analyzing;
   const unsure = estimate?.needs_human_check ?? false;
   const checkFailed = showResult && phase === "result" && !estimate;
 
@@ -146,14 +157,26 @@ export function ScanPage() {
   const status = confirmationStatus();
 
   return (
-    <section aria-labelledby="scan-heading" className="flex flex-col gap-4">
-      <header className="flex flex-col gap-1">
-        <h1 id="scan-heading" className="text-xl font-bold text-ink">
+    <section aria-labelledby="scan-heading" className="flex flex-col gap-6">
+      {/* ── title ─────────────────────────────────────────────────────────── */}
+      <header className="flex flex-col gap-1 border-b border-rule pb-4">
+        <h1
+          id="scan-heading"
+          className="font-display text-[1.75rem] leading-[1.1] -tracking-[0.02em] font-semibold text-ink md:text-[2.125rem]"
+        >
           Scan your tomatoes
         </h1>
-        <p className="text-sm text-ink-muted">One batch per photo, in good light.</p>
+        <p className="max-w-[48ch] font-display text-[0.9375rem] leading-snug text-ink-3 italic">
+          One batch per photo, in good light. The photo check gives an estimate; you
+          confirm what the produce is actually like.
+        </p>
       </header>
 
+      {/*
+        The file input is the real control, so it carries the label the tests and a
+        screen reader look for. It is visually hidden and triggered by the plate
+        below, which is a plain button with its own visible text.
+      */}
       <input
         ref={inputRef}
         type="file"
@@ -161,197 +184,366 @@ export function ScanPage() {
         capture="environment"
         className="sr-only"
         aria-label="Photo of the tomato batch"
-        style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}
         onChange={(event) => pick(event.target.files?.[0] ?? null)}
       />
 
-      <button
-        type="button"
-        onClick={() => inputRef.current?.click()}
-        className="flex min-h-40 flex-col items-center justify-center gap-2 rounded-card border-2 border-dashed border-line bg-card text-ink-muted"
-      >
-        {preview ? (
-          <img src={preview} alt="The batch you photographed" className="h-40 w-full rounded-card object-cover" />
-        ) : (
-          <>
-            <svg viewBox="0 0 24 24" className="h-10 w-10" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M4 7h3l2-2h6l2 2h3v12H4z" strokeLinejoin="round" />
-              <circle cx="12" cy="13" r="3.5" />
-            </svg>
-            <span className="text-sm font-semibold">Take a photo or upload</span>
-          </>
-        )}
-      </button>
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-8">
+        {/* ── left: the photograph and what the app thinks ─────────────────── */}
+        <div className="flex flex-col gap-4">
+          <button
+            type="button"
+            onClick={() => inputRef.current?.click()}
+            className={`group relative flex w-full flex-col items-center justify-center overflow-hidden rounded-sm border border-dashed transition-colors ${
+              preview
+                ? "border-rule p-0"
+                : "min-h-[13rem] gap-2.5 border-rule-strong bg-surface px-4 py-10 hover:border-brand-bright hover:bg-brand-tint/30"
+            }`}
+          >
+            {preview ? (
+              <>
+                <img
+                  src={preview}
+                  alt="The batch you photographed"
+                  className="max-h-[22rem] w-full object-cover"
+                />
+                <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1.5 bg-ink/55 py-1.5 text-[0.75rem] font-medium text-white backdrop-blur-[2px]">
+                  <Icon name="camera" size={14} />
+                  Replace photo
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="flex h-11 w-11 items-center justify-center rounded-full border border-rule-strong bg-paper text-ink-2 transition-colors group-hover:border-brand-bright group-hover:text-brand">
+                  <Icon name="camera" size={21} />
+                </span>
+                <span className="text-[0.9375rem] font-semibold text-ink">
+                  Take a photo or upload
+                </span>
+                <span className="text-[0.75rem] text-ink-3">
+                  One batch, filling the frame
+                </span>
+              </>
+            )}
+          </button>
 
-      {showResult ? (
-        <div
-          className="flex flex-col gap-3 rounded-card bg-paper p-4 shadow-sm ring-1 ring-line"
-          aria-label="Photo check result"
-        >
-          {phase === "analyzing" ? (
-            <div className="flex flex-col gap-2" role="status">
-              <p className="text-sm font-semibold text-ink">Checking your tomatoes…</p>
-              <div className="h-3 w-2/3 animate-pulse rounded bg-card" />
-              <div className="h-2 w-full animate-pulse rounded bg-card" />
-            </div>
-          ) : estimate ? (
-            <>
-              <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">Photo check: AI estimate</p>
-              <div className="flex items-center justify-between gap-2">
-                <StageChip stage={estimate.top_stage} />
-                {unsure ? <span className="text-xs font-semibold text-amber-deep">AI is unsure</span> : null}
+          {/* ── the photo check's estimate, marked as advisory ──────────────── */}
+          {showResult ? (
+            <div
+              aria-label="Photo check result"
+              className="rounded-sm border border-rule bg-sunk/60"
+            >
+              <div className="flex items-center justify-between gap-2 border-b border-rule px-4 py-2.5">
+                <span className="eyebrow text-ink-3">Photo check</span>
+                <Tag tone="caution">AI estimate</Tag>
               </div>
-              <ConfidenceBar value={estimate.confidence} label="How sure the AI is" caution={unsure} />
-              <p className="text-sm text-ink-muted">{estimate.note}</p>
-              {unsure ? (
-                // Amber tint with ink text, as the theme requires: amber-deep on amber fails contrast.
-                <p
-                  role="alert"
-                  className="rounded-control border border-amber bg-amber/15 px-3 py-2 text-sm font-semibold text-ink"
-                >
-                  The AI is not sure. Look at the tomatoes and choose the condition yourself.
-                </p>
-              ) : null}
-              <p className="text-xs text-ink-muted">
-                It does not decide anything until you confirm the condition below.
-              </p>
-            </>
-          ) : (
-            <div role="alert" className="text-sm text-tomato-deep">
-              <p>{checkNote}</p>
-              <p className="mt-1">You can still enter the condition by hand below.</p>
+
+              {analyzing ? (
+                <div role="status" className="flex flex-col gap-2.5 px-4 py-4">
+                  <p className="text-[0.875rem] font-medium text-ink">Checking your tomatoes…</p>
+                  <span className="block h-2 w-2/3 animate-pulse rounded-xs bg-rule" />
+                  <span className="block h-2 w-full animate-pulse rounded-xs bg-rule" />
+                  <span className="block h-2 w-1/2 animate-pulse rounded-xs bg-rule" />
+                </div>
+              ) : estimate ? (
+                <div className="flex flex-col gap-3 px-4 py-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <ConditionStamp stage={estimate.top_stage} />
+                    {unsure ? (
+                      <span className="text-[0.75rem] font-semibold text-amber-ink">AI is unsure</span>
+                    ) : null}
+                  </div>
+
+                  <ConfidenceMeter value={estimate.confidence} caution={unsure} />
+
+                  <p className="text-[0.8125rem] leading-relaxed text-ink-2">{estimate.note}</p>
+
+                  {unsure ? (
+                    <div
+                      role="alert"
+                      className="flex items-start gap-2 rounded-xs border border-amber bg-amber-tint px-2.5 py-2"
+                    >
+                      <Icon name="warning" size={15} className="mt-[2px] shrink-0 text-amber-ink" />
+                      <p className="text-[0.8125rem] leading-snug font-semibold text-ink">
+                        The AI is not sure. Look at the tomatoes and choose the condition yourself.
+                      </p>
+                    </div>
+                  ) : null}
+
+                  {/*
+                    The sentence is load-bearing: it is the interface's promise that
+                    the estimate is not a decision. It is set in the display italic,
+                    as a standfirst, so it reads as a statement rather than a caption.
+                  */}
+                  <p className="border-t border-rule pt-2.5 font-display text-[0.8125rem] leading-relaxed text-ink-3 italic">
+                    It does not decide anything until you confirm the condition below.
+                  </p>
+                </div>
+              ) : (
+                <div role="alert" className="flex items-start gap-2.5 px-4 py-4">
+                  <Icon name="alert" size={16} className="mt-[2px] shrink-0 text-brick-ink" />
+                  <div>
+                    <p className="text-[0.875rem] font-semibold text-ink">{checkNote}</p>
+                    <p className="mt-0.5 text-[0.8125rem] leading-relaxed text-ink-2">
+                      You can still enter the condition by hand below.
+                    </p>
+                  </div>
+                </div>
+              )}
             </div>
-          )}
-        </div>
-      ) : null}
+          ) : null}
 
-      {/* The fieldset is the group; its legend names it. The chips say which one is chosen through aria-pressed. */}
-      <fieldset className="rounded-card bg-card p-4">
-        <legend className="px-1 text-sm font-semibold text-ink">Confirm the condition</legend>
-        <p className="text-sm text-ink-muted">
-          {estimate
-            ? "Look at the tomatoes, then choose their condition. Nothing is added until you do."
-            : "Choose the condition you see."}
-        </p>
-        <div className="mt-3 flex flex-wrap gap-2">
-          {STAGES.map((stage) => (
-            <button
-              key={stage}
-              type="button"
-              aria-pressed={confirmed === stage}
-              onClick={() => setConfirmed(stage)}
-              className={`min-h-tap rounded-control border px-3 text-xs font-semibold ${
-                confirmed === stage ? "border-brand bg-brand text-white" : "border-line bg-paper text-ink"
-              }`}
+          {unsure || checkFailed ? (
+            <Button
+              variant="secondary"
+              icon="camera"
+              onClick={() => inputRef.current?.click()}
+              className="self-start"
             >
-              {STAGE_LABEL[stage]}
-            </button>
-          ))}
+              Retake photo
+            </Button>
+          ) : null}
         </div>
-        {status ? (
-          <p role="status" className="mt-3 text-sm text-ink">
-            {status}
-          </p>
-        ) : null}
-      </fieldset>
 
-      <fieldset className="rounded-card bg-card p-4">
-        <legend className="px-1 text-sm font-semibold text-ink">Quantity</legend>
-        {/*
-          A real number field, because the ± buttons could not express the batch:
-          a vendor with 4 kg needed sixteen taps and a vendor with 250 kg could not
-          enter it at all. The presets cover the common sizes; the field accepts
-          anything inside the API's own bounds (0 < kg <= 10 000), so the two agree
-          rather than the screen imposing a second range.
-        */}
-        <div className="mt-2 flex items-end gap-2">
-          <label className="flex flex-1 flex-col gap-1 text-xs text-ink-muted">
-            <span>Weight of this batch</span>
-            <span className="flex items-baseline gap-2">
-              <input
-                type="number"
-                inputMode="decimal"
-                min={MIN_QTY_KG}
-                max={MAX_QTY_KG}
-                step="0.5"
-                value={qtyText}
-                onChange={(event) => setQtyText(event.target.value)}
-                onBlur={() => {
-                  // Leaving the field with an unusable entry restores the last good
-                  // value rather than leaving the button disabled with no way back.
-                  if (parsedQty === null && qtyText.trim() === "") setQtyText("20");
-                }}
-                aria-label="Quantity in kilograms"
-                aria-invalid={qtyError !== null}
-                aria-describedby={qtyError ? "qty-error" : undefined}
-                className={`tabular min-h-tap w-full rounded-control border bg-paper px-3 text-xl font-bold text-ink ${
-                  qtyError ? "border-tomato" : "border-line"
-                }`}
-              />
-              <span className="text-base font-semibold text-ink-muted">kg</span>
-            </span>
-          </label>
-        </div>
-        <div className="mt-2 flex flex-wrap gap-2">
-          {PRESET_KG.map((preset) => (
-            <button
-              key={preset}
-              type="button"
-              aria-pressed={parsedQty === preset}
-              onClick={() => setQtyText(String(preset))}
-              className={`min-h-tap rounded-control border px-3 text-xs font-semibold ${
-                parsedQty === preset ? "border-brand bg-brand text-white" : "border-line bg-paper text-ink"
-              }`}
+        {/* ── right: what the vendor asserts, then the action ──────────────── */}
+        <div className="flex flex-col gap-5">
+          {/*
+            A group, not a `fieldset`/`legend` pair. A legend is laid out by the
+            browser outside its fieldset's box, which put a full-width rule through
+            the middle of the label and made the section head look struck through.
+            `role="group"` with `aria-labelledby` gives the same grouping to a screen
+            reader without the layout the platform imposes.
+          */}
+          <div role="group" aria-labelledby="condition-heading" className="flex flex-col gap-3">
+            <h2 id="condition-heading" className="eyebrow border-b border-rule pb-2 text-ink-2">
+              Confirm the condition
+            </h2>
+            <p className="max-w-[46ch] text-[0.8125rem] leading-relaxed text-ink-2">
+              {estimate
+                ? "Look at the tomatoes, then choose their condition. Nothing is added until you do."
+                : "Choose the condition you see."}
+            </p>
+
+            {/*
+              Three assertions, as ruled rows rather than pastel chips. Each row
+              shows the stamp it would write, so the vendor sees the exact state
+              they are about to assert. `aria-pressed` carries the choice; the
+              filled bar and the check carry it visually; the label carries it in
+              words. No state here is colour alone.
+            */}
+            <div className="mt-1 flex flex-col divide-y divide-rule rounded-sm border border-rule bg-surface">
+              {STAGES.map((stage) => {
+                const active = confirmed === stage;
+                return (
+                  <button
+                    key={stage}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setConfirmed(stage)}
+                    className={`group flex min-h-[3.25rem] items-center gap-3 px-3.5 py-2.5 text-left transition-colors first:rounded-t-sm last:rounded-b-sm ${
+                      active ? "bg-brand-tint/70" : "hover:bg-sunk/50"
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition-colors ${
+                        active ? "border-brand bg-brand" : "border-rule-strong bg-paper"
+                      }`}
+                    >
+                      {active ? <span className="h-1.5 w-1.5 rounded-full bg-on-brand" /> : null}
+                    </span>
+                    <ConditionStamp stage={stage} size="sm" />
+                    {/*
+                      The whole row is the control, and its accessible name must be
+                      the condition itself. The trailing hint is therefore real DOM
+                      but hidden from the accessibility tree — `aria-hidden` alone
+                      is not enough because `textContent` still folds it into the
+                      name, which is how the name became "FreshChoose". Rendering
+                      it as a pseudo-element keeps the text out of the name
+                      entirely while leaving it visible.
+                    */}
+                    <span
+                      aria-hidden="true"
+                      data-hint={active ? "Confirmed" : "Choose"}
+                      className="ml-auto hidden shrink-0 text-[0.75rem] text-ink-3 after:content-[attr(data-hint)] sm:block"
+                    />
+                  </button>
+                );
+              })}
+            </div>
+
+            {status ? (
+              <p role="status" className="flex items-start gap-2 text-[0.8125rem] leading-relaxed text-ink">
+                <Icon name="check" size={15} className="mt-[2px] shrink-0 text-brand" />
+                <span>{status}</span>
+              </p>
+            ) : null}
+          </div>
+
+          {/* ── quantity ────────────────────────────────────────────────────── */}
+          <div role="group" aria-labelledby="quantity-heading" className="flex flex-col gap-3 border-t border-rule pt-5">
+            <h2 id="quantity-heading" className="eyebrow border-b border-rule pb-2 text-ink-2">
+              Quantity
+            </h2>
+            {/*
+              A real number field. The ± buttons this replaces could not express the
+              batch: a vendor with 4 kg needed sixteen taps and a vendor with 250 kg
+              could not enter it at all. The presets cover the common sizes; the field
+              accepts anything inside the API's own bounds, so the two agree rather
+              than the screen imposing a second range.
+            */}
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="min-w-[8rem] flex-1">
+                <Field
+                  label="Weight of this batch"
+                  htmlFor="scan-qty"
+                  suffix={<Unit>kg</Unit>}
+                  error={qtyError ?? undefined}
+                  hint={`Between ${MIN_QTY_KG} and ${MAX_QTY_KG} kg.`}
+                >
+                  <Input
+                    id="scan-qty"
+                    type="number"
+                    inputMode="decimal"
+                    min={MIN_QTY_KG}
+                    max={MAX_QTY_KG}
+                    step="0.5"
+                    value={qtyText}
+                    onChange={(event) => setQtyText(event.target.value)}
+                    onBlur={() => {
+                      // Leaving the field with an unusable entry restores the last good
+                      // value rather than leaving the button disabled with no way back.
+                      if (parsedQty === null && qtyText.trim() === "") setQtyText("20");
+                    }}
+                    aria-label="Quantity in kilograms"
+                    invalid={qtyError !== null}
+                    className="figure pr-9 text-[1.25rem]"
+                  />
+                </Field>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {PRESET_KG.map((preset) => (
+                <Choice
+                  key={preset}
+                  pressed={parsedQty === preset}
+                  onClick={() => setQtyText(String(preset))}
+                  className="min-h-9 px-2.5 text-[0.75rem]"
+                >
+                  {preset} kg
+                </Choice>
+              ))}
+            </div>
+          </div>
+
+          <Toggle
+            checked={mold}
+            onChange={setMold}
+            label="Any visible mold?"
+            hint="Mold changes which buyers will take the batch."
+          />
+
+          {error ? (
+            <p
+              role="alert"
+              className="flex items-start gap-2 rounded-xs border border-brick/40 bg-brick-tint px-3 py-2 text-[0.8125rem] leading-snug font-medium text-brick-ink"
             >
-              {preset} kg
-            </button>
-          ))}
+              <Icon name="alert" size={15} className="mt-[2px] shrink-0" />
+              {error}
+            </p>
+          ) : null}
+
+          {/* ── the action ──────────────────────────────────────────────────── */}
+          <div className="flex flex-col gap-2 border-t-2 border-brand pt-4">
+            <div className="flex items-baseline justify-between gap-3">
+              <FieldLabel>This batch</FieldLabel>
+              <span className="flex items-baseline gap-2">
+                <Figure size="md" tone="ink">
+                  {parsedQty === null ? "—" : parsedQty.toLocaleString("en-GB", { maximumFractionDigits: 1 })}
+                </Figure>
+                <Unit>kg</Unit>
+                <Icon name="chevron-right" size={14} className="text-ink-3" />
+                {confirmed ? (
+                  <ConditionStamp stage={confirmed} size="sm" />
+                ) : (
+                  <span className="text-[0.75rem] font-medium text-ink-3">no condition yet</span>
+                )}
+              </span>
+            </div>
+
+            <Button
+              variant="primary"
+              size="lg"
+              full
+              disabled={!confirmed || parsedQty === null}
+              loading={addToStock.isPending}
+              onClick={() => addToStock.mutate()}
+              iconAfter="arrow-right"
+            >
+              {addToStock.isPending ? "Adding to stock…" : "Confirm and add to stock"}
+            </Button>
+
+            <p className="flex items-start gap-1.5 text-[0.75rem] leading-relaxed text-ink-3">
+              <Icon name="info" size={13} className="mt-[2px] shrink-0" />
+              <span>The photo check is a visual estimate, not a food-safety assessment.</span>
+            </p>
+          </div>
         </div>
-        {qtyError ? (
-          <p id="qty-error" role="alert" className="mt-2 text-sm font-semibold text-tomato-deep">
-            {qtyError}
-          </p>
-        ) : (
-          <p className="mt-2 text-xs text-ink-muted">Between {MIN_QTY_KG} and {MAX_QTY_KG} kg.</p>
-        )}
-      </fieldset>
+      </div>
 
-      <label className="flex min-h-tap items-center justify-between gap-3 rounded-card bg-paper px-4 ring-1 ring-line">
-        <span className="text-sm font-semibold text-ink">Any visible mold?</span>
-        <input
-          type="checkbox"
-          checked={mold}
-          onChange={(event) => setMold(event.target.checked)}
-          className="h-6 w-6 accent-[#1F6F43]"
-        />
-      </label>
+      {/*
+        The empty-batch hint sits below the fold on purpose: the primary path is the
+        photo. It names the alternative without competing with it.
+      */}
+      {phase === "empty" && !confirmed ? (
+        <Notice tone="neutral" icon="info">
+          No photo? You can still enter a batch by hand: choose the condition and the
+          weight above, then confirm. Nothing is sent until you do.
+        </Notice>
+      ) : null}
 
-      {unsure || checkFailed ? (
-        <button
-          type="button"
-          onClick={() => inputRef.current?.click()}
-          className="min-h-tap rounded-control border border-line bg-paper px-4 text-sm font-semibold text-brand-deep"
-        >
-          Retake photo
-        </button>
-      ) : null}
-      <button
-        type="button"
-        disabled={addToStock.isPending || !confirmed || parsedQty === null}
-        onClick={() => addToStock.mutate()}
-        className="min-h-tap rounded-control bg-brand px-4 text-sm font-semibold text-white disabled:opacity-40"
-      >
-        {addToStock.isPending ? "Adding…" : "Confirm and add to stock"}
-      </button>
-      {error ? (
-        <p role="alert" className="text-center text-sm text-tomato-deep">
-          {error}
-        </p>
-      ) : null}
-      <p className="text-center text-xs text-ink-muted">
-        The photo check is a visual estimate, not a food-safety assessment.
-      </p>
       {file ? <span className="sr-only">Selected photo: {file.name}</span> : null}
     </section>
+  );
+}
+
+/**
+ * The confidence meter.
+ *
+ * A ruler rather than a progress bar: ticks at every 20%, a filled span, and the
+ * number printed at the end. The percentage is the signal; the bar is the reading
+ * aid, so a vendor who cannot judge a bar still has the figure and the word.
+ */
+function ConfidenceMeter({ value, caution }: { value: number; caution: boolean }) {
+  const pct = Math.round(value * 100);
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-[0.75rem] font-medium text-ink-3">How sure the AI is</span>
+        <span
+          className={`figure tablet text-[0.9375rem] ${caution ? "text-amber-ink" : "text-ink"}`}
+        >
+          {pct}%
+        </span>
+      </div>
+      <div
+        className="relative h-2 w-full overflow-hidden rounded-xs bg-rule/60"
+        role="progressbar"
+        aria-valuenow={pct}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-label="How sure the AI is"
+      >
+        <div
+          className={`h-full rounded-xs ${caution ? "bg-amber" : "bg-brand"}`}
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+      <div aria-hidden="true" className="flex justify-between px-px">
+        {[0, 20, 40, 60, 80, 100].map((tick) => (
+          <span key={tick} className="h-1 w-px bg-rule-strong/70" />
+        ))}
+      </div>
+    </div>
   );
 }

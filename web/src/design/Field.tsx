@@ -210,9 +210,15 @@ export function Toggle({
             checked ? "border-brand bg-brand" : "border-rule-strong bg-sunk"
           }`}
         />
+        {/*
+          The knob is positioned from its own top edge as well as its left, so it
+          centres in the track. It previously set only `left`, which leaves `top:
+          auto` and places the knob wherever its static position happened to be —
+          which put it outside the track.
+        */}
         <span
           aria-hidden="true"
-          className={`absolute h-[18px] w-[18px] rounded-full bg-surface shadow-sm transition-[left] duration-150 ${
+          className={`absolute top-1/2 h-[18px] w-[18px] -translate-y-1/2 rounded-full bg-surface shadow-sm transition-[left] duration-150 ${
             checked ? "left-[22px]" : "left-[2px]"
           }`}
         />
