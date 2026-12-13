@@ -149,3 +149,48 @@ no new framework, no hardcoded data, no decorative control that does nothing.
    confirmation flow.
 5. Every loading, empty, error and success state given the same attention as the
    happy path.
+
+## 6. What was built
+
+| Route | Shape |
+|---|---|
+| Sign-in | Editorial statement (three numbered steps) beside the two real sign-in paths; errors sit beside their control and are wired with `role="alert"`, `aria-invalid` and `aria-describedby`. An expired key shows a named notice instead of dropping the vendor at an unexplained form. |
+| Scan | Two columns at `lg`: photo and the photo check's estimate on a sunken panel on the left, the vendor's confirmation and quantity on the right, action last. Condition is three ruled rows, each showing the stamp it will write. |
+| Stock | A ledger. Desktop: ruled header row and aligned columns — batch + provenance, best move, value if sold, waiting cost, actions. Phone: compact rows with the same data and the same handlers. Money at risk is the masthead figure. |
+| Recommendation | The decision leads: a brand rule, the largest type on the page, the figure in the display serif, the engine's explanation, then `Do this`. Alternatives are comparison rows showing how much less each is worth. A sticky rail carries the cost of waiting and the batch's facts. One dialog confirms every option. |
+| Impact | An editorial document. The scope statement leads, sections are separated by rules, metrics are a bordered grid, tables keep labelled columns, and the session ledger is the only section marked as the vendor's own records. |
+| 404 | One heading, one way out, in the product's voice. |
+
+**Foundation.** `src/design/` holds the primitives: `Icon` (one family, one
+grid), `Button`, `ConditionStamp`, `Dialog` (focus trap, Escape, scroll lock,
+focus return), `Field`, `Type` and `Feedback`. The five components they replaced
+(`StageChip`, `ConfidenceBar`, `WaitingStrip`, the old `Skeleton`, the old
+`ErrorState`) were deleted.
+
+**Audited, not assumed.** Every route was measured at 390×844, 834×1112 and
+1440×900 for horizontal overflow, elements past the viewport edge, targets under
+44px and text under 11px. What that found and what changed to fix it is in the
+responsive commit; the audit is now clean at all fifteen combinations.
+
+**Real defects found and fixed during the work**, beyond styling:
+
+1. The sign-in error banner used a `danger` colour token that does not exist, so
+   a failed sign-in rendered with no colour, border or icon.
+2. An expired or rejected token left the app on a loading skeleton forever,
+   because a disabled React Query reports pending indefinitely. A 401-with-token
+   now ends the session and says why.
+3. The condition rows' accessible name was `"FreshChoose"` — the hint text was
+   inside the button and `textContent` folds it into the name even when
+   `aria-hidden`.
+4. The 404 had no `h1`.
+5. Four hand-written modal sheets had no focus trap, no Escape handling, no
+   scroll lock and no focus return.
+6. Stock's Remove button was nested inside an anchor.
+7. `fieldset`/`legend` pairs drew a rule through their own label, because a
+   legend is laid out outside its fieldset's border box.
+
+**Verified.** 125 frontend tests, 365 API tests, 148 engine tests and 46
+simulation tests pass; `tsc -b` and the production build are clean. The
+end-to-end journey was walked in a browser: recommendation → `Do this` →
+`Confirm` → `Marked as handled` → Impact ledger showing `b_003: Compost (8 kg)`
+→ `400 RWF` as an estimate, not a sale.
