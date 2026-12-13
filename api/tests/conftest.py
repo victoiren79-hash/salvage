@@ -12,6 +12,7 @@ another's rows.
 import pytest
 from fastapi.testclient import TestClient
 
+from app import ratelimit
 from app.main import create_app
 
 DEMO_TOKEN = "test-demo-token"
@@ -24,10 +25,23 @@ def _isolated_settings(monkeypatch):
     `autouse` because a leaked `SALVAGE_DB_PATH` would make tests share a file, and
     a leaked `SALVAGE_ALLOW_ANONYMOUS` would make an auth test pass for the wrong
     reason.
+
+    The rate limiter is emptied for the same reason. It is process-global by
+    design, and every test calls from the same client address, so without this
+    the seventh test to register a vendor in one run would be told it had
+    registered too often. A test that is *about* the limit builds its own
+    `RateLimiter` or raises the configured budget.
     """
     monkeypatch.setenv("SALVAGE_DB_PATH", ":memory:")
     monkeypatch.setenv("SALVAGE_DEMO_RESET_TOKEN", DEMO_TOKEN)
     monkeypatch.delenv("SALVAGE_ALLOW_ANONYMOUS", raising=False)
+    monkeypatch.delenv("SALVAGE_RATE_LIMIT", raising=False)
+    monkeypatch.delenv("SALVAGE_REGISTER_LIMIT", raising=False)
+    monkeypatch.delenv("SALVAGE_SCAN_LIMIT", raising=False)
+    monkeypatch.delenv("SALVAGE_MAX_BODY_BYTES", raising=False)
+    ratelimit.limiter.reset()
+    yield
+    ratelimit.limiter.reset()
 
 
 @pytest.fixture()

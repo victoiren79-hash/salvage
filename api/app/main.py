@@ -20,6 +20,7 @@ from .errors import (
     validation_exception_handler,
 )
 from .inference import PhotoClassifier
+from .ratelimit import BodySizeLimit
 from .routes import batches, config, demo, health, impact, scan, simulate, vendors
 from .seed_loader import load_seed
 
@@ -100,6 +101,11 @@ def create_app(*, database: Path | None = None) -> FastAPI:
         allow_methods=["GET", "POST", "PATCH", "DELETE"],
         allow_headers=["*"],
     )
+    # Above the routes and below CORS: an oversized body is refused before any
+    # handler or image decoder sees it. The audit posted 30 MB to /batches and the
+    # server read all of it; the largest legitimate request is a 12 MB data URL,
+    # so `SALVAGE_MAX_BODY_BYTES` defaults just above that.
+    app.add_middleware(BodySizeLimit)
     app.add_exception_handler(StarletteHTTPException, http_exception_handler)
     app.add_exception_handler(RequestValidationError, validation_exception_handler)
     app.add_exception_handler(sqlite3.Error, storage_exception_handler)

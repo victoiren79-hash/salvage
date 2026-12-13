@@ -101,7 +101,30 @@ a time from Stock, which is a normal, non-destructive operation.
   seeded version on demand and the committed full results are served statically.
 - `POST /simulate` needs no credential and costs seconds of CPU per call, so it is
   bounded: one run per process (`429 simulation_busy`) and `n_runs` capped at 400.
-  That is a cap, not rate limiting; **put a real limit at the reverse proxy** if
-  the API is public.
-- `GET /health` reports `storage_ready`. Point the platform's health check at
-  that field so a broken database does not pass as a healthy deploy.
+
+### Abuse limits (added after the post-remediation audit)
+
+Three controls, all configurable, all defaulting to something safe:
+
+| Variable | Default | What it does |
+|---|---|---|
+| `SALVAGE_REGISTER_LIMIT` | `5/60` | New stalls allowed per client per minute. `off` disables. |
+| `SALVAGE_SCAN_LIMIT` | `30/60` | Photo checks allowed per client per minute. `off` disables. |
+| `SALVAGE_MAX_BODY_BYTES` | `12000000` | Largest request body; anything bigger is 413 `request_too_large`. |
+| `SALVAGE_RATE_LIMIT` | `on` | Set `off` to disable both rate limits. |
+| `SALVAGE_TRUSTED_PROXIES` | unset | Comma-separated IPs/CIDRs allowed to set `X-Forwarded-For`. |
+
+**The limits are per process.** Counters live in memory, so two uvicorn workers
+mean two independent budgets and the effective ceiling doubles. They are a speed
+bump against one script, not a distributed gate; a public deployment still wants
+a real limit at the reverse proxy (Cloudflare, Render's own, nginx `limit_req`).
+
+**Forwarded headers are not trusted by default.** `X-Forwarded-For` is a claim by
+the caller, and a caller who could set it freely would get a fresh budget with
+every request. Set `SALVAGE_TRUSTED_PROXIES` to your proxy's addresses so the
+limit keys on the real client, not the proxy. With Render, that is the internal
+load-balancer range; without it, every request appears to come from the proxy and
+*all* vendors share one budget.
+
+`GET /health` reports `storage_ready`. Point the platform's health check at
+that field so a broken database does not pass as a healthy deploy.

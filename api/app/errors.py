@@ -12,6 +12,8 @@ an error, never as "you have nothing".
 
 from __future__ import annotations
 
+import json
+import re
 import sqlite3
 from typing import NoReturn
 
@@ -25,6 +27,16 @@ def api_error(status_code: int, code: str, message: str) -> NoReturn:
     raise HTTPException(status_code=status_code, detail={"code": code, "message": message})
 
 
+def error_body(code: str, message: str) -> bytes:
+    """The one error shape as bytes, for code that must answer without raising.
+
+    `api_error` is the usual path, but the body-size middleware sits below the
+    exception handlers and has to write the response itself. Sharing this builder
+    means the middleware cannot invent a second shape.
+    """
+    return json.dumps({"detail": {"code": code, "message": message}}).encode("utf-8")
+
+
 REQUEST_ERROR_CODES = frozenset({"batch_unconfirmed"})
 """Codes a request model raises for itself, kept in the error body instead of invalid_request."""
 
@@ -35,7 +47,13 @@ async def http_exception_handler(request: Request, exc: Exception) -> JSONRespon
     detail = exc.detail
     if not (isinstance(detail, dict) and "code" in detail):
         detail = {"code": "http_error", "message": str(detail)}
-    return JSONResponse(status_code=exc.status_code, content={"detail": detail}, headers=exc.headers)
+    headers = dict(exc.headers or {})
+    if exc.status_code == 429 and "retry-after" not in {key.lower() for key in headers}:
+        # A client that is told to slow down should be told for how long. The message
+        # already says it in words; the header is what a library reads.
+        match = re.search(r"(\d+) second", str(detail.get("message", "")))
+        headers["Retry-After"] = match.group(1) if match else "60"
+    return JSONResponse(status_code=exc.status_code, content={"detail": detail}, headers=headers or None)
 
 
 async def validation_exception_handler(request: Request, exc: Exception) -> JSONResponse:

@@ -450,7 +450,7 @@ class ErrorDetail(BaseModel):
         description=(
             "Machine-readable code: not_implemented, batch_not_found, batch_already_handled, "
             "batch_unconfirmed, invalid_request, model_unavailable, photo_unreadable, "
-            "photo_too_large, unsupported_image_type."
+            "photo_too_large, unsupported_image_type, rate_limited, request_too_large."
         )
     )
     message: str

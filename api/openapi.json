@@ -698,7 +698,7 @@
       "ErrorDetail": {
         "properties": {
           "code": {
-            "description": "Machine-readable code: not_implemented, batch_not_found, batch_already_handled, batch_unconfirmed, invalid_request, model_unavailable, photo_unreadable, photo_too_large, unsupported_image_type.",
+            "description": "Machine-readable code: not_implemented, batch_not_found, batch_already_handled, batch_unconfirmed, invalid_request, model_unavailable, photo_unreadable, photo_too_large, unsupported_image_type, rate_limited, request_too_large.",
             "title": "Code",
             "type": "string"
           },
@@ -2128,6 +2128,9 @@
             },
             "description": "Error 422: {code, message}"
           },
+          "429": {
+            "description": "Too many photo checks from this caller; see Retry-After."
+          },
           "503": {
             "content": {
               "application/json": {
@@ -2216,6 +2219,9 @@
           },
           "422": {
             "description": "The name is missing or too long."
+          },
+          "429": {
+            "description": "Too many registrations from this client; see Retry-After."
           }
         },
         "summary": "Register a vendor and receive its bearer token. The token is shown once.",

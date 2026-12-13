@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Request
 
-from .. import auth, db
+from .. import auth, db, ratelimit
 from ..errors import api_error
 from ..schemas import VendorIn, VendorOut
 
@@ -27,9 +27,25 @@ router = APIRouter(tags=["vendors"])
     status_code=201,
     operation_id="register_vendor",
     summary="Register a vendor and receive its bearer token. The token is shown once.",
-    responses={422: {"description": "The name is missing or too long."}},
+    responses={
+        422: {"description": "The name is missing or too long."},
+        429: {"description": "Too many registrations from this client; see Retry-After."},
+    },
 )
 def register_vendor(payload: VendorIn, request: Request) -> VendorOut:
+    # Registration is open by design, so the only thing standing between a script
+    # and 300 accounts was nothing at all. This is a per-client budget, not a
+    # credential: a demo registers one stall and never notices it.
+    limit = ratelimit.register_limit()
+    if limit is not None:
+        wait = ratelimit.limiter.acquire("vendors", ratelimit.client_ip(request.scope), limit)
+        if wait:
+            api_error(
+                429,
+                "rate_limited",
+                f"Too many new stalls from this connection. Try again in {wait} "
+                f"second{'s' if wait != 1 else ''}.",
+            )
     connection = db.open_for_request(request.app.state.db_path, uri=request.app.state.db_uri)
     try:
         vendor, token = auth.register_vendor(connection, payload.name)

@@ -1,5 +1,6 @@
 from fastapi import APIRouter, File, Request, UploadFile
 
+from .. import ratelimit
 from ..assessment import assess_photo
 from ..errors import api_error
 from ..inference import MAX_PIXELS, ImageTooLargeError, InferenceError
@@ -17,12 +18,29 @@ ALLOWED_CONTENT_TYPES = ("image/jpeg", "image/png", "image/webp")
     response_model=ScanOut,
     operation_id="scan_photo",
     summary="Photo check: a belief over three freshness stages, or 'needs a human check'.",
-    responses=error_responses(413, 415, 422, 503),
+    responses={
+        **error_responses(413, 415, 422, 503),
+        429: {"description": "Too many photo checks from this caller; see Retry-After."},
+    },
 )
 async def scan_photo(
     request: Request,
     file: UploadFile = File(..., description="Photo of one batch: JPEG, PNG or WebP, up to 5 MB."),
 ) -> ScanOut:
+    # Spend the photo-check budget before touching the upload: the point of the
+    # limit is that a caller cannot make this process decode a hundred images.
+    # Keyed by the client when anonymous, which is how the route is normally
+    # called; a vendor token would add a second dimension but the scanner is
+    # deliberately usable before registration (a market-day demo).
+    limit = ratelimit.scan_limit()
+    if limit is not None:
+        wait = ratelimit.limiter.acquire("scan", ratelimit.client_ip(request.scope), limit)
+        if wait:
+            api_error(
+                429,
+                "rate_limited",
+                f"Too many photo checks. Try again in {wait} second{'s' if wait != 1 else ''}.",
+            )
     classifier = getattr(request.app.state, "inference", None)
     if classifier is None:
         api_error(503, "model_unavailable", "The photo check is not loaded. Pick the stage by hand.")
