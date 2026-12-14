@@ -15,9 +15,13 @@ import { Figure, Note, SectionHead, Unit } from "../../design/Type";
 import { kg, money } from "../../lib/format";
 
 /** The API's own weight bounds, mirrored from BatchUpdateIn (gt 0, le 10 000). */
-function correctionValid(correction: { qty: string }): boolean {
+function correctionValid(correction: { qty: string; price: string }): boolean {
   const value = Number(correction.qty.replace(",", "."));
-  return Number.isFinite(value) && value > 0 && value <= 10000;
+  if (!Number.isFinite(value) || value <= 0 || value > 10000) return false;
+  // The price is required here: this sheet is where a wrong price is fixed, and an
+  // empty box would silently send nothing rather than correct it.
+  const price = Number(correction.price.replace(",", "."));
+  return Number.isFinite(price) && price > 0 && price <= 1_000_000;
 }
 
 const STRATEGY_GLYPH: Record<Strategy, IconName> = {
@@ -53,7 +57,7 @@ export function RecommendationPage() {
    * Kept as strings so a half-typed weight is not coerced, and validated with the
    * same bounds the Scan screen uses, so the two entry points agree.
    */
-  const [correction, setCorrection] = useState<{ qty: string; stage: Stage } | null>(null);
+  const [correction, setCorrection] = useState<{ qty: string; stage: Stage; price: string } | null>(null);
   const [correctError, setCorrectError] = useState<string | null>(null);
   const [actError, setActError] = useState<string | null>(null);
   const [done, setDone] = useState<Act | null>(null);
@@ -134,7 +138,7 @@ export function RecommendationPage() {
   });
 
   const correct = useMutation({
-    mutationFn: (fields: { qty_kg?: number; confirmed_stage?: Stage }) =>
+    mutationFn: (fields: { qty_kg?: number; confirmed_stage?: Stage; sale_price_rwf_per_kg?: number }) =>
       apiPatch<Batch>(`/batches/${batchId}`, fields),
     onSuccess: async () => {
       setCorrection(null);
@@ -289,6 +293,13 @@ export function RecommendationPage() {
         </div>
 
         {/* Recorded is not verified. */}
+        {done.sale_price_rwf_per_kg ? (
+          <p className="text-[0.8125rem] text-ink-2">
+            Valued at {money(done.sale_price_rwf_per_kg)}/kg. That price is kept with the
+            record, even if you change the batch's price later.
+          </p>
+        ) : null}
+
         <Note tone="caution">
           This is expected value, not a confirmed sale. Nothing in the app records what
           the buyer actually paid.
@@ -340,6 +351,7 @@ export function RecommendationPage() {
               setCorrection({
                 qty: String(batch.qty_kg),
                 stage: (batch.confirmed_stage ?? "fresh") as Stage,
+                price: String(batch.effective_sale_price_rwf_per_kg ?? ""),
               });
               setCorrectError(null);
             }}
@@ -583,6 +595,21 @@ export function RecommendationPage() {
                 </dd>
               </div>
               <div className="flex items-baseline justify-between gap-3">
+                <dt className="text-ink-3">Your price</dt>
+                <dd className="tabular font-medium text-ink">
+                  {rec.sale_price ? `${money(rec.sale_price.per_kg)}/kg` : "—"}
+                  {rec.sale_price?.source === "example" ? (
+                    <span className="ml-1.5 font-sans text-[0.6875rem] font-normal text-amber-ink">
+                      example price
+                    </span>
+                  ) : rec.sale_price?.source === "vendor_default" ? (
+                    <span className="ml-1.5 font-sans text-[0.6875rem] font-normal text-ink-3">
+                      your saved price
+                    </span>
+                  ) : null}
+                </dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-3">
                 <dt className="text-ink-3">Days in stock</dt>
                 <dd className="tabular font-medium text-ink">{batch.days_since_scan}</dd>
               </div>
@@ -598,8 +625,8 @@ export function RecommendationPage() {
               Assumptions used
             </TextAction>
             <p className="text-[0.75rem] leading-relaxed text-ink-3">
-              Every price is an example. This is a prototype, and the figures are the
-              engine's estimates, not offers.
+              The retail figures use your selling price. The processor and feed prices are
+              configured examples, and the alternative options are estimates, not offers.
             </p>
           </div>
         </aside>
@@ -652,6 +679,7 @@ export function RecommendationPage() {
                 correct.mutate({
                   qty_kg: Number(correction.qty.replace(",", ".")),
                   confirmed_stage: correction.stage,
+                  sale_price_rwf_per_kg: Number(correction.price.replace(",", ".")),
                 });
               }}
             >
@@ -695,6 +723,31 @@ export function RecommendationPage() {
                 onChange={(event) => setCorrection({ ...correction, qty: event.target.value })}
                 aria-label="Corrected weight in kilograms"
                 className="figure pr-9 text-[1.125rem]"
+              />
+            </Field>
+
+            <Field
+              label="Your price per kg"
+              htmlFor="correct-price"
+              suffix={<Unit>RWF</Unit>}
+              hint="Changing this changes what the recommendation is worth, and is saved with the batch."
+              error={
+                correction.price.trim() !== "" && !correctionValid(correction)
+                  ? "Enter a price above 0."
+                  : undefined
+              }
+            >
+              <Input
+                id="correct-price"
+                type="number"
+                inputMode="decimal"
+                min={1}
+                max={1000000}
+                step="1"
+                value={correction.price}
+                onChange={(event) => setCorrection({ ...correction, price: event.target.value })}
+                aria-label="Corrected selling price per kilogram"
+                className="figure pr-11 text-[1.0625rem]"
               />
             </Field>
 
@@ -769,6 +822,12 @@ export function RecommendationPage() {
                 <dt className="text-[0.8125rem] text-ink-3">Batch</dt>
                 <dd className="tabular font-medium text-ink">{kg(batch.qty_kg)} of tomatoes</dd>
               </div>
+              {rec.sale_price ? (
+                <div className="flex items-baseline justify-between gap-4 py-2">
+                  <dt className="text-[0.8125rem] text-ink-3">At your price</dt>
+                  <dd className="tabular font-medium text-ink">{money(rec.sale_price.per_kg)}/kg</dd>
+                </div>
+              ) : null}
               <div className="flex items-baseline justify-between gap-4 py-2">
                 <dt className="text-[0.8125rem] text-ink-3">Expected to recover</dt>
                 <dd>

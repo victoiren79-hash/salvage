@@ -129,6 +129,17 @@ class BatchIn(BaseModel):
         ),
     )
     qty_kg: float = Field(gt=0, le=10000, description="Quantity in kilograms.")
+    sale_price_rwf_per_kg: float | None = Field(
+        default=None,
+        gt=0,
+        le=1_000_000,
+        description=(
+            "What the vendor normally charges for one kilogram of this produce. The engine "
+            "values every option from this figure. When omitted, the vendor's saved default "
+            "is used, and failing that the configured example price -- which the response "
+            "says in `sale_price_source`."
+        ),
+    )
     mold_flag: bool = Field(default=False, description="Visible mold on any fruit.")
     photo_thumb: str | None = Field(
         default=None,
@@ -174,6 +185,27 @@ class OptionOut(BaseModel):
 class BatchOut(BaseModel):
     batch_id: str
     qty_kg: float
+    sale_price_rwf_per_kg: float | None = Field(
+        default=None,
+        description=(
+            "The vendor's selling price per kilogram for this batch, or null when they have "
+            "not named one. Null is not zero and is not the example price: it means unknown, "
+            "and the recommendation then falls back with `sale_price_source` saying so."
+        ),
+    )
+    effective_sale_price_rwf_per_kg: float = Field(
+        default=0.0,
+        description="The price the engine actually used for this batch, after any fallback.",
+    )
+    sale_price_source: Literal["vendor", "vendor_default", "example"] = Field(
+        default="example",
+        description=(
+            "'vendor': the price entered on this batch. 'vendor_default': the vendor's saved "
+            "default, used because the batch names none. 'example': the configured example "
+            "price, used because the vendor has named no price at all -- an assumption, not "
+            "the vendor's figure."
+        ),
+    )
     source: BatchSource = Field(
         description=(
             "'ai_scan': a photo check, then the vendor confirmed a condition. "
@@ -280,8 +312,25 @@ class BreakevenOut(BaseModel):
     sentence: str
 
 
+class SalePriceOut(BaseModel):
+    """The price per kilogram the recommendation was computed at, and whose price it is."""
+
+    per_kg: float = Field(description="The selling price per kilogram used for every option.")
+    source: Literal["vendor", "vendor_default", "example"] = Field(
+        description=(
+            "'vendor': this batch's own price. 'vendor_default': the vendor's saved default. "
+            "'example': the configured example price, which is an assumption rather than the "
+            "vendor's figure and must be shown as one."
+        )
+    )
+
+
 class RecommendationOut(BaseModel):
     batch_id: str
+    sale_price: SalePriceOut | None = Field(
+        default=None,
+        description="The per-kilogram price behind every figure here, and where it came from.",
+    )
     top: OptionOut
     explanation: str
     options: list[OptionOut]
@@ -362,6 +411,14 @@ class ActOut(BaseModel):
             "Null only for actions recorded before schema v3."
         ),
     )
+    sale_price_rwf_per_kg: float | None = Field(
+        default=None,
+        description=(
+            "The selling price per kilogram the action was valued at, copied when it was "
+            "recorded. Editing the batch's price afterwards does not change it. Null only "
+            "for actions recorded before schema v4."
+        ),
+    )
     handled_at: datetime
     assumptions_used: dict[str, float | int | str | None] = Field(
         default_factory=dict,
@@ -377,22 +434,31 @@ class ActOut(BaseModel):
 
 
 class BatchUpdateIn(BaseModel):
-    """Correct a batch's quantity or confirmed condition.
+    """Correct a batch's quantity, confirmed condition or selling price.
 
     Only the fields the vendor can be wrong about. The photo check's estimate is
-    evidence and is never edited; the correction is recorded beside it. Both
-    fields are optional, but at least one must be present.
+    evidence and is never edited; the correction is recorded beside it. Every field
+    is optional, but at least one must be present.
     """
 
     qty_kg: float | None = Field(default=None, gt=0, le=10000, description="Corrected weight.")
+    sale_price_rwf_per_kg: float | None = Field(
+        default=None,
+        gt=0,
+        le=1_000_000,
+        description=(
+            "Corrected selling price per kilogram. A recorded action keeps the price it was "
+            "valued at, so editing this never restates history."
+        ),
+    )
     confirmed_stage: StageName | None = Field(
         default=None, description="Corrected condition. The estimate stays as it was recorded."
     )
 
     @model_validator(mode="after")
     def _something_to_change(self) -> BatchUpdateIn:
-        if self.qty_kg is None and self.confirmed_stage is None:
-            raise ValueError("give qty_kg or confirmed_stage to change")
+        if self.qty_kg is None and self.confirmed_stage is None and self.sale_price_rwf_per_kg is None:
+            raise ValueError("give qty_kg, confirmed_stage or sale_price_rwf_per_kg to change")
         return self
 
 
@@ -540,3 +606,40 @@ class ModelCardOut(BaseModel):
     statement: str = Field(description="What the photo check is not, in the vendor's words.")
     split: str = Field(description="Which photographs were held out, in the evaluation's own words.")
     note: str = Field(default="", description="The evaluation's own caveat about how to read the numbers.")
+
+
+class VendorSettingsIn(BaseModel):
+    """What a vendor can change about their own account."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=120, description="Display name.")
+    default_sale_price_rwf_per_kg: float | None = Field(
+        default=None,
+        gt=0,
+        le=1_000_000,
+        description=(
+            "The price this vendor normally charges per kilogram, used for new batches that do "
+            "not name one. Never applied retroactively: a stored batch keeps the price it has."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _something_to_change(self) -> VendorSettingsIn:
+        if self.name is None and self.default_sale_price_rwf_per_kg is None:
+            raise ValueError("give name or default_sale_price_rwf_per_kg to change")
+        return self
+
+
+class VendorProfileOut(BaseModel):
+    vendor_id: str
+    name: str
+    default_sale_price_rwf_per_kg: float | None = Field(
+        default=None,
+        description="The vendor's saved price per kilogram, or null when they have not set one.",
+    )
+    example_sale_price_rwf_per_kg: float = Field(
+        description=(
+            "The configured example price, shown so a fallback is never mistaken for the "
+            "vendor's own figure."
+        )
+    )
+    created_at: datetime

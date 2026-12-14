@@ -60,6 +60,7 @@ def demo_store(*, clock=None, tmp_path=None) -> Store:
         vendor.vendor_id,
         human_check_below=0.6,
         scan_min_margin=0.2,
+        example_price_rwf_per_kg=1000.0,
         clock=clock,
         connection_factory=lambda: db.connect(path),
     )
@@ -198,9 +199,18 @@ class TestOneActionPerBatchUnderConcurrency:
         store = demo_store()
         batch = store.get("b_002")
         assert batch is not None
-        store.mark_handled(batch, "discount_20", "Discount 20% and sell", 100.0, qty_kg=batch.qty_kg)
+        store.mark_handled(
+            batch,
+            "discount_20",
+            "Discount 20% and sell",
+            100.0,
+            qty_kg=batch.qty_kg,
+            sale_price_rwf_per_kg=1000.0,
+        )
         with pytest.raises(BatchAlreadyHandled):
-            store.mark_handled(batch, "compost", "Compost", 10.0, qty_kg=batch.qty_kg)
+            store.mark_handled(
+                batch, "compost", "Compost", 10.0, qty_kg=batch.qty_kg, sale_price_rwf_per_kg=1000.0
+            )
         assert len(store.ledger()) == 1
 
 

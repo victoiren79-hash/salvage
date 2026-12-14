@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import cast
 
-from . import repository
+from . import pricing, repository
 from .assessment import assess_photo
 from .schemas import ActOut, BatchIn, BatchOut, BatchSource, StageName, StageProbs, StrategyId
 
@@ -43,6 +43,7 @@ class Batch:
 
     batch_id: str
     qty_kg: float
+    sale_price_rwf_per_kg: float | None
     mold_flag: bool
     has_photo: bool
     created_on: date
@@ -66,10 +67,13 @@ class Batch:
     def confirmed(self) -> bool:
         return self.confirmed_stage is not None
 
-    def out(self, today: date) -> BatchOut:
+    def out(self, today: date, price: pricing.ResolvedPrice) -> BatchOut:
         return BatchOut(
             batch_id=self.batch_id,
             qty_kg=self.qty_kg,
+            sale_price_rwf_per_kg=self.sale_price_rwf_per_kg,
+            effective_sale_price_rwf_per_kg=price.per_kg,
+            sale_price_source=price.source,
             source=self.source,
             confirmed_stage=self.confirmed_stage,
             confirmed_at=self.confirmed_at,
@@ -94,6 +98,7 @@ def _to_batch(record: dict) -> Batch:
     return Batch(
         batch_id=record["batch_id"],
         qty_kg=record["qty_kg"],
+        sale_price_rwf_per_kg=record["sale_price_rwf_per_kg"],
         mold_flag=record["mold_flag"],
         has_photo=record["has_photo"],
         created_on=record["created_on"],
@@ -128,6 +133,7 @@ class Store:
         *,
         human_check_below: float,
         scan_min_margin: float,
+        example_price_rwf_per_kg: float,
         clock: Callable[[], datetime] | None = None,
         connection_factory: Callable[[], sqlite3.Connection] | None = None,
     ) -> None:
@@ -137,6 +143,7 @@ class Store:
         self.vendor_id = vendor_id
         self._human_check_below = human_check_below
         self._scan_min_margin = scan_min_margin
+        self._example_price = example_price_rwf_per_kg
         self._clock = clock or (lambda: datetime.now(UTC))
 
     @property
@@ -159,7 +166,27 @@ class Store:
     def now(self) -> datetime:
         return self._clock()
 
+    def vendor_default_price(self) -> float | None:
+        """The vendor's saved price per kilogram, or None when they have not set one."""
+        return repository.vendor_profile(self._connection, self.vendor_id)["default_sale_price_rwf_per_kg"]
+
+    def price_for(self, batch: Batch) -> pricing.ResolvedPrice:
+        """This batch's price and its source. One call, so every read agrees."""
+        return pricing.resolve(
+            batch.sale_price_rwf_per_kg,
+            self.vendor_default_price(),
+            self._example_price,
+        )
+
+    def price_for_entry(self, entered: float | None) -> pricing.ResolvedPrice:
+        """The price a batch being added will be valued at."""
+        return pricing.resolve_for_new_batch(entered, self.vendor_default_price(), self._example_price)
+
     # --- reads -----------------------------------------------------------------
+
+    def out(self, batch: Batch) -> BatchOut:
+        """The API shape of one batch, with its price and where that price came from."""
+        return batch.out(self.now().date(), self.price_for(batch))
 
     def get(self, batch_id: str) -> Batch | None:
         """The vendor's batch, or None. Raises `repository.BatchRemoved` if removed."""
@@ -213,13 +240,21 @@ class Store:
     def photo(self, batch_id: str) -> bytes | None:
         return repository.photo(self._connection, self.vendor_id, batch_id)
 
-    def update(self, batch: Batch, *, qty_kg: float | None, confirmed_stage: str | None) -> Batch:
+    def update(
+        self,
+        batch: Batch,
+        *,
+        qty_kg: float | None,
+        confirmed_stage: str | None,
+        sale_price_rwf_per_kg: float | None = None,
+    ) -> Batch:
         record = repository.update_batch(
             self._connection,
             self.vendor_id,
             batch.batch_id,
             qty_kg=qty_kg,
             confirmed_stage=confirmed_stage,
+            sale_price_rwf_per_kg=sale_price_rwf_per_kg,
             now=self.now(),
         )
         return _to_batch(record)
@@ -237,6 +272,7 @@ class Store:
         net_value: float | None,
         *,
         qty_kg: float,
+        sale_price_rwf_per_kg: float,
         assumptions: dict[str, float | int | str | None] | None = None,
         what_if: bool = False,
     ) -> ActOut:
@@ -249,6 +285,7 @@ class Store:
                 label=label,
                 net_value=net_value if net_value is not None else 0.0,
                 qty_kg=qty_kg,
+                sale_price_rwf_per_kg=sale_price_rwf_per_kg,
                 assumptions=dict(assumptions or {}),
                 what_if=what_if,
                 now=self.now(),

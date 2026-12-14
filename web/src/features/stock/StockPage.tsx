@@ -37,6 +37,19 @@ import { kg, money } from "../../lib/format";
 
 const URGENT_LOSS_RWF = 1000;
 
+/**
+ * The price this batch is valued at, and whether it is the vendor's own.
+ *
+ * A vendor reading "1 000 RWF/kg" needs to know whether that is the price they
+ * charge or a placeholder. The example case is marked; the vendor's own is not,
+ * because it is the expected case.
+ */
+function batchPrice(batch: ConfirmedBatch): string {
+  const price = batch.effective_sale_price_rwf_per_kg;
+  if (typeof price !== "number") return "—";
+  return `${Math.round(price).toLocaleString("en-GB").replace(/,/g, " ")} RWF`;
+}
+
 /** What happened to one batch in a bulk action. */
 type BulkOutcome = {
   batchId: string;
@@ -301,8 +314,9 @@ export function StockPage() {
             figures are estimates.
           */}
           <p className="text-[0.75rem] leading-relaxed text-ink-3">
-            {data.sort}. Values are the engine's estimate at example prices, not offers
-            you have been given.
+            {data.sort}. Values are the engine's estimate at your selling price, not offers
+            you have been given. A batch marked <span className="font-medium">example</span> has
+            no price of yours yet.
           </p>
           <BatchLedger batches={open} onRemove={setRemoving} />
         </section>
@@ -458,13 +472,12 @@ function BatchLedger({
       */}
       <div
         aria-hidden="true"
-        className="hidden grid-cols-[minmax(0,1fr)_8.5rem_6.5rem_7rem_6rem] gap-x-5 border-b border-rule py-2 md:grid"
+        className="hidden grid-cols-[minmax(0,1fr)_8.5rem_6rem_7rem_6.5rem_6rem] gap-x-4 border-b border-rule py-2 md:grid"
       >
         <span className="eyebrow text-ink-3">Batch</span>
         <span className="eyebrow text-ink-3">Best move</span>
-        <span className="eyebrow text-right text-ink-3">
-          Value if sold
-        </span>
+        <span className="eyebrow text-right text-ink-3">Price/kg</span>
+        <span className="eyebrow text-right text-ink-3">Value if sold</span>
         <span className="eyebrow text-right text-ink-3">Waiting costs</span>
         <span />
       </div>
@@ -494,7 +507,7 @@ function BatchRow({ batch, onRemove }: { batch: ConfirmedBatch; onRemove: (batch
   const urgent = waiting >= URGENT_LOSS_RWF;
 
   return (
-    <li className="group relative grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 py-3.5 transition-colors hover:bg-surface/70 md:grid-cols-[minmax(0,1fr)_8.5rem_6.5rem_7rem_6rem] md:items-center md:gap-x-5">
+    <li className="group relative grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 py-3.5 transition-colors hover:bg-surface/70 md:grid-cols-[minmax(0,1fr)_8.5rem_6rem_7rem_6.5rem_6rem] md:items-center md:gap-x-4">
       {/*
         The action column is 6rem, not 5.5rem: it holds two 44px targets with a 2px
         gap, which is 90px, and a 5.5rem (88px) track made flex shrink both to 43px.
@@ -547,6 +560,8 @@ function BatchRow({ batch, onRemove }: { batch: ConfirmedBatch; onRemove: (batch
             <p className="mt-1 flex flex-wrap items-baseline gap-x-1.5 text-[0.8125rem] text-ink-2 md:hidden">
               <span className="text-ink-3">Best move</span>
               <span className="font-medium text-ink">{batch.best_move?.label ?? "—"}</span>
+              <span className="text-ink-3">·</span>
+              <span className="text-ink-2">{batchPrice(batch)}/kg</span>
             </p>
           </div>
         </div>
@@ -557,15 +572,25 @@ function BatchRow({ batch, onRemove }: { batch: ConfirmedBatch; onRemove: (batch
         <p className="text-[0.8125rem] leading-snug text-ink-2">{batch.best_move?.label ?? "—"}</p>
       </div>
 
+      {/* ── the vendor's price per kg ──────────────────────────────────────── */}
+      <div className="hidden md:order-3 md:block md:text-right">
+        <span className="whitespace-nowrap tabular text-[0.8125rem] text-ink-2">
+          {batchPrice(batch)}
+        </span>
+        {batch.sale_price_source === "example" ? (
+          <span className="mt-0.5 block text-[0.6875rem] leading-tight text-amber-ink">example</span>
+        ) : null}
+      </div>
+
       {/* ── value ──────────────────────────────────────────────────────────── */}
-      <div className="flex items-baseline justify-end md:order-3 md:block md:text-right">
+      <div className="flex items-baseline justify-end md:order-4 md:block md:text-right">
         <Figure size="base" tone="brand">
           {money(batch.best_move?.net_value)}
         </Figure>
       </div>
 
       {/* ── what waiting costs ─────────────────────────────────────────────── */}
-      <div className="hidden md:order-4 md:block md:text-right">
+      <div className="hidden md:order-5 md:block md:text-right">
         {waiting > 0 ? (
           <span className="whitespace-nowrap">
             <Figure size="sm" tone={urgent ? "brick" : "muted"}>
@@ -611,7 +636,7 @@ function BatchRow({ batch, onRemove }: { batch: ConfirmedBatch; onRemove: (batch
       </div>
 
       {/* ── desktop row actions ────────────────────────────────────────────── */}
-      <div className="hidden md:order-5 md:flex md:items-center md:justify-end md:gap-0.5">
+      <div className="hidden md:order-6 md:flex md:items-center md:justify-end md:gap-0.5">
         <button
           type="button"
           onClick={() => onRemove(batch)}

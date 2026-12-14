@@ -54,7 +54,7 @@ def new_store(*, clock=None, seed: bool = True) -> Store:
             min_margin=0.2,
             now=datetime(2026, 12, 11, tzinfo=UTC),
         )
-    return Store(connection, vendor.vendor_id, human_check_below=0.6, scan_min_margin=0.2, clock=clock)
+    return Store(connection, vendor.vendor_id, human_check_below=0.6, scan_min_margin=0.2, example_price_rwf_per_kg=1000.0, clock=clock)
 
 
 class _StubPayload:
@@ -479,7 +479,13 @@ class TestTheSeedSaysWhatWasConfirmed:
             min_margin=0.2,
             now=datetime.now(UTC),
         )
-        (batch,) = Store(connection, vendor.vendor_id, human_check_below=0.6, scan_min_margin=0.2).list_sorted()
+        (batch,) = Store(
+            connection,
+            vendor.vendor_id,
+            human_check_below=0.6,
+            scan_min_margin=0.2,
+            example_price_rwf_per_kg=1000.0,
+        ).list_sorted()
         assert batch.source == "manual"
         assert batch.confirmed_stage == "deteriorating"
         assert batch.stage_probs is None

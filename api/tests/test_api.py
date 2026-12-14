@@ -238,7 +238,11 @@ class TestStubs:
             assert body["explanation"]
             assert len(body["options"]) >= 4
             assert set(body["cost_of_waiting"]) >= {"today", "wait_1d", "wait_2d"}
-            assert body["tags"] == ["Simulated example data"]
+            # The seeded inventory carries no vendor price, so the figures are built on
+            # the configured example price and say so. See tests/test_pricing.py for the
+            # case where the vendor's own price is used.
+            assert body["sale_price"]["source"] == "example"
+            assert any("Example price" in tag for tag in body["tags"])
         assert client.get("/batches/b_999/recommendation").status_code == 404
 
     def test_recommendation_what_if_changes_the_answer(self, client):

@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import { apiGet, apiPostPhoto, apiPost, ApiError, asDataUrl, compressPhoto } from "../../api/client";
-import type { Batch, ModelCard, ScanResult, Stage } from "../../api/types";
+import type { Batch, ModelCard, ScanResult, Stage, VendorProfile } from "../../api/types";
 import { STAGE_LABEL } from "../../lib/format";
 import { Icon } from "../../design/Icon";
 import { Button } from "../../design/Button";
@@ -37,6 +37,23 @@ function readQuantity(text: string): { value: number | null; error: string | nul
 
 type Phase = "empty" | "photo" | "analyzing" | "result";
 
+/**
+ * The server's own price bounds (`BatchIn.sale_price_rwf_per_kg`: gt 0, le 1 000 000).
+ * Mirrored so the field and the server agree, and a typo is caught before sending.
+ */
+const MAX_PRICE = 1_000_000;
+
+/** Parse the price field, or explain why it is not usable yet. Empty is allowed. */
+function readPrice(text: string): { value: number | null; error: string | null } {
+  const trimmed = text.trim().replace(",", ".");
+  if (trimmed === "") return { value: null, error: null }; // no price: the default or example applies
+  const value = Number(trimmed);
+  if (!Number.isFinite(value)) return { value: null, error: "Enter the price as a number." };
+  if (value <= 0) return { value: null, error: "The price must be more than 0." };
+  if (value > MAX_PRICE) return { value: null, error: "That price is too high." };
+  return { value, error: null };
+}
+
 /** What to say when the photo check gave no estimate, by the server's own code. */
 function checkFailure(err: unknown): string {
   if (err instanceof ApiError && err.code === "model_unavailable") return "The photo check is not available right now.";
@@ -70,6 +87,18 @@ export function ScanPage() {
   /** The quantity as typed. A string, so a half-finished entry is not coerced to 0. */
   const [qtyText, setQtyText] = useState("20");
   const { value: parsedQty, error: qtyError } = readQuantity(qtyText);
+  /**
+   * The selling price as typed. Empty means "use my saved price", which is the
+   * common case; a vendor who charges one price for tomatoes should not retype it
+   * for every crate.
+   */
+  const [priceText, setPriceText] = useState("");
+  const { value: parsedPrice, error: priceError } = readPrice(priceText);
+  const profile = useQuery({
+    queryKey: ["vendor", "profile"],
+    queryFn: () => apiGet<VendorProfile>("/vendors/me"),
+    staleTime: 60_000,
+  });
   const [mold, setMold] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -114,7 +143,14 @@ export function ScanPage() {
             photo_thumb: file ? await asDataUrl(file) : undefined,
           }
         : { stage_override: confirmed };
-      return apiPost<Batch>("/batches", { ...condition, qty_kg: parsedQty, mold_flag: mold });
+      return apiPost<Batch>("/batches", {
+        ...condition,
+        qty_kg: parsedQty,
+        // Omitted when empty: the server then uses the saved price, and failing that
+        // the example price, saying which in `sale_price_source`.
+        ...(parsedPrice !== null ? { sale_price_rwf_per_kg: parsedPrice } : {}),
+        mold_flag: mold,
+      });
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["batches"] });
@@ -461,6 +497,50 @@ export function ScanPage() {
             </div>
           </div>
 
+          {/* ── the selling price ───────────────────────────────────────────── */}
+          <div role="group" aria-labelledby="price-heading" className="flex flex-col gap-3 border-t border-rule pt-5">
+            <h2 id="price-heading" className="eyebrow border-b border-rule pb-2 text-ink-2">
+              Your selling price
+            </h2>
+            <p className="max-w-[46ch] text-[0.8125rem] leading-relaxed text-ink-2">
+              What you charge for one kilogram. Every option is valued from this figure, so
+              it changes what the app recommends.
+            </p>
+
+            <Field
+              label="Price per kg"
+              htmlFor="scan-price"
+              suffix={<Unit>RWF</Unit>}
+              error={priceError ?? undefined}
+              hint={
+                parsedPrice !== null
+                  ? `Example: ${parsedPrice.toLocaleString("en-GB")} × ${(parsedQty ?? 0).toLocaleString("en-GB")} kg = ${(parsedPrice * (parsedQty ?? 0)).toLocaleString("en-GB")} RWF if it all sells.`
+                  : profile.data?.default_sale_price_rwf_per_kg
+                    ? `Leave empty to use your saved price: ${profile.data.default_sale_price_rwf_per_kg.toLocaleString("en-GB")} RWF/kg.`
+                    : "Leave empty to use the example price, which is not your own figure."
+              }
+            >
+              <Input
+                id="scan-price"
+                type="number"
+                inputMode="decimal"
+                min={1}
+                max={MAX_PRICE}
+                step="1"
+                value={priceText}
+                onChange={(event) => setPriceText(event.target.value)}
+                placeholder={
+                  profile.data?.default_sale_price_rwf_per_kg
+                    ? String(profile.data.default_sale_price_rwf_per_kg)
+                    : String(profile.data?.example_sale_price_rwf_per_kg ?? "")
+                }
+                aria-label="Selling price per kilogram"
+                invalid={priceError !== null}
+                className="figure pr-11 text-[1.125rem]"
+              />
+            </Field>
+          </div>
+
           <Toggle
             checked={mold}
             onChange={setMold}
@@ -500,7 +580,7 @@ export function ScanPage() {
               variant="primary"
               size="lg"
               full
-              disabled={!confirmed || parsedQty === null}
+              disabled={!confirmed || parsedQty === null || priceError !== null}
               loading={addToStock.isPending}
               onClick={() => addToStock.mutate()}
               iconAfter="arrow-right"

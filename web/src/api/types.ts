@@ -41,6 +41,12 @@ export type BatchSource = "ai_scan" | "manual";
 export interface Batch {
   batch_id: string;
   qty_kg: number;
+  /** The vendor's selling price per kilogram for this batch. Null when they named none. */
+  sale_price_rwf_per_kg?: number | null;
+  /** The price the engine actually used, after any fallback. */
+  effective_sale_price_rwf_per_kg?: number;
+  /** Whose price that was: the batch's, the vendor's saved default, or the example. */
+  sale_price_source?: "vendor" | "vendor_default" | "example";
   /** "ai_scan": a photo check, then the vendor confirmed a condition. "manual": the vendor's own entry. */
   source: BatchSource;
   /** The condition the vendor confirmed. Every recommendation uses this one. Null when it was never confirmed. */
@@ -101,6 +107,8 @@ export interface Breakeven {
 
 export interface Recommendation {
   batch_id: string;
+  /** The per-kilogram price behind every figure, and whose price it is. */
+  sale_price?: { per_kg: number; source: "vendor" | "vendor_default" | "example" } | null;
   top: Option;
   explanation: string;
   options: Option[];
@@ -112,6 +120,8 @@ export interface Recommendation {
 
 export interface Act {
   batch_id: string;
+  /** The price this action was valued at, frozen when it was recorded. */
+  sale_price_rwf_per_kg?: number | null;
   strategy: Strategy;
   label: string | null;
   net_value: number | null;
@@ -181,6 +191,15 @@ export interface ModelCard {
   statement: string;
   split: string;
   note: string;
+}
+
+/** The vendor's own account: name, saved price, and (from v5) currency. */
+export interface VendorProfile {
+  vendor_id: string;
+  name: string;
+  default_sale_price_rwf_per_kg: number | null;
+  example_sale_price_rwf_per_kg: number;
+  created_at: string;
 }
 
 export interface Config {

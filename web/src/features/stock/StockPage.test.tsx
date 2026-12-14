@@ -365,3 +365,50 @@ describe("Stock: correcting and removing", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/already removed/i);
   });
 });
+
+/**
+ * The selling price per kilogram.
+ *
+ * Until this existed every batch was valued at `config/prices.json` -- 1 000 RWF/kg,
+ * example data -- for every vendor. The ledger now shows the price each batch is
+ * actually valued at, and marks the one case that is not the vendor's own figure.
+ */
+describe("Stock: the vendor's price per kilogram", () => {
+  it("shows the price each batch is valued at", async () => {
+    serve(
+      stock({
+        batches: [
+          { ...agreed, effective_sale_price_rwf_per_kg: 1200, sale_price_source: "vendor" },
+          { ...byHand, effective_sale_price_rwf_per_kg: 1750, sale_price_source: "vendor_default" },
+        ],
+      }),
+    );
+    renderStock();
+    const open = await screen.findByRole("list", { name: "Open batches" });
+    expect(within(open).getByText("1 200 RWF")).toBeVisible();
+    expect(within(open).getByText("1 750 RWF")).toBeVisible();
+  });
+
+  it("marks an example price as an example, not as the vendor's price", async () => {
+    serve(
+      stock({
+        batches: [{ ...agreed, effective_sale_price_rwf_per_kg: 1000, sale_price_source: "example" }],
+      }),
+    );
+    renderStock();
+    const open = await screen.findByRole("list", { name: "Open batches" });
+    expect(within(open).getByText("example")).toBeVisible();
+    expect(screen.getByText(/has\s+no price of yours yet/)).toBeVisible();
+  });
+
+  it("does not mark the vendor's own price as an example", async () => {
+    serve(
+      stock({
+        batches: [{ ...agreed, effective_sale_price_rwf_per_kg: 1200, sale_price_source: "vendor" }],
+      }),
+    );
+    renderStock();
+    const open = await screen.findByRole("list", { name: "Open batches" });
+    expect(within(open).queryByText("example")).toBeNull();
+  });
+});

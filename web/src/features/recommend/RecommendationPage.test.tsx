@@ -22,6 +22,9 @@ const fetchMock = vi.fn<(input: string | URL | Request, init?: RequestInit) => P
 const overruled: Batch = {
   batch_id: "b_002",
   qty_kg: 8,
+  sale_price_rwf_per_kg: 1000,
+  effective_sale_price_rwf_per_kg: 1000,
+  sale_price_source: "vendor",
   source: "ai_scan",
   confirmed_stage: "severe",
   confirmed_at: "2026-12-11T10:00:00Z",
@@ -42,6 +45,7 @@ const never: Batch = { ...overruled, batch_id: "b_900", qty_kg: 25, confirmed_st
 
 const compost: Recommendation = {
   batch_id: "b_002",
+  sale_price: { per_kg: 1000, source: "vendor" },
   top: { strategy: "compost", label: "Compost", net_value: 400, allowed: true, reason: null, buyer_id: "compost_example" },
   explanation: "Not suitable for food or feed. Composting avoids about 400 RWF in disposal costs.",
   options: [
@@ -241,6 +245,9 @@ const softBatch: Batch = {
   ...overruled,
   batch_id: "b_002",
   qty_kg: 20,
+  sale_price_rwf_per_kg: null,
+  effective_sale_price_rwf_per_kg: 1000,
+  sale_price_source: "vendor_default",
   confirmed_stage: "deteriorating",
   ai_stage: "deteriorating",
   ai_confidence: 0.72,
@@ -250,6 +257,7 @@ const softBatch: Batch = {
 
 const softRec: Recommendation = {
   batch_id: "b_002",
+  sale_price: { per_kg: 1000, source: "vendor_default" },
   top: { strategy: "processor", label: "Sell to the processor", net_value: 5780, allowed: true, reason: null, buyer_id: "processor_example" },
   explanation: "Sell to the processor. Expected to recover about 5 780 RWF, 1 959 RWF more than discount 20% and sell.",
   options: [
@@ -396,5 +404,73 @@ describe("Recommendation: recording an action", () => {
 
     await vi.waitFor(() => expect(requests.length).toBeGreaterThanOrEqual(1));
     expect(requests).toHaveLength(1);
+  });
+});
+
+/**
+ * The selling price on this screen.
+ *
+ * The recommendation is computed at the vendor's price per kilogram, so the screen
+ * has to say which price it used and let a wrong one be fixed. Two things must stay
+ * true: an example price is never shown as the vendor's own, and a correction sends
+ * the price so the server values the batch differently.
+ */
+describe("Recommendation: the price the advice is built on", () => {
+  it("shows the vendor's price and says it is the vendor's", async () => {
+    serve(overruled, compost);
+    renderAt("b_002");
+    expect(await screen.findByText("1 000 RWF/kg")).toBeVisible();
+    expect(screen.queryByText("example price")).toBeNull();
+  });
+
+  it("marks a saved default as the vendor's saved price, not as an example", async () => {
+    serve(softBatch, softRec);
+    renderAt("b_002");
+    expect(await screen.findByText("1 000 RWF/kg")).toBeVisible();
+    expect(screen.getByText("your saved price")).toBeVisible();
+  });
+
+  it("marks an example price as an example", async () => {
+    serve({ ...overruled, sale_price_rwf_per_kg: null, sale_price_source: "example" }, { ...compost, sale_price: { per_kg: 1000, source: "example" } });
+    renderAt("b_002");
+    expect(await screen.findByText("example price")).toBeVisible();
+  });
+
+  it("sends the corrected price with the correction", async () => {
+    const patches: unknown[] = [];
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.includes("/recommendation")) return reply(true, 200, compost);
+      if (init?.method === "PATCH") {
+        patches.push(JSON.parse(String(init.body)));
+        return reply(true, 200, overruled);
+      }
+      if (url.endsWith("/impact")) return reply(true, 200, { totals: {}, session_ledger: [] });
+      if (url.endsWith("/batches")) return reply(true, 200, { batches: [], unconfirmed: [], money_at_risk_tomorrow_rwf: 0, sort: "", urgent_count: 0, urgent_value_rwf: 0 });
+      return reply(true, 200, overruled);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderAt("b_002");
+
+    (await screen.findByRole("button", { name: /Correct this batch/ })).click();
+    const sheet = await screen.findByRole("dialog", { name: "Correct batch" });
+    const price = within(sheet).getByLabelText("Corrected selling price per kilogram");
+    fireEvent.change(price, { target: { value: "1500" } });
+    within(sheet).getByRole("button", { name: "Save correction" }).click();
+
+    await vi.waitFor(() => expect(patches).toHaveLength(1));
+    expect(patches[0]).toMatchObject({ sale_price_rwf_per_kg: 1500 });
+  });
+
+  it("will not save a correction with an empty or zero price", async () => {
+    serve(overruled, compost);
+    renderAt("b_002");
+
+    (await screen.findByRole("button", { name: /Correct this batch/ })).click();
+    const sheet = await screen.findByRole("dialog", { name: "Correct batch" });
+    const price = within(sheet).getByLabelText("Corrected selling price per kilogram");
+    fireEvent.change(price, { target: { value: "0" } });
+    expect(within(sheet).getByRole("button", { name: "Save correction" })).toBeDisabled();
+    expect(within(sheet).getByText("Enter a price above 0.")).toBeVisible();
   });
 });

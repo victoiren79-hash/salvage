@@ -451,6 +451,11 @@ export function ImpactPage() {
                     ) : (
                       <span className="text-ink-3"> (weight not recorded)</span>
                     )}
+                    {/* The price this figure was computed at. Editing the batch's price
+                        afterwards does not change it, so it is shown beside the value. */}
+                    {typeof entry.sale_price_rwf_per_kg === "number" ? (
+                      <span className="text-ink-3"> at {money(entry.sale_price_rwf_per_kg)}/kg</span>
+                    ) : null}
                     {/* An action recorded against a what-if price must say so: the
                         figure is an estimate at a hypothetical, not at example prices. */}
                     {entry.what_if ? (

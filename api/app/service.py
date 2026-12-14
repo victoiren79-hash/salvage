@@ -47,10 +47,24 @@ def to_engine_batch(
     )
 
 
-def context_for(config: Config, *, normal_price: float | None = None, buyers: tuple[Buyer, ...] | None = None,
-                assumptions: Assumptions | None = None) -> Context:
+def context_for(
+    config: Config,
+    *,
+    normal_price: float | None = None,
+    buyers: tuple[Buyer, ...] | None = None,
+    assumptions: Assumptions | None = None,
+) -> Context:
+    """The engine's context, at one price per kilogram.
+
+    `normal_price` is the vendor's own price for this batch when one is known
+    (`app.pricing` decides). Falling back to the configured example price is the
+    caller's job, not this function's: passing `None` here would silently value a
+    vendor's produce at a figure they never named.
+    """
+    if normal_price is None:
+        normal_price = config.prices.normal_price_rwf_per_kg
     return Context(
-        normal_price_rwf_per_kg=normal_price if normal_price is not None else config.prices.normal_price_rwf_per_kg,
+        normal_price_rwf_per_kg=normal_price,
         buyers=buyers if buyers is not None else config.buyers,
         assumptions=assumptions if assumptions is not None else config.assumptions,
     )
@@ -68,7 +82,11 @@ def _option_out(option: Option) -> OptionOut:
 
 
 def recommendation_out(
-    batch_id: str, recommendation: Recommendation, *, tags: list[str] | None = None
+    batch_id: str,
+    recommendation: Recommendation,
+    *,
+    tags: list[str] | None = None,
+    sale_price: dict[str, object] | None = None,
 ) -> RecommendationOut:
     by_day = {point.days: point for point in recommendation.cost_of_waiting.points}
     return RecommendationOut(
@@ -97,12 +115,24 @@ def recommendation_out(
             else None
         ),
         assumptions_used=dict(recommendation.assumptions_used),
+        sale_price=sale_price,  # type: ignore[arg-type]  # built from ResolvedPrice, whose literal types match
         tags=tags or [],
     )
 
 
-def price_what_if(config: Config, processor_price: float | None, sell_through_boost: float | None) -> Context:
-    """The what-if panel: two parameters only, everything else nominal."""
+def price_what_if(
+    config: Config,
+    processor_price: float | None,
+    sell_through_boost: float | None,
+    *,
+    normal_price: float | None = None,
+) -> Context:
+    """The what-if panel: two parameters only, everything else nominal.
+
+    `normal_price` is the batch's resolved price. It is threaded through so a
+    what-if recomputation uses the same base price as the recommendation it is
+    refining; without it the panel would quietly revert to the example price.
+    """
     buyers = config.buyers
     if processor_price is not None:
         buyers = tuple(
@@ -130,18 +160,20 @@ def price_what_if(config: Config, processor_price: float | None, sell_through_bo
                 ),
             ),
         )
-    return context_for(config, buyers=buyers, assumptions=assumptions)
+    return context_for(config, normal_price=normal_price, buyers=buyers, assumptions=assumptions)
 
 
 def best_move(config: Config, batch: BatchOut) -> tuple[Option | None, float | None]:
     """The recommended option and the RWF lost by waiting one day, for the Stock list.
 
     For a batch with a confirmed condition only; the route keeps unconfirmed batches away.
+    Each batch is valued at its own resolved price, so two batches in one list are
+    never compared on different price bases.
     """
     engine_batch = to_engine_batch(
         batch.batch_id, batch.qty_kg, batch.confirmed_stage, batch.mold_flag, batch.days_since_scan
     )
-    context = context_for(config)
+    context = context_for(config, normal_price=batch.effective_sale_price_rwf_per_kg)
     rec = recommend(engine_batch, context)
     return rec.top, value_lost_if_wait(engine_batch, context)
 
@@ -154,7 +186,9 @@ def money_at_risk(config: Config, batches: list[BatchOut]) -> float:
         engine_batch = to_engine_batch(
             batch.batch_id, batch.qty_kg, batch.confirmed_stage, batch.mold_flag, batch.days_since_scan
         )
-        total += value_lost_if_wait(engine_batch, context_for(config))
+        total += value_lost_if_wait(
+            engine_batch, context_for(config, normal_price=batch.effective_sale_price_rwf_per_kg)
+        )
     return round(total, 2)
 
 
@@ -175,7 +209,7 @@ def chosen_value(config: Config, batch: BatchOut, strategy: str) -> float:
     engine_batch = to_engine_batch(
         batch.batch_id, batch.qty_kg, batch.confirmed_stage, batch.mold_flag, batch.days_since_scan
     )
-    context = context_for(config)
+    context = context_for(config, normal_price=batch.effective_sale_price_rwf_per_kg)
     rec = recommend(engine_batch, context)
     match = next((option for option in rec.options if option.strategy == strategy), None)
     return round(match.net_value, 2) if match is not None and match.allowed else 0.0
@@ -197,7 +231,12 @@ def value_at(
     engine_batch = to_engine_batch(
         batch.batch_id, batch.qty_kg, batch.confirmed_stage, batch.mold_flag, batch.days_since_scan
     )
-    context = price_what_if(config, what_if.processor_price_rwf_per_kg, what_if.sell_through_boost)
+    context = price_what_if(
+        config,
+        what_if.processor_price_rwf_per_kg,
+        what_if.sell_through_boost,
+        normal_price=batch.effective_sale_price_rwf_per_kg,
+    )
     rec = recommend(engine_batch, context)
     match = next((option for option in rec.options if option.strategy == strategy), None)
     if match is None or not match.allowed:

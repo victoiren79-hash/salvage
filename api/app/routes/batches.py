@@ -28,6 +28,8 @@ from ..service import (
     strategy_label,
     value_at,
 )
+
+PRICE_TAG_EXAMPLE = "Example price: the vendor has not set a selling price"
 from ..store import Batch, BatchAlreadyHandled, BatchNotFound, BatchRemoved, Store
 from ..thumbnails import decode_data_url, make_thumbnail
 from . import error_responses
@@ -61,6 +63,7 @@ def get_store(request: Request, vendor: Vendor = Depends(current_vendor)) -> Ite
             vendor.vendor_id,
             human_check_below=request.app.state.human_check_below,
             scan_min_margin=request.app.state.scan_min_margin,
+            example_price_rwf_per_kg=request.app.state.config.prices.normal_price_rwf_per_kg,
         )
     finally:
         connection.close()
@@ -108,7 +111,7 @@ def _enriched(batch: Batch, store: Store, config: Config) -> BatchOut:
 
     A batch whose condition nobody confirmed gets neither: the engine is not asked about it.
     """
-    out = batch.out(store.now().date())
+    out = store.out(batch)
     if batch.confirmed_stage is None:
         return out
     from ..service import best_move
@@ -281,9 +284,20 @@ def get_recommendation(
         batch.mold_flag,
         (store.now().date() - batch.created_on).days,
     )
-    context = price_what_if(config, processor_price_rwf_per_kg, sell_through_boost)
+    price = store.price_for(batch)
+    context = price_what_if(
+        config,
+        processor_price_rwf_per_kg,
+        sell_through_boost,
+        normal_price=price.per_kg,
+    )
     recommendation = recommend(engine_batch, context)
-    return recommendation_out(batch_id, recommendation, tags=["Simulated example data"])
+    return recommendation_out(
+        batch_id,
+        recommendation,
+        tags=[PRICE_TAG_EXAMPLE] if not price.is_vendor_price else [],
+        sale_price={"per_kg": price.per_kg, "source": price.source},
+    )
 
 
 @router.post(
@@ -306,7 +320,7 @@ def act_on_batch(
     batch = confirmed_or_422(store, batch_id)
     if batch.handled:
         api_error(409, "batch_already_handled", f"{batch_id} is already marked as handled.")
-    out = batch.out(store.now().date())
+    out = store.out(batch)
     value, assumptions = value_at(config, out, payload.strategy, payload.what_if())
     if value is None:
         api_error(
@@ -333,6 +347,7 @@ def act_on_batch(
             # The weight the figure was computed for, copied here rather than read
             # back later. A correction afterwards must not restate this action.
             qty_kg=batch.qty_kg,
+            sale_price_rwf_per_kg=out.effective_sale_price_rwf_per_kg,
             assumptions=assumptions,
             what_if=not payload.what_if().is_nominal(),
         )
@@ -372,7 +387,12 @@ def correct_batch(
     silent rewrite.
     """
     batch = batch_or_404(store, batch_id)
-    updated = store.update(batch, qty_kg=payload.qty_kg, confirmed_stage=payload.confirmed_stage)
+    updated = store.update(
+        batch,
+        qty_kg=payload.qty_kg,
+        confirmed_stage=payload.confirmed_stage,
+        sale_price_rwf_per_kg=payload.sale_price_rwf_per_kg,
+    )
     return _enriched(updated, store, config)
 
 

@@ -27,7 +27,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 """Bumped whenever a migration is added to `_MIGRATIONS`."""
 
 DEFAULT_DATA_DIR = Path(__file__).resolve().parents[2] / "data"
@@ -151,6 +151,36 @@ _MIGRATIONS: list[tuple[int, list[str]]] = [
         # stay NULL and the Impact totals say how many they are instead of silently
         # counting today's weight.
         ["ALTER TABLE actions ADD COLUMN qty_kg REAL"],
+    ),
+    (
+        4,
+        # The vendor's own selling price, and the price each action was valued at.
+        #
+        # Until now every vendor's produce was valued at `config/prices.json`:
+        # 1 000 RWF/kg, labelled example data. A recommendation built on a price the
+        # vendor does not charge is not advice about their business. A batch now
+        # carries `sale_price_rwf_per_kg`, entered when the batch is added and
+        # editable afterwards, and the engine is given it as `normal_price`.
+        #
+        # Two columns, because they answer different questions:
+        #
+        # * `batches.sale_price_rwf_per_kg` is nullable on purpose. NULL means "the
+        #   vendor has not named a price for this batch", and the API falls back to
+        #   the configured example price *and says so*. Defaulting to the example
+        #   would make an assumption indistinguishable from a vendor's figure.
+        # * `actions.sale_price_rwf_per_kg` is the price the action was valued at,
+        #   copied at the moment of the action. Editing the batch price afterwards
+        #   must not restate history: the vendor was shown a figure computed at this
+        #   price and recorded it.
+        #
+        # A vendor's default price lives on the vendor row so a returning vendor does
+        # not retype it for every batch. NULL there means no default, and a new batch
+        # then asks.
+        [
+            "ALTER TABLE vendors ADD COLUMN default_sale_price_rwf_per_kg REAL",
+            "ALTER TABLE batches ADD COLUMN sale_price_rwf_per_kg REAL",
+            "ALTER TABLE actions ADD COLUMN sale_price_rwf_per_kg REAL",
+        ],
     ),
 ]
 

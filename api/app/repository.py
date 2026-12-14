@@ -38,6 +38,12 @@ class BatchRemoved(BatchNotFound):
         self.args = (f"{batch_id} was removed.",)
 
 
+class VendorNotFound(Exception):
+    def __init__(self, vendor_id: str) -> None:
+        super().__init__(f"No vendor {vendor_id}.")
+        self.vendor_id = vendor_id
+
+
 class BatchAlreadyHandled(Exception):
     def __init__(self, batch_id: str) -> None:
         super().__init__(f"{batch_id} is already marked as handled.")
@@ -51,6 +57,7 @@ def _row_to_batch(row: sqlite3.Row) -> dict:
         "batch_id": row["batch_id"],
         "vendor_id": row["vendor_id"],
         "qty_kg": row["qty_kg"],
+        "sale_price_rwf_per_kg": row["sale_price_rwf_per_kg"],
         "mold_flag": bool(row["mold_flag"]),
         "has_photo": row["photo_jpeg"] is not None,
         "created_on": date.fromisoformat(row["created_on"]),
@@ -163,15 +170,16 @@ def create_batch(
         connection.execute(
             """
             INSERT INTO batches (
-                batch_id, vendor_id, qty_kg, mold_flag, created_on, source,
+                batch_id, vendor_id, qty_kg, sale_price_rwf_per_kg, mold_flag, created_on, source,
                 confirmed_stage, confirmed_at, stage_probs, ai_stage, ai_confidence,
                 needs_human_check, handled_at, handled_strategy, is_demo, removed, photo_jpeg
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 0, 0, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 0, 0, ?)
             """,
             (
                 batch_id,
                 vendor_id,
                 payload.qty_kg,
+                payload.sale_price_rwf_per_kg,
                 int(payload.mold_flag),
                 now.date().isoformat(),
                 values["source"],
@@ -264,6 +272,7 @@ def update_batch(
     *,
     qty_kg: float | None,
     confirmed_stage: str | None,
+    sale_price_rwf_per_kg: float | None = None,
     now: datetime,
 ) -> dict:
     """Correct a batch, recording the value each field had before."""
@@ -275,6 +284,15 @@ def update_batch(
             connection.execute(
                 "UPDATE batches SET qty_kg = ? WHERE vendor_id = ? AND batch_id = ?",
                 (qty_kg, vendor_id, batch_id),
+            )
+        if sale_price_rwf_per_kg is not None and sale_price_rwf_per_kg != row["sale_price_rwf_per_kg"]:
+            changes["sale_price_rwf_per_kg"] = {
+                "from": row["sale_price_rwf_per_kg"],
+                "to": sale_price_rwf_per_kg,
+            }
+            connection.execute(
+                "UPDATE batches SET sale_price_rwf_per_kg = ? WHERE vendor_id = ? AND batch_id = ?",
+                (sale_price_rwf_per_kg, vendor_id, batch_id),
             )
         if confirmed_stage is not None and confirmed_stage != row["confirmed_stage"]:
             changes["confirmed_stage"] = {"from": row["confirmed_stage"], "to": confirmed_stage}
@@ -332,6 +350,7 @@ def record_action(
     label: str | None,
     net_value: float,
     qty_kg: float,
+    sale_price_rwf_per_kg: float,
     assumptions: dict,
     what_if: bool,
     now: datetime,
@@ -355,9 +374,9 @@ def record_action(
         )
         cursor = connection.execute(
             """
-            INSERT INTO actions (batch_id, vendor_id, strategy, label, net_value, qty_kg, handled_at,
-                                 assumptions, what_if, reversed)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+            INSERT INTO actions (batch_id, vendor_id, strategy, label, net_value, qty_kg,
+                                 sale_price_rwf_per_kg, handled_at, assumptions, what_if, reversed)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
             """,
             (
                 batch_id,
@@ -366,6 +385,7 @@ def record_action(
                 label,
                 net_value,
                 qty_kg,
+                sale_price_rwf_per_kg,
                 now.isoformat(),
                 json.dumps(assumptions, ensure_ascii=False),
                 int(what_if),
@@ -390,6 +410,7 @@ def _row_to_action(row: sqlite3.Row) -> dict:
         "label": row["label"],
         "net_value": row["net_value"],
         "qty_kg": row["qty_kg"],
+        "sale_price_rwf_per_kg": row["sale_price_rwf_per_kg"],
         "handled_at": row["handled_at"],
         "assumptions_used": json.loads(row["assumptions"]),
         "what_if": bool(row["what_if"]),
@@ -475,10 +496,10 @@ def seed_demo_batches(
             connection.execute(
                 """
                 INSERT INTO batches (
-                    batch_id, vendor_id, qty_kg, mold_flag, created_on, source,
+                    batch_id, vendor_id, qty_kg, sale_price_rwf_per_kg, mold_flag, created_on, source,
                     confirmed_stage, confirmed_at, stage_probs, ai_stage, ai_confidence,
                     needs_human_check, handled_at, handled_strategy, is_demo, removed, photo_jpeg
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 1, 0, NULL)
+                ) VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 1, 0, NULL)
                 """,
                 (
                     entry["batch_id"],
@@ -527,3 +548,48 @@ def clear_demo_ledger(connection: sqlite3.Connection, vendor_id: str) -> None:
             "UPDATE batches SET handled_at = NULL, handled_strategy = NULL WHERE vendor_id = ? AND is_demo = 1",
             (vendor_id,),
         )
+
+
+# --- the vendor's own account -------------------------------------------------
+
+
+def vendor_profile(connection: sqlite3.Connection, vendor_id: str) -> dict:
+    """One vendor's account row, or `BatchNotFound`-style failure for a missing vendor.
+
+    Every read of a vendor is scoped by the authenticated `vendor_id`; there is no
+    function here that takes a vendor id a caller supplied.
+    """
+    row = connection.execute(
+        "SELECT vendor_id, name, created_at, default_sale_price_rwf_per_kg FROM vendors WHERE vendor_id = ?",
+        (vendor_id,),
+    ).fetchone()
+    if row is None:
+        raise VendorNotFound(vendor_id)
+    return {
+        "vendor_id": row["vendor_id"],
+        "name": row["name"],
+        "created_at": datetime.fromisoformat(row["created_at"]),
+        "default_sale_price_rwf_per_kg": row["default_sale_price_rwf_per_kg"],
+    }
+
+
+def update_vendor(
+    connection: sqlite3.Connection,
+    vendor_id: str,
+    *,
+    name: str | None,
+    default_sale_price_rwf_per_kg: float | None,
+) -> dict:
+    """Change this vendor's own settings. Only the fields given are touched."""
+    with transaction(connection):
+        row = connection.execute("SELECT vendor_id FROM vendors WHERE vendor_id = ?", (vendor_id,)).fetchone()
+        if row is None:
+            raise VendorNotFound(vendor_id)
+        if name is not None:
+            connection.execute("UPDATE vendors SET name = ? WHERE vendor_id = ?", (name, vendor_id))
+        if default_sale_price_rwf_per_kg is not None:
+            connection.execute(
+                "UPDATE vendors SET default_sale_price_rwf_per_kg = ? WHERE vendor_id = ?",
+                (default_sale_price_rwf_per_kg, vendor_id),
+            )
+    return vendor_profile(connection, vendor_id)

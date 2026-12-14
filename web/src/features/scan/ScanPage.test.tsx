@@ -94,15 +94,25 @@ const MODEL_CARD: ModelCard = {
   note: "",
 };
 
+/** The vendor's account, as `GET /vendors/me` returns it. */
+const PROFILE = {
+  vendor_id: "v_test",
+  name: "Test stall",
+  default_sale_price_rwf_per_kg: 1200,
+  example_sale_price_rwf_per_kg: 1000,
+  created_at: "2026-12-13T10:00:00Z",
+};
+
 /**
  * A server that answers `/scan` with `estimate`, `/batches` with whatever `added`
- * replies, and `/scan/model` with the model card.
+ * replies, `/scan/model` with the model card, and `/vendors/me` with the profile.
  */
 function server(estimate: ScanResult | "unavailable", added: () => Response = () => reply(true, 201, { batch_id: "b_004" })) {
   fetchMock.mockImplementation(async (input, init) => {
     void init; // recorded by the mock for sentBatches(); the throwaway arg keeps the signature
     const url = String(input);
     if (url.endsWith("/scan/model")) return reply(true, 200, MODEL_CARD);
+    if (url.endsWith("/vendors/me")) return reply(true, 200, PROFILE);
     if (url.endsWith("/scan")) {
       return estimate === "unavailable" ? reply(false, 503, NO_PHOTO_CHECK) : reply(true, 200, estimate);
     }
@@ -451,5 +461,66 @@ describe("Scan: entering the batch weight", () => {
     await user.click(screen.getByRole("button", { name: "Confirm and add to stock" }));
     await waitFor(() => expect(sentBatches()).toHaveLength(1));
     expect(sentBatches()[0].qty_kg).toBe(12.5);
+  });
+});
+
+/**
+ * The selling price.
+ *
+ * The engine values every option from this figure, so a batch without one is valued
+ * at an assumption. These tests pin three things: the price is optional, the
+ * vendor's saved default is offered rather than retyped, and the number is checked
+ * before it is sent.
+ */
+describe("Scan: the vendor's selling price", () => {
+  async function ready() {
+    const user = userEvent.setup();
+    server(SAYS_FRESH);
+    vi.stubGlobal("fetch", fetchMock);
+    renderScan();
+    await uploadPhoto(user);
+    await screen.findByLabelText("Photo check result");
+    await user.click(choice().getByRole("button", { name: "Fresh" }));
+    return user;
+  }
+
+  it("sends the price the vendor entered", async () => {
+    const user = await ready();
+    await user.type(screen.getByLabelText("Selling price per kilogram"), "1500");
+    await user.click(addButton());
+
+    await waitFor(() => expect(sentBatches()).toHaveLength(1));
+    expect(sentBatches()[0].sale_price_rwf_per_kg).toBe(1500);
+  });
+
+  it("leaves the price out when the field is empty, so the saved price applies", async () => {
+    const user = await ready();
+    await user.click(addButton());
+
+    await waitFor(() => expect(sentBatches()).toHaveLength(1));
+    expect(sentBatches()[0]).not.toHaveProperty("sale_price_rwf_per_kg");
+  });
+
+  it("offers the vendor's saved price rather than making them retype it", async () => {
+    server(SAYS_FRESH);
+    vi.stubGlobal("fetch", fetchMock);
+    renderScan();
+    expect(await screen.findByText(/Leave empty to use your saved price: 1,200 RWF\/kg/)).toBeVisible();
+    expect(screen.getByLabelText("Selling price per kilogram")).toHaveAttribute("placeholder", "1200");
+  });
+
+  it("shows the arithmetic for the batch as it is typed", async () => {
+    const user = await ready();
+    const field = screen.getByLabelText("Selling price per kilogram");
+    await user.type(field, "1000");
+    // 10 kg default weight x 1000: what the batch would bring in if it all sold.
+    expect(screen.getByText(/Example: 1,000 × 20 kg = 20,000 RWF if it all sells/)).toBeVisible();
+  });
+
+  it("refuses a price of zero rather than sending it", async () => {
+    const user = await ready();
+    await user.type(screen.getByLabelText("Selling price per kilogram"), "0");
+    expect(await screen.findByRole("alert")).toHaveTextContent(/price must be more than 0/i);
+    expect(addButton()).toBeDisabled();
   });
 });
