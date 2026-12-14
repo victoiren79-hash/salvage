@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request
 
-from .. import currency, db, repository
+from .. import auth, currency, db, repository
 from ..auth import Vendor, clean_name, current_vendor
 from ..config import Config
 from ..errors import api_error
@@ -91,6 +91,16 @@ def update_vendor_profile(
                 api_error(422, "invalid_request", str(exc))
         if payload.currency is not None:
             repository.set_vendor_currency(connection, vendor.vendor_id, payload.currency)
+        if payload.new_password is not None:
+            try:
+                auth.set_password(
+                    connection,
+                    vendor.vendor_id,
+                    payload.new_password,
+                    current=payload.current_password,
+                )
+            except auth.PasswordError as exc:
+                api_error(422, "invalid_password", str(exc))
         profile = repository.update_vendor(
             connection,
             vendor.vendor_id,

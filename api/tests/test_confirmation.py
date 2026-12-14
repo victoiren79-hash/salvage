@@ -134,7 +134,7 @@ def batch_in(**fields) -> Batch:
 
 def _signed_in(app) -> TestClient:
     client = TestClient(app)
-    token = client.post("/vendors", json={"name": "Test stall"}).json()["token"]
+    token = client.post("/vendors", json={"name": "Test stall", "password": "test-password"}).json()["token"]
     client.headers.update({"Authorization": f"Bearer {token}"})
     return client
 

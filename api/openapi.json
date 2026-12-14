@@ -1352,6 +1352,31 @@
         "title": "ScanOut",
         "type": "object"
       },
+      "SignInIn": {
+        "description": "Sign in to an existing stall.",
+        "properties": {
+          "name": {
+            "description": "The stall name you registered with.",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "password": {
+            "description": "Your password.",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "password"
+        ],
+        "title": "SignInIn",
+        "type": "object"
+      },
       "SimulateIn": {
         "description": "What-if overrides for the simulation. Defaults are the committed assumptions.",
         "properties": {
@@ -1529,44 +1554,28 @@
         "type": "object"
       },
       "VendorIn": {
-        "description": "Register a vendor. The name is for display; the token is what authenticates.",
+        "description": "Create a stall. The name is what the vendor signs in with; the password proves it.",
         "properties": {
           "name": {
-            "description": "Display name, e.g. 'Mukamana stall'.",
+            "description": "Display name, e.g. 'Mukamana stall'. Used to sign in, so it must be memorable.",
             "maxLength": 120,
             "minLength": 1,
             "title": "Name",
             "type": "string"
+          },
+          "password": {
+            "description": "At least 8 characters. Hashed with PBKDF2 and never stored or shown. There is no password reset, so the login screen says so.",
+            "maxLength": 200,
+            "minLength": 8,
+            "title": "Password",
+            "type": "string"
           }
         },
         "required": [
-          "name"
+          "name",
+          "password"
         ],
         "title": "VendorIn",
-        "type": "object"
-      },
-      "VendorOut": {
-        "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "token": {
-            "description": "Bearer token, shown once. Store it on the device: only its hash is kept, so it cannot be recovered if lost.",
-            "title": "Token",
-            "type": "string"
-          },
-          "vendor_id": {
-            "title": "Vendor Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "vendor_id",
-          "name",
-          "token"
-        ],
-        "title": "VendorOut",
         "type": "object"
       },
       "VendorProfileOut": {
@@ -1621,6 +1630,31 @@
         "title": "VendorProfileOut",
         "type": "object"
       },
+      "VendorSessionOut": {
+        "description": "A signed-in stall.\n\n`token` is the app's credential for this session. It is returned once, stored by\nthe app rather than shown to the vendor, and revoked on sign-out. The vendor needs\nonly their name and password to get another.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "token": {
+            "description": "Session token. Its hash is stored, so it cannot be recovered if lost; signing in again issues a new one. Revoked by DELETE /vendors/session.",
+            "title": "Token",
+            "type": "string"
+          },
+          "vendor_id": {
+            "title": "Vendor Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "vendor_id",
+          "name",
+          "token"
+        ],
+        "title": "VendorSessionOut",
+        "type": "object"
+      },
       "VendorSettingsIn": {
         "description": "What a vendor can change about their own account.",
         "properties": {
@@ -1639,6 +1673,18 @@
             ],
             "description": "Display currency for every screen: 'RWF' or 'USD'. A preference, not a conversion of stored data. RWF is the unit of record; USD figures are derived from it at one dated, published rate, and a recorded action keeps the rate it was recorded under.",
             "title": "Currency"
+          },
+          "current_password": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The password in use, when changing one. Never echoed back.",
+            "title": "Current Password"
           },
           "default_sale_price_rwf_per_kg": {
             "anyOf": [
@@ -1667,6 +1713,20 @@
             ],
             "description": "Display name.",
             "title": "Name"
+          },
+          "new_password": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 8,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A new password. Required alongside `current_password` when one is already set; a stall with no password may set one. Changing it revokes every other session.",
+            "title": "New Password"
           }
         },
         "title": "VendorSettingsIn",
@@ -2751,20 +2811,20 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/VendorOut"
+                  "$ref": "#/components/schemas/VendorSessionOut"
                 }
               }
             },
             "description": "Successful Response"
           },
           "422": {
-            "description": "The name is missing or too long."
+            "description": "The name or password is missing, too long or unusable."
           },
           "429": {
             "description": "Too many registrations from this client; see Retry-After."
           }
         },
-        "summary": "Register a vendor and receive its bearer token. The token is shown once.",
+        "summary": "Create a stall and sign in. The token is the app's; the vendor needs only their name and password.",
         "tags": [
           "vendors"
         ]
@@ -2892,6 +2952,165 @@
           }
         },
         "summary": "Change this vendor's display name or saved price per kilogram. A change never restates an existing batch or a recorded action.",
+        "tags": [
+          "vendors"
+        ]
+      }
+    },
+    "/vendors/session": {
+      "delete": {
+        "description": "Revoke the caller's session.\n\nDeliberately not idempotent-with-200: a client that reaches here must have had a\ntoken, so a token that is unknown or already revoked is a 401 and the app clears\nits copy regardless. Deleting the session rather than the account is the point --\na vendor keeps every record.",
+        "operationId": "sign_out",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "The token is not recognised or was already revoked."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sign out: revoke this session. The token stops working immediately, rather than only being deleted from the browser.",
+        "tags": [
+          "vendors"
+        ]
+      },
+      "post": {
+        "description": "Check a name and password, and open a session.\n\nFailures are one answer. \"No such stall\" and \"wrong password\" are both\n`invalid_credentials`, because distinguishing them tells an attacker which stall\nnames exist. The rate limit is what makes guessing names impractical.",
+        "operationId": "sign_in",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignInIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorSessionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "The name and password do not match a stall."
+          },
+          "409": {
+            "description": "More than one stall has this name, so the sign-in is ambiguous."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "Too many attempts from this client; see Retry-After."
+          }
+        },
+        "summary": "Sign in to an existing stall with its name and password.",
+        "tags": [
+          "vendors"
+        ]
+      }
+    },
+    "/vendors/session/all": {
+      "delete": {
+        "description": "Revoke all of this vendor's sessions. Requires a valid token to prove ownership.",
+        "operationId": "sign_out_everywhere",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "title": "Response Sign Out Everywhere",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Error 401: {code, message}"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "End every session of this stall, on every device.",
         "tags": [
           "vendors"
         ]

@@ -147,7 +147,11 @@ class TestTheRouteLimits:
         monkeypatch.setenv("SALVAGE_REGISTER_LIMIT", "5/60")
         ratelimit.limiter.reset()
         client = TestClient(create_app())
-        assert all(client.post("/vendors", json={"name": f"stall {i}"}).status_code == 201 for i in range(5))
+        created = [
+            client.post("/vendors", json={"name": f"stall {i}", "password": "test-password"}).status_code
+            for i in range(5)
+        ]
+        assert all(status == 201 for status in created)
 
     def test_registration_above_the_limit_is_429_with_a_retry_after(self, monkeypatch):
         monkeypatch.setenv("SALVAGE_DB_PATH", ":memory:")
@@ -155,8 +159,8 @@ class TestTheRouteLimits:
         ratelimit.limiter.reset()
         client = TestClient(create_app())
         for i in range(3):
-            assert client.post("/vendors", json={"name": f"stall {i}"}).status_code == 201
-        refused = client.post("/vendors", json={"name": "one too many"})
+            assert client.post("/vendors", json={"name": f"stall {i}", "password": "test-password"}).status_code == 201
+        refused = client.post("/vendors", json={"name": "one too many", "password": "test-password"})
         assert refused.status_code == 429
         assert refused.json()["detail"]["code"] == "rate_limited"
         assert "Try again in" in refused.json()["detail"]["message"]
@@ -169,15 +173,15 @@ class TestTheRouteLimits:
         ratelimit.limiter.reset()
         app = create_app()
         client = TestClient(app)
-        assert client.post("/vendors", json={"name": "first"}).status_code == 201
-        assert client.post("/vendors", json={"name": "second"}).status_code == 429
+        assert client.post("/vendors", json={"name": "first", "password": "test-password"}).status_code == 201
+        assert client.post("/vendors", json={"name": "second", "password": "test-password"}).status_code == 429
 
         # Move the limiter's clock forward by one full window.
         inner = ratelimit.RateLimiter.__new__(ratelimit.RateLimiter)
         assert inner is not None
         for key in ratelimit.limiter._buckets:
             ratelimit.limiter._buckets[key].tokens = 1.0
-        assert client.post("/vendors", json={"name": "second"}).status_code == 201
+        assert client.post("/vendors", json={"name": "second", "password": "test-password"}).status_code == 201
 
     def test_scanning_above_the_limit_is_429_before_any_decoding(self, monkeypatch):
         monkeypatch.setenv("SALVAGE_DB_PATH", ":memory:")
@@ -199,7 +203,11 @@ class TestTheRouteLimits:
         monkeypatch.setenv("SALVAGE_RATE_LIMIT", "off")
         ratelimit.limiter.reset()
         client = TestClient(create_app())
-        assert all(client.post("/vendors", json={"name": f"stall {i}"}).status_code == 201 for i in range(12))
+        created = [
+            client.post("/vendors", json={"name": f"stall {i}", "password": "test-password"}).status_code
+            for i in range(12)
+        ]
+        assert all(status == 201 for status in created)
 
 
 class TestTheBodyCeiling:
@@ -221,7 +229,7 @@ class TestTheBodyCeiling:
 
     def test_a_normal_request_still_passes(self, monkeypatch):
         client = self._app(monkeypatch, 2000)
-        token = client.post("/vendors", json={"name": "stall"}).json()["token"]
+        token = client.post("/vendors", json={"name": "stall", "password": "test-password"}).json()["token"]
         created = client.post(
             "/batches",
             json={"stage_override": "fresh", "qty_kg": 5},
@@ -232,7 +240,7 @@ class TestTheBodyCeiling:
     def test_a_large_but_legitimate_photo_passes(self, monkeypatch):
         """The ceiling must sit above real use, or it breaks the scanner."""
         client = self._app(monkeypatch, ratelimit.DEFAULT_MAX_BODY_BYTES)
-        token = client.post("/vendors", json={"name": "stall"}).json()["token"]
+        token = client.post("/vendors", json={"name": "stall", "password": "test-password"}).json()["token"]
         # A 1.5 MB data URL: comfortably valid, and under the default ceiling.
         payload = "data:image/jpeg;base64," + "A" * 1_500_000
         response = client.post(

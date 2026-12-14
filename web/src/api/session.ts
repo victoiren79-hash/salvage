@@ -15,8 +15,13 @@
  *   steal it. That is a real limitation, accepted because the alternative (a
  *   server-set httpOnly cookie) needs a same-origin deployment and CSRF handling.
  *   It is written down in `docs/deploy.md` rather than papered over.
- * - Signing out deletes the token here. It does **not** revoke it server-side;
- *   that needs an endpoint the app does not have, and the docs say so.
+ * - Signing out deletes the token here **and** revokes it on the server
+ *   (`DELETE /vendors/session`), so a copy of the token taken from this browser
+ *   stops working. This file only clears the local copy; the caller performs the
+ *   revocation, because that is a network call.
+ *
+ * The vendor never sees this token. They sign in with their stall name and password,
+ * which are the things a person can remember and retype.
  */
 
 const TOKEN_KEY = "salvage.vendor.token";

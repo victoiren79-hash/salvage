@@ -108,24 +108,24 @@ class TestThroughTheAPI:
         return TestClient(create_app())
 
     def test_a_clean_name_round_trips(self, client):
-        response = client.post("/vendors", json={"name": "  Mukamana   stall  "})
+        response = client.post("/vendors", json={"name": "  Mukamana   stall  ", "password": "test-password"})
         assert response.status_code == 201
         assert response.json()["name"] == "Mukamana stall"
 
     def test_a_unicode_name_round_trips(self, client):
-        response = client.post("/vendors", json={"name": "Épicerie 🍅 Mukamana"})
+        response = client.post("/vendors", json={"name": "Épicerie 🍅 Mukamana", "password": "test-password"})
         assert response.status_code == 201
         assert response.json()["name"] == "Épicerie 🍅 Mukamana"
 
     def test_a_control_character_is_422_not_a_crash(self, client):
-        response = client.post("/vendors", json={"name": "a\u0000b"})
+        response = client.post("/vendors", json={"name": "a\u0000b", "password": "test-password"})
         assert response.status_code == 422
         assert response.json()["detail"]["code"] == "invalid_request"
         assert "cannot be displayed" in response.json()["detail"]["message"]
 
     def test_a_forged_log_line_cannot_survive_as_a_newline(self, client):
         """A newline is whitespace, so it becomes a space: no second log line."""
-        response = client.post("/vendors", json={"name": "stall\nGET /health 200"})
+        response = client.post("/vendors", json={"name": "stall\nGET /health 200", "password": "test-password"})
         assert response.status_code == 201
         stored = response.json()["name"]
         assert "\n" not in stored and "\r" not in stored

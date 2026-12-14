@@ -206,7 +206,7 @@ class TestTheVendorProfileIsScoped:
         from fastapi.testclient import TestClient
 
         other = TestClient(app)
-        token = other.post("/vendors", json={"name": "Other"}).json()["token"]
+        token = other.post("/vendors", json={"name": "Other", "password": "test-password"}).json()["token"]
         other.headers.update({"Authorization": f"Bearer {token}"})
         mine = fresh_vendor.get("/vendors/me").json()
         theirs = other.get("/vendors/me").json()
@@ -219,7 +219,7 @@ class TestTheVendorProfileIsScoped:
         from fastapi.testclient import TestClient
 
         other = TestClient(app)
-        token = other.post("/vendors", json={"name": "Other"}).json()["token"]
+        token = other.post("/vendors", json={"name": "Other", "password": "test-password"}).json()["token"]
         other.headers.update({"Authorization": f"Bearer {token}"})
         other.patch("/vendors/me", json={"default_sale_price_rwf_per_kg": 999})
         assert fresh_vendor.get("/vendors/me").json()["default_sale_price_rwf_per_kg"] is None
@@ -228,7 +228,7 @@ class TestTheVendorProfileIsScoped:
         assert raw_client.get("/vendors/me").status_code == 401
 
     def test_a_blank_name_is_refused(self, fresh_vendor):
-        assert fresh_vendor.patch("/vendors/me", json={"name": "   "}).status_code == 422
+        assert fresh_vendor.patch("/vendors/me", json={"name": "   ", "password": "test-password"}).status_code == 422
 
     def test_a_name_with_a_control_character_is_refused(self, fresh_vendor):
         """The same name rules as registration: a NUL cannot be shown or logged.
@@ -237,7 +237,7 @@ class TestTheVendorProfileIsScoped:
         a name pasted from a spreadsheet works. NUL is not whitespace and has no
         display meaning.
         """
-        response = fresh_vendor.patch("/vendors/me", json={"name": "stall\u0000injected"})
+        response = fresh_vendor.patch("/vendors/me", json={"name": "stall\u0000injected", "password": "test-password"})
         assert response.status_code == 422
         assert "cannot be displayed" in response.json()["detail"]["message"]
 

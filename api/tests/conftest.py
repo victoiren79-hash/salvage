@@ -38,6 +38,7 @@ def _isolated_settings(monkeypatch):
     monkeypatch.delenv("SALVAGE_RATE_LIMIT", raising=False)
     monkeypatch.delenv("SALVAGE_REGISTER_LIMIT", raising=False)
     monkeypatch.delenv("SALVAGE_SCAN_LIMIT", raising=False)
+    monkeypatch.delenv("SALVAGE_SIGN_IN_LIMIT", raising=False)
     monkeypatch.delenv("SALVAGE_MAX_BODY_BYTES", raising=False)
     ratelimit.limiter.reset()
     yield
@@ -66,7 +67,7 @@ def client(app) -> TestClient:
 def fresh_vendor(app) -> TestClient:
     """A newly registered vendor: no sample inventory, only its own batches."""
     client = TestClient(app)
-    token = client.post("/vendors", json={"name": "Test stall"}).json()["token"]
+    token = client.post("/vendors", json={"name": "Test stall", "password": "test-password"}).json()["token"]
     client.headers.update({"Authorization": f"Bearer {token}"})
     return client
 

@@ -90,7 +90,7 @@ const never: Batch = {
   loss_if_wait_1d_rwf: null,
 };
 
-function stock(partial: Partial<BatchList>): BatchList {
+function stock(partial: Partial<BatchList> = {}): BatchList {
   return {
     batches: [agreed],
     unconfirmed: [],
@@ -466,7 +466,7 @@ describe("Stock: the display currency", () => {
 
   it("shows no dollars at all in RWF", async () => {
     serve(stock());
-    renderStock();
+    renderStock(RWF_SETTINGS);
     const open = await screen.findByRole("list", { name: "Open batches" });
     expect(open.textContent).not.toContain("US$");
   });

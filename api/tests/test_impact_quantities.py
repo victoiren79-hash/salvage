@@ -33,7 +33,7 @@ def client(monkeypatch):
     ratelimit.limiter.reset()
     app = create_app()
     test_client = TestClient(app)
-    token = test_client.post("/vendors", json={"name": "Totals stall"}).json()["token"]
+    token = test_client.post("/vendors", json={"name": "Totals stall", "password": "test-password"}).json()["token"]
     test_client.headers.update({"Authorization": f"Bearer {token}"})
     return test_client
 
@@ -151,7 +151,7 @@ class TestLegacyActionsWithoutAQuantity:
         ratelimit.limiter.reset()
         app = create_app()
         client = TestClient(app)
-        token = client.post("/vendors", json={"name": "Legacy stall"}).json()["token"]
+        token = client.post("/vendors", json={"name": "Legacy stall", "password": "test-password"}).json()["token"]
         client.headers.update({"Authorization": f"Bearer {token}"})
         batch_id = make_batch(client, 40)
         client.get(f"/batches/{batch_id}/recommendation")

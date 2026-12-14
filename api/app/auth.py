@@ -23,6 +23,7 @@ or an email system, which is out of scope here; the boundary is documented in
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import secrets
@@ -56,6 +57,120 @@ def hash_token(token: str) -> str:
 
 def new_token() -> str:
     return TOKEN_PREFIX + secrets.token_urlsafe(32)
+
+
+PBKDF2_ITERATIONS = 600_000
+"""Deliberately slow: about 0.56 s on the development machine.
+
+A bearer token is 256 random bits and needs only a fast hash. A password a person
+chose has far less entropy, so an offline guess has to be made expensive. Sized to
+stay under a second on a free tier's CPU while making a dictionary attack costly.
+"""
+
+MIN_PASSWORD_LENGTH = 8
+MAX_PASSWORD_LENGTH = 200
+"""Bounds, not a strength policy. Length is what matters; composition rules mostly
+push people to `Password1!`."""
+
+_PASSWORD_SCHEME = "pbkdf2_sha256"
+
+
+class PasswordError(ValueError):
+    """A password was refused as unusable, with a reason a person can act on."""
+
+
+def check_password(password: object) -> str:
+    """The password to hash, or `PasswordError` naming what is wrong."""
+    if not isinstance(password, str):
+        raise PasswordError("a password is required")
+    if len(password) < MIN_PASSWORD_LENGTH:
+        raise PasswordError(f"Use at least {MIN_PASSWORD_LENGTH} characters.")
+    if len(password) > MAX_PASSWORD_LENGTH:
+        raise PasswordError(f"That password is too long; keep it under {MAX_PASSWORD_LENGTH} characters.")
+    return password
+
+
+def hash_password(password: str) -> str:
+    """`pbkdf2_sha256$<iterations>$<salt>$<hash>`, all base64.
+
+    The iteration count is stored *with* the hash, so raising it later does not
+    invalidate existing passwords: an old hash is verified with the count it was made
+    under, and can be re-hashed on a successful sign-in.
+    """
+    check_password(password)
+    salt = secrets.token_bytes(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, PBKDF2_ITERATIONS)
+    return "$".join(
+        (
+            _PASSWORD_SCHEME,
+            str(PBKDF2_ITERATIONS),
+            base64.b64encode(salt).decode("ascii"),
+            base64.b64encode(digest).decode("ascii"),
+        )
+    )
+
+
+def verify_password(password: object, stored: str | None) -> bool:
+    """Whether `password` matches `stored`, in constant time. False when either is absent."""
+    if not isinstance(password, str) or not stored:
+        return False
+    try:
+        scheme, iterations, salt_b64, digest_b64 = stored.split("$")
+        if scheme != _PASSWORD_SCHEME:
+            return False
+        salt = base64.b64decode(salt_b64)
+        expected = base64.b64decode(digest_b64)
+        rounds = int(iterations)
+    except (ValueError, TypeError):
+        return False
+    # Clamp the work factor so a corrupted row cannot ask for an hour of CPU.
+    rounds = max(1, min(rounds, 5_000_000))
+    candidate = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, rounds)
+    return hmac.compare_digest(candidate, expected)
+
+
+def open_session(connection: sqlite3.Connection, vendor_id: str) -> str:
+    """Create a session for this vendor and return its token. The token is shown once.
+
+    The row stores the token's hash, never the token: a database leak does not hand
+    out working credentials. `last_seen` is refreshed on use so an operator can see
+    how recently a device was active.
+    """
+    token = new_token()
+    now = datetime.now(UTC).isoformat()
+    with transaction(connection):
+        connection.execute(
+            "INSERT INTO sessions (token_hash, vendor_id, created_at, last_seen) VALUES (?, ?, ?, ?)",
+            (hash_token(token), vendor_id, now, now),
+        )
+    return token
+
+
+def revoke_session(connection: sqlite3.Connection, token: str) -> bool:
+    """End one session. Returns whether a live session was ended.
+
+    Idempotent: revoking an already-revoked or unknown token is not an error, because
+    signing out twice (a double tap, two tabs) should not fail.
+    """
+    if not token:
+        return False
+    now = datetime.now(UTC).isoformat()
+    with transaction(connection):
+        changed = connection.execute(
+            "UPDATE sessions SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL",
+            (now, hash_token(token)),
+        ).rowcount
+    return bool(changed)
+
+
+def revoke_all_sessions(connection: sqlite3.Connection, vendor_id: str) -> int:
+    """End every live session of this vendor. Used when a password changes."""
+    now = datetime.now(UTC).isoformat()
+    with transaction(connection):
+        return connection.execute(
+            "UPDATE sessions SET revoked_at = ? WHERE vendor_id = ? AND revoked_at IS NULL",
+            (now, vendor_id),
+        ).rowcount
 
 
 @dataclass(frozen=True)
@@ -113,41 +228,84 @@ def clean_name(raw: str) -> str:
     return cleaned
 
 
-def register_vendor(connection: sqlite3.Connection, name: str) -> tuple[Vendor, str]:
-    """Create a vendor and return it with its token. The token is shown once.
+def register_vendor(
+    connection: sqlite3.Connection,
+    name: str,
+    *,
+    password: str | None = None,
+) -> tuple[Vendor, str]:
+    """Create a vendor and return it with a session token. The token is shown once.
 
-    The id is derived from a random suffix, not from a counter: a sequential id
-    would let one vendor infer how many others exist. It is not a secret (the
-    token is), but there is no reason to leak it.
+    `password` is optional at this layer only so the demo seed and tests can create a
+    vendor without one; the registration *endpoint* requires it, because "sign in
+    again" is impossible without a credential.
+
+    The returned token is a **session** token (v6), so a sign-out can revoke it rather
+    than merely deleting the browser's copy.
     """
     cleaned = clean_name(name)
     vendor_id = "v_" + secrets.token_hex(8)
-    token = new_token()
     now = datetime.now(UTC).isoformat()
+    stored_password = hash_password(password) if password is not None else None
     with transaction(connection):
         connection.execute(
-            "INSERT INTO vendors (vendor_id, name, token_hash, created_at) VALUES (?, ?, ?, ?)",
-            (vendor_id, cleaned, hash_token(token), now),
+            """
+            INSERT INTO vendors (vendor_id, name, token_hash, created_at, password_hash)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (vendor_id, cleaned, hash_token(new_token()), now, stored_password),
         )
+    token = open_session(connection, vendor_id)
     return Vendor(vendor_id=vendor_id, name=cleaned), token
 
 
 def vendor_for_token(connection: sqlite3.Connection, token: str) -> Vendor | None:
-    """The vendor a bearer token belongs to, or None.
+    """The vendor a bearer token belongs to, or None. A revoked session is None.
 
-    The lookup is by hash, which is an indexed exact match, and the result is
-    re-checked with a constant-time compare so a timing difference cannot confirm
-    a guessed hash.
+    Two sources, checked in this order:
+
+    1. **A live session** (`sessions.token_hash`, `revoked_at IS NULL`). This is what a
+       sign-in issues and what a sign-out revokes.
+    2. **The legacy `vendors.token_hash`**, so a token issued before v6 keeps working.
+       It is a fallback rather than the primary store because that column cannot be
+       revoked without disabling the account.
+
+    Both are looked up by hash -- an indexed exact match -- and re-checked with a
+    constant-time compare, so a timing difference cannot confirm a guessed hash.
     """
     if not token:
         return None
     presented = hash_token(token)
     row = connection.execute(
+        """
+        SELECT vendors.vendor_id, vendors.name
+        FROM sessions
+        JOIN vendors ON vendors.vendor_id = sessions.vendor_id
+        WHERE sessions.token_hash = ? AND sessions.revoked_at IS NULL
+        """,
+        (presented,),
+    ).fetchone()
+    if row is not None:
+        _touch(connection, presented)
+        return Vendor(vendor_id=row["vendor_id"], name=row["name"])
+
+    legacy = connection.execute(
         "SELECT vendor_id, name, token_hash FROM vendors WHERE token_hash = ?", (presented,)
     ).fetchone()
-    if row is None or not hmac.compare_digest(row["token_hash"], presented):
+    if legacy is None or not hmac.compare_digest(legacy["token_hash"], presented):
         return None
-    return Vendor(vendor_id=row["vendor_id"], name=row["name"])
+    return Vendor(vendor_id=legacy["vendor_id"], name=legacy["name"])
+
+
+def _touch(connection: sqlite3.Connection, presented_hash: str) -> None:
+    """Record that a session was used. Best-effort: a failed touch never denies access."""
+    try:
+        connection.execute(
+            "UPDATE sessions SET last_seen = ? WHERE token_hash = ?",
+            (datetime.now(UTC).isoformat(), presented_hash),
+        )
+    except sqlite3.Error:
+        pass
 
 
 def _bearer(authorization: str | None) -> str | None:
@@ -188,6 +346,78 @@ def current_vendor(
         "authentication_required",
         "Send an Authorization: Bearer <token> header. Register with POST /vendors to get one.",
     )
+
+
+class AmbiguousVendor(Exception):
+    """More than one stall has this name, so a sign-in cannot pick one."""
+
+    def __init__(self, name: str) -> None:
+        super().__init__(f"{name} names more than one stall.")
+        self.name = name
+
+
+class VendorMissing(Exception):
+    def __init__(self, vendor_id: str) -> None:
+        super().__init__(f"No vendor {vendor_id}.")
+        self.vendor_id = vendor_id
+
+
+def sign_in(connection: sqlite3.Connection, name: str, password: str) -> tuple[Vendor, str] | None:
+    """Open a session for the stall with this name, or None.
+
+    Matched on the **display name**, case-insensitively, because that is the only
+    identifier a vendor is given. Names are not unique in the schema, so a match set
+    larger than one is refused (`AmbiguousVendor`) rather than guessing which stall
+    was meant -- signing someone into the wrong stall would hand them its records.
+
+    Returns None for every failure -- unknown name, no password set, wrong password --
+    so a caller cannot tell which of them it hit. That is deliberate: a distinguishable
+    "no such stall" turns sign-in into a name oracle.
+    """
+    if not isinstance(name, str) or not name.strip() or not isinstance(password, str):
+        return None
+    cleaned = " ".join(name.split())
+    rows = connection.execute(
+        """
+        SELECT vendor_id, name, password_hash FROM vendors
+        WHERE lower(name) = lower(?) AND password_hash IS NOT NULL
+        """,
+        (cleaned,),
+    ).fetchall()
+    if len(rows) > 1:
+        raise AmbiguousVendor(cleaned)
+    if not rows:
+        return None
+    row = rows[0]
+    if not verify_password(password, row["password_hash"]):
+        return None
+    token = open_session(connection, row["vendor_id"])
+    return Vendor(vendor_id=row["vendor_id"], name=row["name"]), token
+
+
+def set_password(
+    connection: sqlite3.Connection, vendor_id: str, password: str, *, current: str | None
+) -> int:
+    """Set or change this vendor's password; return how many other sessions were ended.
+
+    An existing password must be supplied to change it. A vendor without one may set
+    one, which is how a stall created before passwords existed gains the ability to
+    sign in. Changing it revokes every other session, so a device signed in under the
+    old password cannot keep using its token.
+    """
+    stored = connection.execute(
+        "SELECT password_hash FROM vendors WHERE vendor_id = ?", (vendor_id,)
+    ).fetchone()
+    if stored is None:
+        raise VendorMissing(vendor_id)
+    if stored["password_hash"] is not None and not verify_password(current, stored["password_hash"]):
+        raise PasswordError("That is not your current password.")
+    hashed = hash_password(password)
+    with transaction(connection):
+        connection.execute(
+            "UPDATE vendors SET password_hash = ? WHERE vendor_id = ?", (hashed, vendor_id)
+        )
+    return revoke_all_sessions(connection, vendor_id)
 
 
 def ensure_demo_vendor(connection: sqlite3.Connection) -> str:

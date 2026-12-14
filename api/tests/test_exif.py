@@ -156,7 +156,7 @@ class TestEndToEnd:
         return TestClient(create_app())
 
     def test_a_portrait_photo_is_stored_upright_through_the_api(self, client):
-        token = client.post("/vendors", json={"name": "EXIF stall"}).json()["token"]
+        token = client.post("/vendors", json={"name": "EXIF stall", "password": "test-password"}).json()["token"]
         headers = {"Authorization": f"Bearer {token}"}
         data_url = "data:image/jpeg;base64," + base64.b64encode(flagged_image(orientation=6)).decode()
         created = client.post(
@@ -172,7 +172,7 @@ class TestEndToEnd:
         assert not dict(stored.getexif())
 
     def test_orientation_8_through_the_api_is_the_opposite_rotation(self, client):
-        token = client.post("/vendors", json={"name": "EXIF stall 2"}).json()["token"]
+        token = client.post("/vendors", json={"name": "EXIF stall 2", "password": "test-password"}).json()["token"]
         headers = {"Authorization": f"Bearer {token}"}
         data_url = "data:image/jpeg;base64," + base64.b64encode(flagged_image(orientation=8)).decode()
         created = client.post(

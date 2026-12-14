@@ -46,6 +46,14 @@ DEFAULT_REGISTER_LIMIT = "5/60"
 DEFAULT_SCAN_LIMIT = "30/60"
 """Thirty photo checks per minute per caller. A vendor photographing stock needs far fewer."""
 
+DEFAULT_SIGN_IN_LIMIT = "10/60"
+"""Ten sign-in attempts per minute per client.
+
+Sign-in is the one place a secret can be guessed, so it is budgeted separately from
+registration. Ten a minute lets a person mistype twice and still get in, and makes
+walking a name list impractical.
+"""
+
 DEFAULT_MAX_BODY_BYTES = 12_000_000
 """Largest request body accepted, a little over the largest legitimate one.
 
@@ -105,6 +113,12 @@ def scan_limit() -> RateLimit | None:
     if not _limits_enabled():
         return None
     return parse_limit(os.environ.get("SALVAGE_SCAN_LIMIT"), DEFAULT_SCAN_LIMIT)
+
+
+def sign_in_limit() -> RateLimit | None:
+    if not _limits_enabled():
+        return None
+    return parse_limit(os.environ.get("SALVAGE_SIGN_IN_LIMIT"), DEFAULT_SIGN_IN_LIMIT)
 
 
 def max_body_bytes() -> int:

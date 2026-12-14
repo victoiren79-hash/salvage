@@ -1,39 +1,37 @@
 /**
- * Signing in as a vendor.
+ * Creating a stall, and signing back in to one.
  *
- * The API needs a token for every stock read, so the app has to acquire one. There
- * are deliberately only two paths, and neither pretends to be more than it is:
+ * The screen this replaces exposed a **"use an existing token"** box under the sign-up
+ * form. It was a developer escape hatch in a vendor's face: a `slv_…` string a vendor
+ * has no way to understand, offered as an alternative to creating an account, with no
+ * explanation of where one comes from. And there was no sign-in at all -- the token
+ * box was the only way back, so a vendor who cleared their browser lost the stall.
  *
- * - **New vendor** -- `POST /vendors` with a stall name, which returns an id and a
- *   token exactly once. The token goes to `localStorage` via `session.ts`; the app
- *   never shows it to the vendor or asks them to copy it.
- * - **Paste a token** -- for a vendor on a second device, or a demo presenter
- *   handing the app to someone. It is checked against the API before it is saved,
- *   so a mistyped token fails here rather than as an empty stock page later.
+ * The replacement is the flow the product promises:
  *
- * Both paths are on the screen at once, in that order, separated by a rule. The
- * old screen did the same and it was right: a vendor arriving with a token in hand
- * should not have to guess which of two headings is theirs. The rule the eye
- * follows is "start here, or continue here".
+ * - **Create a stall** -- a name, a password, and you are in.
+ * - **Sign in** -- the same two things, from any device.
+ * - **Sign out** -- in the masthead, and it revokes the session server-side.
  *
- * What this is not: there is no password, no email, no reset. A lost token means
- * registering again and losing access to the old vendor's batches, because there is
- * no recovery channel to prove the stall is yours. That limitation is in
- * `docs/deploy.md`; inventing an email flow that does not send mail would be worse.
+ * The password has no reset (there is no email channel to prove the stall is yours),
+ * and the screen says so where the password is chosen rather than after it is lost.
  *
- * The old screen's error banner used `danger`, a colour token that did not exist,
- * so a failed sign-in rendered with no colour, no icon and no border. It is now a
- * real banner with the brick tokens and a glyph.
+ * Two modes in one panel, switched by a tab-like pair of buttons, because a vendor
+ * arriving with an account should not have to hunt for a second form. The heading and
+ * the button change with the mode; the fields are the same two.
  */
 
 import { useEffect, useRef, useState } from "react";
-import { ApiError, apiGet, apiPost } from "../../api/client";
-import { readSession, saveSession, clearSession, type Session } from "../../api/session";
+import { ApiError, apiPost } from "../../api/client";
+import { readSession, saveSession, type Session } from "../../api/session";
 import { Icon } from "../../design/Icon";
 import { Button } from "../../design/Button";
 import { Field, Input } from "../../design/Field";
 
-type VendorOut = { vendor_id: string; name: string; token: string };
+type VendorSession = { vendor_id: string; name: string; token: string };
+type Mode = "create" | "sign-in";
+
+const MIN_PASSWORD = 8;
 
 export function SignInPage({
   onSignedIn,
@@ -47,11 +45,11 @@ export function SignInPage({
    */
   expired?: boolean;
 }) {
+  const [mode, setMode] = useState<Mode>("create");
   const [name, setName] = useState("");
-  const [pasted, setPasted] = useState("");
-  /** Which form raised the error, so it appears beside the control that failed. */
-  const [error, setError] = useState<{ where: "new" | "existing"; text: string } | null>(null);
-  const [busy, setBusy] = useState<"register" | "verify" | null>(null);
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
 
   useEffect(() => {
@@ -61,58 +59,32 @@ export function SignInPage({
     if (existing) onSignedIn(existing);
   }, [onSignedIn]);
 
-  async function register() {
-    const cleaned = name.trim();
-    if (!cleaned) {
-      setError({ where: "new", text: "Enter the name of your stall." });
+  async function submit() {
+    if (submitting.current) return;
+    const cleanedName = name.trim();
+    if (!cleanedName) {
+      setError("Enter the name of your stall.");
       return;
     }
-    if (submitting.current) return;
+    if (password.length < MIN_PASSWORD) {
+      setError(mode === "create" ? `Use a password of at least ${MIN_PASSWORD} characters.` : "Enter your password.");
+      return;
+    }
+
     submitting.current = true;
-    setBusy("register");
+    setBusy(true);
     setError(null);
     try {
-      const vendor = await apiPost<VendorOut>("/vendors", { name: cleaned });
+      const path = mode === "create" ? "/vendors" : "/vendors/session";
+      const vendor = await apiPost<VendorSession>(path, { name: cleanedName, password });
       const session = { token: vendor.token, name: vendor.name };
       saveSession(session);
       onSignedIn(session);
     } catch (caught) {
-      setError({ where: "new", text: describe(caught) });
+      setError(describe(caught, mode));
     } finally {
       submitting.current = false;
-      setBusy(null);
-    }
-  }
-
-  async function usePasted() {
-    const cleaned = pasted.trim();
-    if (!cleaned) {
-      setError({ where: "existing", text: "Paste the token you were given." });
-      return;
-    }
-    if (submitting.current) return;
-    submitting.current = true;
-    setBusy("verify");
-    setError(null);
-    // Save, then verify: the token has to be in place for the check to use it. If
-    // the check fails it is cleared again, so the app never sits holding a token
-    // the server rejects.
-    saveSession({ token: cleaned, name: "" });
-    try {
-      await apiGet("/batches");
-      onSignedIn(readSession() ?? { token: cleaned, name: "" });
-    } catch (caught) {
-      clearSession();
-      setError({
-        where: "existing",
-        text:
-          caught instanceof ApiError && caught.status === 401
-            ? "That token was not accepted. Check you copied all of it."
-            : describe(caught),
-      });
-    } finally {
-      submitting.current = false;
-      setBusy(null);
+      setBusy(false);
     }
   }
 
@@ -181,10 +153,10 @@ export function SignInPage({
             id="signin-heading"
             className="font-display text-[1.5rem] leading-tight -tracking-[0.015em] font-semibold text-ink"
           >
-            Sign in to your stall
+            {mode === "create" ? "Start your stall" : "Sign in to your stall"}
           </h2>
           <p className="mt-1.5 max-w-[38ch] text-[0.875rem] leading-relaxed text-ink-2">
-            Your stock is private to your stall. This browser keeps the key to it.
+            Your stock is private to your stall.
           </p>
 
           {expired ? (
@@ -194,34 +166,63 @@ export function SignInPage({
             >
               <Icon name="clock" size={16} className="mt-[1px] text-amber-ink" />
               <p className="text-[0.8125rem] leading-relaxed text-ink">
-                <span className="font-semibold">That key is no longer accepted.</span> The
-                server did not recognise it — the stall may have been reset, or the key
-                may be from a different deployment. Sign in again to continue.
+                <span className="font-semibold">You were signed out.</span> Sign in again with
+                your stall name and password to continue.
               </p>
             </div>
           ) : null}
 
-          {/* ── start a stall ─────────────────────────────────────────────── */}
+          {/* Mode switch. Two real buttons with `aria-pressed`, not links that look like tabs. */}
+          <div
+            role="group"
+            aria-label="Create a stall or sign in"
+            className="mt-6 flex divide-x divide-rule rounded-sm border border-rule"
+          >
+            {(
+              [
+                { value: "create", label: "Create a stall" },
+                { value: "sign-in", label: "Sign in" },
+              ] as { value: Mode; label: string }[]
+            ).map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={mode === option.value}
+                /*
+                  The submit button is also "Sign in", and two controls with one name
+                  is an ambiguity for anyone navigating by role. The mode buttons are
+                  named for what they switch the form to, which is what they do.
+                */
+                aria-label={option.value === "create" ? "Switch to creating a stall" : "Switch to signing in"}
+                onClick={() => {
+                  setMode(option.value);
+                  setError(null);
+                }}
+                className={`flex min-h-11 flex-1 items-center justify-center px-3 text-[0.8125rem] font-medium transition-colors first:rounded-l-sm last:rounded-r-sm ${
+                  mode === option.value
+                    ? "bg-brand-tint text-brand"
+                    : "bg-surface text-ink-2 hover:bg-sunk/60"
+                }`}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+
           <form
-            className="mt-6 flex flex-col gap-4 border-t-2 border-brand pt-5"
+            className="mt-5 flex flex-col gap-4"
             onSubmit={(event) => {
               event.preventDefault();
-              void register();
+              void submit();
             }}
           >
-            <div className="flex items-baseline justify-between gap-3">
-              <h3 className="text-[0.9375rem] font-semibold text-ink">Start a new stall</h3>
-              <span className="eyebrow text-ink-3">First time</span>
-            </div>
-
             <Field
               label="Stall name"
               htmlFor="vendor-name"
-              hint="How your stall is named in the app."
-              error={
-                error?.where === "new" ? (
-                  error.text
-                ) : undefined
+              hint={
+                mode === "create"
+                  ? "How your stall is named in the app, and what you sign in with."
+                  : undefined
               }
             >
               <Input
@@ -229,12 +230,35 @@ export function SignInPage({
                 value={name}
                 onChange={(event) => {
                   setName(event.target.value);
-                  if (error?.where === "new") setError(null);
+                  setError(null);
                 }}
                 placeholder="e.g. Mukamana stall"
-                autoComplete="organization"
+                autoComplete="username"
+                enterKeyHint="next"
+              />
+            </Field>
+
+            <Field
+              label="Password"
+              htmlFor="vendor-password"
+              hint={
+                mode === "create"
+                  ? `At least ${MIN_PASSWORD} characters.`
+                  : "The password you chose when you started the stall."
+              }
+              error={error ?? undefined}
+            >
+              <Input
+                id="vendor-password"
+                type="password"
+                value={password}
+                onChange={(event) => {
+                  setPassword(event.target.value);
+                  setError(null);
+                }}
+                autoComplete={mode === "create" ? "new-password" : "current-password"}
                 enterKeyHint="go"
-                invalid={error?.where === "new" && error.text.startsWith("Enter the name")}
+                invalid={error !== null}
               />
             </Field>
 
@@ -243,70 +267,26 @@ export function SignInPage({
               size="lg"
               full
               type="submit"
-              loading={busy === "register"}
+              loading={busy}
               iconAfter="arrow-right"
             >
-              {busy === "register" ? "Creating your stall…" : "Create my account"}
+              {busy
+                ? mode === "create"
+                  ? "Creating your stall…"
+                  : "Signing in…"
+                : mode === "create"
+                  ? "Create my account"
+                  : "Sign in"}
             </Button>
 
             <p className="flex items-start gap-1.5 text-[0.75rem] leading-relaxed text-ink-3">
               <Icon name="info" size={14} className="mt-[2px] shrink-0" />
               <span>
-                Creating a stall makes a key in this browser and no password. Clearing
-                this site's data signs you out, and there is no way to recover the key.
+                {mode === "create"
+                  ? "There is no password reset yet, because there is no way to prove a stall is yours without an email address. Keep your password somewhere safe."
+                  : "There is no password reset yet. If you cannot sign in, start a new stall — your old records stay on your old stall."}
               </span>
             </p>
-          </form>
-
-          {/* ── continue with a token ─────────────────────────────────────── */}
-          <form
-            className="mt-7 flex flex-col gap-4 border-t border-rule pt-6"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void usePasted();
-            }}
-          >
-            <div className="flex items-baseline justify-between gap-3">
-              <h3 className="text-[0.9375rem] font-semibold text-ink">Use an existing token</h3>
-              <span className="eyebrow text-ink-3">Already have one</span>
-            </div>
-
-            <Field
-              label="Token"
-              htmlFor="vendor-token"
-              hint="The key from the device where the stall was created."
-              error={
-                error?.where === "existing" ? (
-                  error.text
-                ) : undefined
-              }
-            >
-              <Input
-                id="vendor-token"
-                value={pasted}
-                onChange={(event) => {
-                  setPasted(event.target.value);
-                  if (error?.where === "existing") setError(null);
-                }}
-                placeholder="slv_…"
-                autoComplete="off"
-                spellCheck={false}
-                autoCapitalize="none"
-                enterKeyHint="go"
-                className="font-mono text-[0.8125rem] tracking-[0.01em]"
-                invalid={error?.where === "existing"}
-              />
-            </Field>
-
-            <Button
-              variant="secondary"
-              size="lg"
-              full
-              type="submit"
-              loading={busy === "verify"}
-            >
-              {busy === "verify" ? "Checking the token…" : "Use this token"}
-            </Button>
           </form>
 
           <p className="mt-8 border-t border-rule pt-4 font-display text-[0.8125rem] leading-relaxed text-ink-3 italic lg:hidden">
@@ -319,8 +299,18 @@ export function SignInPage({
   );
 }
 
-function describe(caught: unknown): string {
-  if (caught instanceof ApiError) return caught.message;
+/** A failure, in the vendor's words, by what they were trying to do. */
+function describe(caught: unknown, mode: Mode): string {
+  if (caught instanceof ApiError) {
+    if (caught.code === "invalid_credentials") {
+      return "That stall name and password do not match. Check both and try again.";
+    }
+    if (caught.code === "ambiguous_stall_name") {
+      return "More than one stall uses that name. Ask whoever set up your stall which one is yours.";
+    }
+    if (caught.code === "rate_limited") return caught.message;
+    return caught.message;
+  }
   if (caught instanceof Error) return caught.message;
-  return "Something went wrong. Try again.";
+  return mode === "create" ? "Could not create the stall. Try again." : "Could not sign in. Try again.";
 }

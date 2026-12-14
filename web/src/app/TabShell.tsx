@@ -22,7 +22,7 @@ import { clearSession, readSession, type Session } from "../api/session";
 import { SignInPage } from "../features/auth/SignInPage";
 import { AccountDialog } from "../features/account/AccountDialog";
 import { CurrencyProvider, useCurrencySettings } from "../lib/currency";
-import { apiGet } from "../api/client";
+import { apiDelete, apiGet } from "../api/client";
 import type { VendorProfile } from "../api/types";
 import { useQuery } from "@tanstack/react-query";
 import { Icon, type IconName } from "../design/Icon";
@@ -102,15 +102,24 @@ export function TabShell() {
   const [accountOpen, setAccountOpen] = useState(false);
 
   /**
-   * Sign out: drop the token **and** the cached rows.
+   * Sign out: revoke the session, drop the token, and drop the cached rows.
    *
-   * React Query keeps the last vendor's batches and ledger under keys that do not
-   * name the vendor, so signing out and registering a second stall on the same
-   * device could show the first stall's stock for a moment. Nothing was ever
-   * fetched with the wrong token, but showing another stall's numbers at all is a
-   * leak a vendor would have no way to explain.
+   * Three things, and each was a defect on its own:
+   *
+   * - **Revoke.** The old sign-out only deleted the browser's copy, so a token taken
+   *   from this device kept working forever. `DELETE /vendors/session` ends it.
+   * - **Clear the token.** Done even if the request fails: the vendor asked to be
+   *   signed out, and a network error must not leave them signed in on this device.
+   * - **Clear the cache.** React Query keeps the last vendor's batches and ledger
+   *   under keys that do not name the vendor, so signing out and starting a second
+   *   stall on the same device could show the first stall's stock for a moment.
    */
   const signedOut = useCallback(() => {
+    void apiDelete("/vendors/session").catch(() => {
+      // The session may already be gone, or the server unreachable. Either way the
+      // local copy goes; the token is useless once revoked, and the app is honest
+      // that it has signed out.
+    });
     clearSession();
     queryClient.clear();
     setSession(null);

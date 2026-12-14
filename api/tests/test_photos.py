@@ -172,7 +172,7 @@ class TestStoringAndFetching:
 
         batch = fresh_vendor.post("/batches", json=confirmed_payload(photo_thumb=data_url(jpeg()))).json()
         other = TestClient(app)
-        token = other.post("/vendors", json={"name": "Another stall"}).json()["token"]
+        token = other.post("/vendors", json={"name": "Another stall", "password": "test-password"}).json()["token"]
         other.headers.update({"Authorization": f"Bearer {token}"})
 
         assert other.get(f"/batches/{batch['batch_id']}/photo").status_code == 404
@@ -202,7 +202,7 @@ class TestStoringAndFetching:
 
         monkeypatch.setenv("SALVAGE_DB_PATH", str(tmp_path / "salvage.db"))
         first = TestClient(create_app())
-        token = first.post("/vendors", json={"name": "A stall"}).json()["token"]
+        token = first.post("/vendors", json={"name": "A stall", "password": "test-password"}).json()["token"]
         first.headers.update({"Authorization": f"Bearer {token}"})
         batch = first.post("/batches", json=confirmed_payload(photo_thumb=data_url(jpeg()))).json()
 

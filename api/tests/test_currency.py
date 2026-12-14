@@ -125,7 +125,7 @@ class TestTheVendorChoosesOnceAndItSticks:
         from fastapi.testclient import TestClient
 
         first = TestClient(app)
-        token = first.post("/vendors", json={"name": "Persistent stall"}).json()["token"]
+        token = first.post("/vendors", json={"name": "Persistent stall", "password": "test-password"}).json()["token"]
         first.headers.update({"Authorization": f"Bearer {token}"})
         first.patch("/vendors/me", json={"currency": "USD"})
 
@@ -138,9 +138,8 @@ class TestTheVendorChoosesOnceAndItSticks:
         from fastapi.testclient import TestClient
 
         other = TestClient(app)
-        other.headers.update(
-            {"Authorization": f"Bearer {other.post('/vendors', json={'name': 'Other'}).json()['token']}"}
-        )
+        token = other.post("/vendors", json={"name": "Other", "password": "other-password"}).json()["token"]
+        other.headers.update({"Authorization": f"Bearer {token}"})
         other.patch("/vendors/me", json={"currency": "USD"})
         assert fresh_vendor.get("/currency").json()["currency"] == "RWF"
 

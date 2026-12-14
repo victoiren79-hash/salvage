@@ -75,7 +75,7 @@ class TestAStorageFailureIsAnErrorNotAnEmptyList:
         monkeypatch.setenv("SALVAGE_DB_PATH", str(tmp_path / "salvage.db"))
         app = create_app()
         client = TestClient(app)
-        token = client.post("/vendors", json={"name": "A stall"}).json()["token"]
+        token = client.post("/vendors", json={"name": "A stall", "password": "test-password"}).json()["token"]
         client.headers.update({"Authorization": f"Bearer {token}"})
 
         app.state.db_path = tmp_path  # a directory cannot be opened as a database
@@ -89,7 +89,7 @@ class TestAStorageFailureIsAnErrorNotAnEmptyList:
         monkeypatch.setenv("SALVAGE_DB_PATH", str(tmp_path / "salvage.db"))
         app = create_app()
         client = TestClient(app)
-        token = client.post("/vendors", json={"name": "A stall"}).json()["token"]
+        token = client.post("/vendors", json={"name": "A stall", "password": "test-password"}).json()["token"]
         client.headers.update({"Authorization": f"Bearer {token}"})
 
         app.state.db_path = tmp_path

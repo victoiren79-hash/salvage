@@ -27,18 +27,44 @@ StrategyId = Literal[
 
 
 class VendorIn(BaseModel):
-    """Register a vendor. The name is for display; the token is what authenticates."""
+    """Create a stall. The name is what the vendor signs in with; the password proves it."""
 
-    name: str = Field(min_length=1, max_length=120, description="Display name, e.g. 'Mukamana stall'.")
+    name: str = Field(
+        min_length=1,
+        max_length=120,
+        description="Display name, e.g. 'Mukamana stall'. Used to sign in, so it must be memorable.",
+    )
+    password: str = Field(
+        min_length=8,
+        max_length=200,
+        description=(
+            "At least 8 characters. Hashed with PBKDF2 and never stored or shown. "
+            "There is no password reset, so the login screen says so."
+        ),
+    )
 
 
-class VendorOut(BaseModel):
+class SignInIn(BaseModel):
+    """Sign in to an existing stall."""
+
+    name: str = Field(min_length=1, max_length=120, description="The stall name you registered with.")
+    password: str = Field(min_length=1, max_length=200, description="Your password.")
+
+
+class VendorSessionOut(BaseModel):
+    """A signed-in stall.
+
+    `token` is the app's credential for this session. It is returned once, stored by
+    the app rather than shown to the vendor, and revoked on sign-out. The vendor needs
+    only their name and password to get another.
+    """
+
     vendor_id: str
     name: str
     token: str = Field(
         description=(
-            "Bearer token, shown once. Store it on the device: only its hash is kept, "
-            "so it cannot be recovered if lost."
+            "Session token. Its hash is stored, so it cannot be recovered if lost; signing "
+            "in again issues a new one. Revoked by DELETE /vendors/session."
         )
     )
 
@@ -643,10 +669,32 @@ class VendorSettingsIn(BaseModel):
         ),
     )
 
+    new_password: str | None = Field(
+        default=None,
+        min_length=8,
+        max_length=200,
+        description=(
+            "A new password. Required alongside `current_password` when one is already set; "
+            "a stall with no password may set one. Changing it revokes every other session."
+        ),
+    )
+    current_password: str | None = Field(
+        default=None,
+        description="The password in use, when changing one. Never echoed back.",
+    )
+
     @model_validator(mode="after")
     def _something_to_change(self) -> VendorSettingsIn:
-        if self.name is None and self.default_sale_price_rwf_per_kg is None and self.currency is None:
-            raise ValueError("give name, default_sale_price_rwf_per_kg or currency to change")
+        fields = (
+            self.name,
+            self.default_sale_price_rwf_per_kg,
+            self.currency,
+            self.new_password,
+        )
+        if all(value is None for value in fields):
+            raise ValueError(
+                "give name, default_sale_price_rwf_per_kg, currency or new_password to change"
+            )
         return self
 
 

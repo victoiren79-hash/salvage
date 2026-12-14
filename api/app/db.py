@@ -27,7 +27,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 """Bumped whenever a migration is added to `_MIGRATIONS`."""
 
 DEFAULT_DATA_DIR = Path(__file__).resolve().parents[2] / "data"
@@ -205,6 +205,46 @@ _MIGRATIONS: list[tuple[int, list[str]]] = [
             "ALTER TABLE vendors ADD COLUMN currency TEXT NOT NULL DEFAULT 'RWF' "
             "CHECK (currency IN ('RWF', 'USD'))",
             "ALTER TABLE actions ADD COLUMN exchange_rate REAL",
+        ],
+    ),
+    (
+        6,
+        # A sign-in credential, and sessions that can be ended.
+        #
+        # The audit's finding was that the first screen exposed a "use an existing
+        # token" box: a developer escape hatch in a vendor's face, duplicating account
+        # creation. The deeper problem was that there was nothing to sign *in* with --
+        # registration was the only path, a lost token meant a lost stall, and "sign
+        # out" only deleted the local copy while the credential stayed valid forever.
+        #
+        # So two things arrive together:
+        #
+        # * `vendors.password_hash` -- a PBKDF2-HMAC-SHA256 hash with a per-vendor
+        #   salt, iterated to make an offline guess expensive. Nullable on purpose:
+        #   every vendor created before this migration has no password, and their
+        #   existing token keeps working. They can set one from the account sheet, and
+        #   that is the only way an existing stall gains a password (nobody can set one
+        #   for them, because that would be account takeover).
+        # * `sessions` -- one row per signed-in device, holding the token's hash, so a
+        #   session can be **revoked** on sign-out. The old design kept a single token
+        #   hash on the vendor row and could not revoke anything without disabling the
+        #   account.
+        #
+        # The legacy `vendors.token_hash` is kept and still accepted, so a token issued
+        # before this migration does not stop working. `auth.current_vendor` checks the
+        # sessions table first and falls back to that column.
+        [
+            "ALTER TABLE vendors ADD COLUMN password_hash TEXT",
+            """
+            CREATE TABLE sessions (
+                token_hash TEXT PRIMARY KEY,
+                vendor_id  TEXT NOT NULL REFERENCES vendors(vendor_id) ON DELETE CASCADE,
+                created_at TEXT NOT NULL,
+                last_seen  TEXT NOT NULL,
+                revoked_at TEXT
+            )
+            """,
+            "CREATE INDEX sessions_by_vendor ON sessions(vendor_id, revoked_at)",
         ],
     ),
 ]

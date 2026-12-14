@@ -30,14 +30,14 @@ def code(response) -> str:
 
 def new_vendor(app) -> TestClient:
     client = TestClient(app)
-    token = client.post("/vendors", json={"name": "A stall"}).json()["token"]
+    token = client.post("/vendors", json={"name": "A stall", "password": "test-password"}).json()["token"]
     client.headers.update({"Authorization": f"Bearer {token}"})
     return client
 
 
 class TestRegistration:
     def test_a_vendor_gets_an_id_and_a_token(self, app):
-        body = TestClient(app).post("/vendors", json={"name": "Mukamana stall"}).json()
+        body = TestClient(app).post("/vendors", json={"name": "Mukamana stall", "password": "test-password"}).json()
         assert body["vendor_id"].startswith("v_")
         assert body["name"] == "Mukamana stall"
         assert body["token"].startswith("slv_")
@@ -45,27 +45,27 @@ class TestRegistration:
 
     def test_two_vendors_get_different_tokens(self, app):
         client = TestClient(app)
-        first = client.post("/vendors", json={"name": "A"}).json()
-        second = client.post("/vendors", json={"name": "B"}).json()
+        first = client.post("/vendors", json={"name": "A", "password": "test-password"}).json()
+        second = client.post("/vendors", json={"name": "B", "password": "test-password"}).json()
         assert first["token"] != second["token"]
         assert first["vendor_id"] != second["vendor_id"]
 
     def test_the_token_is_shown_once_and_never_in_a_read_response(self, app):
         """No endpoint returns the token after registration, and none returns the hash."""
         client = TestClient(app)
-        body = client.post("/vendors", json={"name": "A"}).json()
+        body = client.post("/vendors", json={"name": "A", "password": "test-password"}).json()
         assert "token" in body
         # Nothing else the API offers echoes it.
         for path in ("/health", "/config"):
             assert body["token"] not in client.get(path).text
 
     def test_an_empty_name_is_refused(self, app):
-        response = TestClient(app).post("/vendors", json={"name": ""})
+        response = TestClient(app).post("/vendors", json={"name": "", "password": "test-password"})
         assert response.status_code == 422
 
     def test_the_token_hash_is_stored_not_the_token(self, app):
         client = TestClient(app)
-        token = client.post("/vendors", json={"name": "A"}).json()["token"]
+        token = client.post("/vendors", json={"name": "A", "password": "test-password"}).json()["token"]
         rows = app.state.anchor.execute("SELECT token_hash FROM vendors").fetchall()
         stored = {row["token_hash"] for row in rows}
         assert token not in stored, "the raw token must never be stored"
