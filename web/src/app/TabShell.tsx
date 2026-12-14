@@ -20,6 +20,11 @@ import { useServerWarmup, WarmupNotice } from "../lib/warmup";
 import { SESSION_EXPIRED_EVENT } from "../api/client";
 import { clearSession, readSession, type Session } from "../api/session";
 import { SignInPage } from "../features/auth/SignInPage";
+import { AccountDialog } from "../features/account/AccountDialog";
+import { CurrencyProvider, useCurrencySettings } from "../lib/currency";
+import { apiGet } from "../api/client";
+import type { VendorProfile } from "../api/types";
+import { useQuery } from "@tanstack/react-query";
 import { Icon, type IconName } from "../design/Icon";
 
 type Tab = {
@@ -79,6 +84,22 @@ export function TabShell() {
   const warmup = useServerWarmup();
   const queryClient = useQueryClient();
   const { pathname } = useLocation();
+  /**
+   * The vendor's currency settings, fetched once for the whole shell.
+   *
+   * It lives here rather than per screen so every figure on every route converts at
+   * the same rate. It is fetched only when signed in; a signed-out shell has no
+   * vendor to have a currency.
+   */
+  const currencySettings = useCurrencySettings(session !== null);
+  /** The vendor's own account row: name, saved price, currency. */
+  const profile = useQuery({
+    queryKey: ["vendor", "profile"],
+    queryFn: () => apiGet<VendorProfile>("/vendors/me"),
+    enabled: session !== null,
+    retry: 0,
+  });
+  const [accountOpen, setAccountOpen] = useState(false);
 
   /**
    * Sign out: drop the token **and** the cached rows.
@@ -128,6 +149,7 @@ export function TabShell() {
   }
 
   return (
+    <CurrencyProvider settings={currencySettings.data}>
     <div className="relative z-10 flex min-h-dvh flex-col">
       {/*
         The masthead. On a phone it is a bar holding the wordmark and the account,
@@ -188,11 +210,16 @@ export function TabShell() {
           </nav>
 
           <div className="flex min-w-0 shrink-0 items-center gap-3">
-            {session.name ? (
-              <span className="hidden max-w-[12rem] truncate text-[0.75rem] text-ink-3 xl:block">
-                {session.name}
-              </span>
-            ) : null}
+            <button
+              type="button"
+              onClick={() => setAccountOpen(true)}
+              className="inline-flex min-h-11 max-w-[9rem] items-center gap-1.5 rounded-xs px-1 text-[0.75rem] font-medium text-ink-2 transition-colors hover:text-ink sm:max-w-[14rem]"
+              aria-label="Stall settings"
+            >
+              <Icon name="sliders" size={15} className="shrink-0" />
+              <span className="hidden truncate sm:block">{profile.data?.name ?? session.name}</span>
+              <span className="sr-only sm:hidden">Settings</span>
+            </button>
             <button
               type="button"
               onClick={signedOut}
@@ -205,6 +232,13 @@ export function TabShell() {
       </header>
 
       {/* ── page ──────────────────────────────────────────────────────────────── */}
+      <AccountDialog
+        open={accountOpen}
+        onClose={() => setAccountOpen(false)}
+        profile={profile.data}
+        settings={currencySettings.data}
+      />
+
       <main
         id="main"
         className="flex-1 px-4 pt-5 pb-[calc(4.5rem+env(safe-area-inset-bottom))] sm:px-6 lg:px-10 lg:pt-8 lg:pb-16 xl:px-16"
@@ -221,5 +255,6 @@ export function TabShell() {
         </div>
       </main>
     </div>
+    </CurrencyProvider>
   );
 }

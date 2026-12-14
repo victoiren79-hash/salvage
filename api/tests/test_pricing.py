@@ -206,7 +206,8 @@ class TestTheVendorProfileIsScoped:
         from fastapi.testclient import TestClient
 
         other = TestClient(app)
-        other.headers.update({"Authorization": f"Bearer {other.post('/vendors', json={'name': 'Other'}).json()['token']}"})
+        token = other.post("/vendors", json={"name": "Other"}).json()["token"]
+        other.headers.update({"Authorization": f"Bearer {token}"})
         mine = fresh_vendor.get("/vendors/me").json()
         theirs = other.get("/vendors/me").json()
         assert mine["vendor_id"] != theirs["vendor_id"]
@@ -218,7 +219,8 @@ class TestTheVendorProfileIsScoped:
         from fastapi.testclient import TestClient
 
         other = TestClient(app)
-        other.headers.update({"Authorization": f"Bearer {other.post('/vendors', json={'name': 'Other'}).json()['token']}"})
+        token = other.post("/vendors", json={"name": "Other"}).json()["token"]
+        other.headers.update({"Authorization": f"Bearer {token}"})
         other.patch("/vendors/me", json={"default_sale_price_rwf_per_kg": 999})
         assert fresh_vendor.get("/vendors/me").json()["default_sale_price_rwf_per_kg"] is None
 

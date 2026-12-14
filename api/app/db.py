@@ -27,7 +27,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 """Bumped whenever a migration is added to `_MIGRATIONS`."""
 
 DEFAULT_DATA_DIR = Path(__file__).resolve().parents[2] / "data"
@@ -180,6 +180,31 @@ _MIGRATIONS: list[tuple[int, list[str]]] = [
             "ALTER TABLE vendors ADD COLUMN default_sale_price_rwf_per_kg REAL",
             "ALTER TABLE batches ADD COLUMN sale_price_rwf_per_kg REAL",
             "ALTER TABLE actions ADD COLUMN sale_price_rwf_per_kg REAL",
+        ],
+    ),
+    (
+        5,
+        # The vendor's display currency, and the rate each action was recorded under.
+        #
+        # **Currency is a display preference, not a storage unit.** Every money column
+        # in this database -- batch prices, action values, default prices -- stays in
+        # RWF, which is the unit the engine and the config files work in. A vendor who
+        # chooses USD gets every figure *converted for display*, from one dated rate
+        # in `config/currency.json`. Storing a USD figure would make the data depend on
+        # the rate of the day it was written and make two rows incomparable.
+        #
+        # `vendors.currency` is therefore a preference with a database-level check, and
+        # the default is RWF: every vendor created before this migration is an RWF
+        # vendor, which is what the app showed them.
+        #
+        # `actions.exchange_rate` is the rate in force when the action was recorded, so
+        # a historical USD figure can be reproduced exactly even after the rate file is
+        # updated. NULL means the action predates currency choice; those are shown in
+        # RWF only, which is the unit they were computed and stored in.
+        [
+            "ALTER TABLE vendors ADD COLUMN currency TEXT NOT NULL DEFAULT 'RWF' "
+            "CHECK (currency IN ('RWF', 'USD'))",
+            "ALTER TABLE actions ADD COLUMN exchange_rate REAL",
         ],
     ),
 ]

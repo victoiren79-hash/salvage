@@ -33,7 +33,8 @@ import { Dialog } from "../../design/Dialog";
 import { EmptyState, ErrorState, SkeletonLedger, Tag } from "../../design/Feedback";
 import { Icon } from "../../design/Icon";
 import { FieldLabel, Figure, SectionHead, Unit } from "../../design/Type";
-import { kg, money } from "../../lib/format";
+import { useMoney } from "../../lib/currency";
+import { kg } from "../../lib/format";
 
 const URGENT_LOSS_RWF = 1000;
 
@@ -44,10 +45,10 @@ const URGENT_LOSS_RWF = 1000;
  * charge or a placeholder. The example case is marked; the vendor's own is not,
  * because it is the expected case.
  */
-function batchPrice(batch: ConfirmedBatch): string {
+function batchPrice(batch: ConfirmedBatch, money: ReturnType<typeof useMoney>): string {
   const price = batch.effective_sale_price_rwf_per_kg;
   if (typeof price !== "number") return "—";
-  return `${Math.round(price).toLocaleString("en-GB").replace(/,/g, " ")} RWF`;
+  return money(price, { unit: false });
 }
 
 /** What happened to one batch in a bulk action. */
@@ -60,6 +61,7 @@ type BulkOutcome = {
 };
 
 export function StockPage() {
+  const money = useMoney();
   /**
    * One outcome per batch, not a single count.
    *
@@ -476,7 +478,7 @@ function BatchLedger({
       >
         <span className="eyebrow text-ink-3">Batch</span>
         <span className="eyebrow text-ink-3">Best move</span>
-        <span className="eyebrow text-right text-ink-3">Price/kg</span>
+        <span className="eyebrow text-right text-ink-3">Price / kg</span>
         <span className="eyebrow text-right text-ink-3">Value if sold</span>
         <span className="eyebrow text-right text-ink-3">Waiting costs</span>
         <span />
@@ -503,6 +505,7 @@ function BatchLedger({
  * old card's Remove target ambiguous.
  */
 function BatchRow({ batch, onRemove }: { batch: ConfirmedBatch; onRemove: (batch: Batch) => void }) {
+  const money = useMoney();
   const waiting = batch.loss_if_wait_1d_rwf ?? 0;
   const urgent = waiting >= URGENT_LOSS_RWF;
 
@@ -561,7 +564,7 @@ function BatchRow({ batch, onRemove }: { batch: ConfirmedBatch; onRemove: (batch
               <span className="text-ink-3">Best move</span>
               <span className="font-medium text-ink">{batch.best_move?.label ?? "—"}</span>
               <span className="text-ink-3">·</span>
-              <span className="text-ink-2">{batchPrice(batch)}/kg</span>
+              <span className="text-ink-2">{batchPrice(batch, money)}/kg</span>
             </p>
           </div>
         </div>
@@ -575,7 +578,7 @@ function BatchRow({ batch, onRemove }: { batch: ConfirmedBatch; onRemove: (batch
       {/* ── the vendor's price per kg ──────────────────────────────────────── */}
       <div className="hidden md:order-3 md:block md:text-right">
         <span className="whitespace-nowrap tabular text-[0.8125rem] text-ink-2">
-          {batchPrice(batch)}
+          {batchPrice(batch, money)}
         </span>
         {batch.sale_price_source === "example" ? (
           <span className="mt-0.5 block text-[0.6875rem] leading-tight text-amber-ink">example</span>
@@ -669,6 +672,7 @@ function BatchRow({ batch, onRemove }: { batch: ConfirmedBatch; onRemove: (batch
  * something a vendor can match to a batch in front of them.
  */
 function BulkSummary({ outcomes, onDismiss }: { outcomes: BulkOutcome[]; onDismiss: () => void }) {
+  const money = useMoney();
   const done = outcomes.filter((outcome) => outcome.ok);
   const failed = outcomes.filter((outcome) => !outcome.ok);
   const total = done.reduce((sum, outcome) => sum + (outcome.value ?? 0), 0);

@@ -1,5 +1,5 @@
 import type { Option, Strategy } from "../api/types";
-import { money } from "../lib/format";
+import { useMoney } from "../lib/currency";
 import { Icon, type IconName } from "../design/Icon";
 import { Figure } from "../design/Type";
 
@@ -35,6 +35,7 @@ export function OptionRow({
   topValue: number;
   onChoose?: (strategy: Option["strategy"]) => void;
 }) {
+  const money = useMoney();
   const gap = option.allowed ? topValue - option.net_value : null;
 
   if (!option.allowed) {
@@ -115,6 +116,7 @@ export function WaitingCost({
   wait1d: number;
   wait2d: number;
 }) {
+  const money = useMoney();
   const loss = Math.max(0, today - wait1d);
   const rows = [
     { label: "Today", value: today, current: true },

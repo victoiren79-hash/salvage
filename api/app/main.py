@@ -12,7 +12,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import __version__, auth, db, repository
+from . import __version__, auth, currency, db, repository
 from .config import load_config
 from .errors import (
     http_exception_handler,
@@ -62,6 +62,9 @@ def _flags(value: str | None) -> bool:
 def create_app(*, database: Path | None = None) -> FastAPI:
     app = FastAPI(title="Salvage API", version=__version__, description=DESCRIPTION)
     app.state.config = load_config()
+    # One dated, published rate; the unit of record stays RWF. A missing or malformed
+    # file stops the app at startup rather than silently serving unconverted figures.
+    app.state.exchange_rate = currency.load_rate()
 
     db_path = database if database is not None else db.database_path()
     memory_uri = db.in_memory_uri() if str(db_path) == ":memory:" else None

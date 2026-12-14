@@ -122,6 +122,11 @@ export interface Act {
   batch_id: string;
   /** The price this action was valued at, frozen when it was recorded. */
   sale_price_rwf_per_kg?: number | null;
+  /**
+   * The exchange rate in force when this action was recorded. A USD figure for an
+   * old action converts at this rate, not today's, so history never moves.
+   */
+  exchange_rate?: number | null;
   strategy: Strategy;
   label: string | null;
   net_value: number | null;
@@ -193,13 +198,30 @@ export interface ModelCard {
   note: string;
 }
 
-/** The vendor's own account: name, saved price, and (from v5) currency. */
+export type Currency = "RWF" | "USD";
+
+/** The vendor's own account: name, saved price and display currency. */
 export interface VendorProfile {
   vendor_id: string;
   name: string;
+  currency: Currency;
   default_sale_price_rwf_per_kg: number | null;
   example_sale_price_rwf_per_kg: number;
   created_at: string;
+}
+
+/**
+ * The currency settings in force, from `GET /currency`.
+ *
+ * `rate` is a dated, published figure. `unit_of_record` is always RWF: every stored
+ * amount is in francs, and USD figures are derived from them for display.
+ */
+export interface CurrencySettings {
+  currency: Currency;
+  unit_of_record: "RWF";
+  supported: Currency[];
+  rate: { rwf_per_usd: number; retrieved_at: string; provider: string };
+  policy: string;
 }
 
 export interface Config {

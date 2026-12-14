@@ -91,6 +91,18 @@
             "title": "Batch Id",
             "type": "string"
           },
+          "exchange_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The RWF-per-USD rate in force when this action was recorded. A USD figure for this entry converts at this rate, so updating the rate file never restates an old record. Null only for actions recorded before schema v5.",
+            "title": "Exchange Rate"
+          },
           "handled_at": {
             "format": "date-time",
             "title": "Handled At",
@@ -795,6 +807,52 @@
         "title": "CostOfWaitingOut",
         "type": "object"
       },
+      "CurrencyOut": {
+        "description": "The currency settings in force for this vendor, and the rate behind them.",
+        "properties": {
+          "currency": {
+            "enum": [
+              "RWF",
+              "USD"
+            ],
+            "title": "Currency",
+            "type": "string"
+          },
+          "policy": {
+            "description": "What the conversion is, in the vendor's words.",
+            "title": "Policy",
+            "type": "string"
+          },
+          "rate": {
+            "$ref": "#/components/schemas/RateOut"
+          },
+          "supported": {
+            "items": {
+              "enum": [
+                "RWF",
+                "USD"
+              ],
+              "type": "string"
+            },
+            "title": "Supported",
+            "type": "array"
+          },
+          "unit_of_record": {
+            "const": "RWF",
+            "default": "RWF",
+            "title": "Unit Of Record",
+            "type": "string"
+          }
+        },
+        "required": [
+          "currency",
+          "supported",
+          "rate",
+          "policy"
+        ],
+        "title": "CurrencyOut",
+        "type": "object"
+      },
       "DemoResetOut": {
         "properties": {
           "batches": {
@@ -1085,6 +1143,32 @@
           "allowed"
         ],
         "title": "OptionOut",
+        "type": "object"
+      },
+      "RateOut": {
+        "description": "The exchange rate a converted figure used, with the date it was published.\n\nSent beside every conversion so a stale rate is discoverable instead of silent.",
+        "properties": {
+          "provider": {
+            "default": "",
+            "description": "Who published the rate.",
+            "title": "Provider",
+            "type": "string"
+          },
+          "retrieved_at": {
+            "description": "When the published rate was retrieved.",
+            "title": "Retrieved At",
+            "type": "string"
+          },
+          "rwf_per_usd": {
+            "title": "Rwf Per Usd",
+            "type": "number"
+          }
+        },
+        "required": [
+          "rwf_per_usd",
+          "retrieved_at"
+        ],
+        "title": "RateOut",
         "type": "object"
       },
       "RecommendationOut": {
@@ -1492,6 +1576,15 @@
             "title": "Created At",
             "type": "string"
           },
+          "currency": {
+            "description": "This vendor's display currency: 'RWF' or 'USD'.",
+            "enum": [
+              "RWF",
+              "USD"
+            ],
+            "title": "Currency",
+            "type": "string"
+          },
           "default_sale_price_rwf_per_kg": {
             "anyOf": [
               {
@@ -1521,6 +1614,7 @@
         "required": [
           "vendor_id",
           "name",
+          "currency",
           "example_sale_price_rwf_per_kg",
           "created_at"
         ],
@@ -1530,6 +1624,22 @@
       "VendorSettingsIn": {
         "description": "What a vendor can change about their own account.",
         "properties": {
+          "currency": {
+            "anyOf": [
+              {
+                "enum": [
+                  "RWF",
+                  "USD"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Display currency for every screen: 'RWF' or 'USD'. A preference, not a conversion of stored data. RWF is the unit of record; USD figures are derived from it at one dated, published rate, and a recorded action keeps the rate it was recorded under.",
+            "title": "Currency"
+          },
           "default_sale_price_rwf_per_kg": {
             "anyOf": [
               {
@@ -2273,6 +2383,66 @@
         "summary": "The assumptions, buyers and prices the engine uses, exactly as configured.",
         "tags": [
           "config"
+        ]
+      }
+    },
+    "/currency": {
+      "get": {
+        "description": "The currency settings, with the rate and its date.\n\nThe rate is served with every conversion the API performs, so a screen can say\n\"at 1 478.66 RWF per US$, published 14 Dec 2026\" rather than presenting a\ndollar figure with no provenance.",
+        "operationId": "get_currency",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrencyOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Error 401: {code, message}"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "This vendor's display currency, the rate behind any conversion, and the date it was published. Public parts of the rate are the same for every vendor.",
+        "tags": [
+          "vendors"
         ]
       }
     },

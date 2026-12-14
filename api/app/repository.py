@@ -351,6 +351,7 @@ def record_action(
     net_value: float,
     qty_kg: float,
     sale_price_rwf_per_kg: float,
+    exchange_rate: float | None = None,
     assumptions: dict,
     what_if: bool,
     now: datetime,
@@ -375,8 +376,9 @@ def record_action(
         cursor = connection.execute(
             """
             INSERT INTO actions (batch_id, vendor_id, strategy, label, net_value, qty_kg,
-                                 sale_price_rwf_per_kg, handled_at, assumptions, what_if, reversed)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+                                 sale_price_rwf_per_kg, exchange_rate, handled_at,
+                                 assumptions, what_if, reversed)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
             """,
             (
                 batch_id,
@@ -386,6 +388,7 @@ def record_action(
                 net_value,
                 qty_kg,
                 sale_price_rwf_per_kg,
+                exchange_rate,
                 now.isoformat(),
                 json.dumps(assumptions, ensure_ascii=False),
                 int(what_if),
@@ -411,6 +414,7 @@ def _row_to_action(row: sqlite3.Row) -> dict:
         "net_value": row["net_value"],
         "qty_kg": row["qty_kg"],
         "sale_price_rwf_per_kg": row["sale_price_rwf_per_kg"],
+        "exchange_rate": row["exchange_rate"],
         "handled_at": row["handled_at"],
         "assumptions_used": json.loads(row["assumptions"]),
         "what_if": bool(row["what_if"]),
@@ -554,13 +558,16 @@ def clear_demo_ledger(connection: sqlite3.Connection, vendor_id: str) -> None:
 
 
 def vendor_profile(connection: sqlite3.Connection, vendor_id: str) -> dict:
-    """One vendor's account row, or `BatchNotFound`-style failure for a missing vendor.
+    """One vendor's account row, or `VendorNotFound` for a missing vendor.
 
     Every read of a vendor is scoped by the authenticated `vendor_id`; there is no
     function here that takes a vendor id a caller supplied.
     """
     row = connection.execute(
-        "SELECT vendor_id, name, created_at, default_sale_price_rwf_per_kg FROM vendors WHERE vendor_id = ?",
+        """
+        SELECT vendor_id, name, created_at, default_sale_price_rwf_per_kg, currency
+        FROM vendors WHERE vendor_id = ?
+        """,
         (vendor_id,),
     ).fetchone()
     if row is None:
@@ -570,7 +577,23 @@ def vendor_profile(connection: sqlite3.Connection, vendor_id: str) -> dict:
         "name": row["name"],
         "created_at": datetime.fromisoformat(row["created_at"]),
         "default_sale_price_rwf_per_kg": row["default_sale_price_rwf_per_kg"],
+        "currency": row["currency"],
     }
+
+
+def set_vendor_currency(connection: sqlite3.Connection, vendor_id: str, currency: str) -> None:
+    """Save the vendor's display currency. Scoped by the authenticated vendor id.
+
+    A preference, not a conversion: no money column changes. The database check
+    (`currency IN ('RWF','USD')`) is the last line of defence behind the schema's
+    literal type.
+    """
+    with transaction(connection):
+        changed = connection.execute(
+            "UPDATE vendors SET currency = ? WHERE vendor_id = ?", (currency, vendor_id)
+        ).rowcount
+        if not changed:
+            raise VendorNotFound(vendor_id)
 
 
 def update_vendor(

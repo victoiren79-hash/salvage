@@ -14,7 +14,8 @@ import { SimulatedTag } from "../../components/SimulatedTag";
 import { Icon } from "../../design/Icon";
 import { ErrorState, Loading, SkeletonLine } from "../../design/Feedback";
 import { Definition, DefinitionList, Figure } from "../../design/Type";
-import { kg, money, percent, signedPercent } from "../../lib/format";
+import { useMoney } from "../../lib/currency";
+import { kg, percent, signedPercent } from "../../lib/format";
 
 /**
  * The committed simulation results, served as static JSON from /public/sim
@@ -48,6 +49,7 @@ const SIMULATED_WORKFLOW: SimDesign["id"] = "engine_on_photo_check_probabilities
 const range = (stat: Stat) => `5th–95th percentile: ${signedPercent(stat.p05)} to ${signedPercent(stat.p95)}.`;
 
 export function ImpactPage() {
+  const money = useMoney();
   const headline = useQuery({ queryKey: ["sim", "headline"], queryFn: () => loadCommitted<SimHeadline>("headline.json") });
   const sensitivity = useQuery({ queryKey: ["sim", "sensitivity"], queryFn: () => loadCommitted<Sensitivity>("sensitivity.json") });
   const misspec = useQuery({ queryKey: ["sim", "misspecification"], queryFn: () => loadCommitted<Misspecification>("misspecification.json") });
@@ -454,7 +456,10 @@ export function ImpactPage() {
                     {/* The price this figure was computed at. Editing the batch's price
                         afterwards does not change it, so it is shown beside the value. */}
                     {typeof entry.sale_price_rwf_per_kg === "number" ? (
-                      <span className="text-ink-3"> at {money(entry.sale_price_rwf_per_kg)}/kg</span>
+                      <span className="text-ink-3">
+                        {" "}
+                        at {money(entry.sale_price_rwf_per_kg, { rate: entry.exchange_rate })}/kg
+                      </span>
                     ) : null}
                     {/* An action recorded against a what-if price must say so: the
                         figure is an estimate at a hypothetical, not at example prices. */}
@@ -462,7 +467,14 @@ export function ImpactPage() {
                       <span className="ml-1 font-semibold text-amber-ink">(changed assumptions)</span>
                     ) : null}
                   </span>
-                  <span className="tabular shrink-0 font-medium text-brand">{money(entry.net_value)}</span>
+                  {/*
+                    Converted at the rate recorded with *this* action, not the current
+                    one. An action recorded under an older rate keeps its own USD figure,
+                    which is the whole point of storing the rate beside the value.
+                  */}
+                  <span className="tabular shrink-0 font-medium text-brand">
+                    {money(entry.net_value, { rate: entry.exchange_rate })}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -573,6 +585,7 @@ function Bar({
   max: number;
   tone: "brick" | "brand";
 }) {
+  const money = useMoney();
   const width = Math.max(2, Math.round((value / max) * 100));
   return (
     <div>
@@ -649,6 +662,7 @@ function Timeline({
   label: string;
   arm: string;
 }) {
+  const money = useMoney();
   const max = Math.max(...days.flatMap((d) => [d.baseline_revenue_rwf, d.salvage_revenue_rwf]), 1);
   const width = 640;
   const plotTop = 8;

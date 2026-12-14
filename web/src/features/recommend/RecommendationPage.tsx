@@ -12,7 +12,8 @@ import { ErrorState, Loading, Tag } from "../../design/Feedback";
 import { Choice, Field, Input } from "../../design/Field";
 import { Icon, type IconName } from "../../design/Icon";
 import { Figure, Note, SectionHead, Unit } from "../../design/Type";
-import { kg, money } from "../../lib/format";
+import { useMoney } from "../../lib/currency";
+import { kg } from "../../lib/format";
 
 /** The API's own weight bounds, mirrored from BatchUpdateIn (gt 0, le 10 000). */
 function correctionValid(correction: { qty: string; price: string }): boolean {
@@ -35,6 +36,7 @@ const STRATEGY_GLYPH: Record<Strategy, IconName> = {
 };
 
 export function RecommendationPage() {
+  const money = useMoney();
   const { batchId = "" } = useParams();
   const [processorPrice, setProcessorPrice] = useState<number | null>(null);
   const [boost, setBoost] = useState(1);

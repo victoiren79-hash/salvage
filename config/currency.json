@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "label": "Exchange rate",
+  "note": "The one rate that turns RWF into USD for display. RWF is the unit the engine, the config files and the database work in; USD is a presentation currency. Everything that stores money stores RWF, and every screen that shows a dollar amount divides by this rate. A rate is a fact with a date, not a constant, so it is recorded with its source and the moment it was retrieved rather than typed as a bare number.",
+
+  "rwf_per_usd": 1478.660196,
+  "source": "exchangerate-api.com (https://open.er-api.com/v6/latest/USD), retrieved by this project on 2026-12-14 at 00:02 UTC. The published value was 1478.660196 RWF per USD.",
+  "retrieved_at": "2026-12-14T00:02:31Z",
+  "provider": "exchangerate-api.com",
+
+  "policy": {
+    "direction": "USD -> RWF. The rate is stored as RWF per one USD so the stored money is RWF.",
+    "update": "Manually replaced and committed when the demo needs a fresher figure. This is a snapshot, not a live feed: a deployment shows the rate in this file, and the app displays the retrieval date beside any converted figure so a stale rate is visible rather than silent.",
+    "history": "Each recorded action stores the rate in force when it was recorded. Changing this file never restates history: an old entry converts with the rate it was given, not today's.",
+    "rounding": "RWF amounts are rounded to whole francs on screen and stored to two decimals. A USD figure is the RWF figure divided by this rate, rounded to two decimals for display.",
+    "why_not_a_live_feed": "A network call at request time would make the same screen show different money on two loads, make a report impossible to reproduce, and add a failure mode to a demo. A dated snapshot is reproducible and says what it is."
+  }
+}

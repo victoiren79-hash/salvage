@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import cast
 
-from . import pricing, repository
+from . import currency, pricing, repository
 from .assessment import assess_photo
 from .schemas import ActOut, BatchIn, BatchOut, BatchSource, StageName, StageProbs, StrategyId
 
@@ -134,6 +134,7 @@ class Store:
         human_check_below: float,
         scan_min_margin: float,
         example_price_rwf_per_kg: float,
+        exchange_rate: currency.ExchangeRate | None = None,
         clock: Callable[[], datetime] | None = None,
         connection_factory: Callable[[], sqlite3.Connection] | None = None,
     ) -> None:
@@ -144,6 +145,8 @@ class Store:
         self._human_check_below = human_check_below
         self._scan_min_margin = scan_min_margin
         self._example_price = example_price_rwf_per_kg
+        # The rate recorded with each action, so a USD figure is reproducible later.
+        self._exchange_rate = exchange_rate
         self._clock = clock or (lambda: datetime.now(UTC))
 
     @property
@@ -165,6 +168,14 @@ class Store:
 
     def now(self) -> datetime:
         return self._clock()
+
+    @property
+    def exchange_rate(self) -> currency.ExchangeRate | None:
+        return self._exchange_rate
+
+    def currency(self) -> str:
+        """This vendor's display currency, from their own account row."""
+        return str(repository.vendor_profile(self._connection, self.vendor_id)["currency"])
 
     def vendor_default_price(self) -> float | None:
         """The vendor's saved price per kilogram, or None when they have not set one."""
@@ -286,6 +297,7 @@ class Store:
                 net_value=net_value if net_value is not None else 0.0,
                 qty_kg=qty_kg,
                 sale_price_rwf_per_kg=sale_price_rwf_per_kg,
+                exchange_rate=self._exchange_rate.rwf_per_usd if self._exchange_rate else None,
                 assumptions=dict(assumptions or {}),
                 what_if=what_if,
                 now=self.now(),

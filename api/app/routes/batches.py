@@ -28,13 +28,14 @@ from ..service import (
     strategy_label,
     value_at,
 )
-
-PRICE_TAG_EXAMPLE = "Example price: the vendor has not set a selling price"
 from ..store import Batch, BatchAlreadyHandled, BatchNotFound, BatchRemoved, Store
 from ..thumbnails import decode_data_url, make_thumbnail
 from . import error_responses
 
 router = APIRouter(prefix="/batches", tags=["batches"])
+
+PRICE_TAG_EXAMPLE = "Example price: the vendor has not set a selling price"
+"""Tag shown when every figure on a recommendation rests on the configured example."""
 
 SORT_DESCRIPTION = "Most money at risk from waiting one day, highest first"
 URGENT_LOSS_RWF = 1000.0
@@ -64,6 +65,7 @@ def get_store(request: Request, vendor: Vendor = Depends(current_vendor)) -> Ite
             human_check_below=request.app.state.human_check_below,
             scan_min_margin=request.app.state.scan_min_margin,
             example_price_rwf_per_kg=request.app.state.config.prices.normal_price_rwf_per_kg,
+            exchange_rate=request.app.state.exchange_rate,
         )
     finally:
         connection.close()

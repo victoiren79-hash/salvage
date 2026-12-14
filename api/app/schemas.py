@@ -15,6 +15,9 @@ from pydantic_core import PydanticCustomError
 
 StageName = Literal["fresh", "deteriorating", "severe"]
 
+Currency = Literal["RWF", "USD"]
+"""The two supported display currencies. RWF is the unit of record; see app.currency."""
+
 BatchSource = Literal["ai_scan", "manual"]
 """Where a batch's condition came from: a photo check the vendor then confirmed, or the vendor's own entry."""
 
@@ -419,6 +422,14 @@ class ActOut(BaseModel):
             "for actions recorded before schema v4."
         ),
     )
+    exchange_rate: float | None = Field(
+        default=None,
+        description=(
+            "The RWF-per-USD rate in force when this action was recorded. A USD figure for "
+            "this entry converts at this rate, so updating the rate file never restates an "
+            "old record. Null only for actions recorded before schema v5."
+        ),
+    )
     handled_at: datetime
     assumptions_used: dict[str, float | int | str | None] = Field(
         default_factory=dict,
@@ -622,16 +633,27 @@ class VendorSettingsIn(BaseModel):
         ),
     )
 
+    currency: Currency | None = Field(
+        default=None,
+        description=(
+            "Display currency for every screen: 'RWF' or 'USD'. A preference, not a "
+            "conversion of stored data. RWF is the unit of record; USD figures are derived "
+            "from it at one dated, published rate, and a recorded action keeps the rate it "
+            "was recorded under."
+        ),
+    )
+
     @model_validator(mode="after")
     def _something_to_change(self) -> VendorSettingsIn:
-        if self.name is None and self.default_sale_price_rwf_per_kg is None:
-            raise ValueError("give name or default_sale_price_rwf_per_kg to change")
+        if self.name is None and self.default_sale_price_rwf_per_kg is None and self.currency is None:
+            raise ValueError("give name, default_sale_price_rwf_per_kg or currency to change")
         return self
 
 
 class VendorProfileOut(BaseModel):
     vendor_id: str
     name: str
+    currency: Currency = Field(description="This vendor's display currency: 'RWF' or 'USD'.")
     default_sale_price_rwf_per_kg: float | None = Field(
         default=None,
         description="The vendor's saved price per kilogram, or null when they have not set one.",
@@ -643,3 +665,38 @@ class VendorProfileOut(BaseModel):
         )
     )
     created_at: datetime
+
+
+class MoneyOut(BaseModel):
+    """One amount in the unit of record and in the vendor's display currency.
+
+    Both are sent rather than one, because they answer different questions. `rwf` is
+    what was stored and is exactly true; `display` is that figure converted at the
+    rate named by `rate`. A screen that shows only `display` cannot be audited, and
+    one that shows only `rwf` ignores the vendor's choice.
+    """
+
+    rwf: float = Field(description="The stored amount, in RWF. The unit of record.")
+    display: float = Field(description="The same amount in `currency`, at this record's rate.")
+    currency: str = Field(description="The currency `display` is in.")
+
+
+class RateOut(BaseModel):
+    """The exchange rate a converted figure used, with the date it was published.
+
+    Sent beside every conversion so a stale rate is discoverable instead of silent.
+    """
+
+    rwf_per_usd: float
+    retrieved_at: str = Field(description="When the published rate was retrieved.")
+    provider: str = Field(default="", description="Who published the rate.")
+
+
+class CurrencyOut(BaseModel):
+    """The currency settings in force for this vendor, and the rate behind them."""
+
+    currency: Currency
+    unit_of_record: Literal["RWF"] = "RWF"
+    supported: list[Currency]
+    rate: RateOut
+    policy: str = Field(description="What the conversion is, in the vendor's words.")

@@ -3,7 +3,8 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Batch, BatchList, ConfirmedBatch } from "../../api/types";
+import type { Batch, BatchList, ConfirmedBatch, CurrencySettings } from "../../api/types";
+import { CurrencyProvider } from "../../lib/currency";
 import { StockPage } from "./StockPage";
 
 /**
@@ -101,10 +102,20 @@ function stock(partial: Partial<BatchList>): BatchList {
   };
 }
 
-function serve(list: BatchList) {
+/** The currency settings the shell normally provides. RWF by default. */
+const RWF_SETTINGS: CurrencySettings = {
+  currency: "RWF",
+  unit_of_record: "RWF",
+  supported: ["RWF", "USD"],
+  rate: { rwf_per_usd: 1500, retrieved_at: "2026-12-14T00:02:31Z", provider: "test" },
+  policy: "",
+};
+
+function serve(list: BatchList, settings: CurrencySettings = RWF_SETTINGS) {
   const acted: string[] = [];
   fetchMock.mockImplementation(async (input, init) => {
     const url = String(input);
+    if (url.endsWith("/currency")) return reply(true, 200, settings);
     if (init?.method === "POST" && url.endsWith("/act")) {
       acted.push(url);
       return reply(true, 200, { batch_id: "x", strategy: "compost", label: "Compost", net_value: 400, handled_at: "2026-12-11T10:00:01Z" });
@@ -116,13 +127,15 @@ function serve(list: BatchList) {
   return acted;
 }
 
-function renderStock() {
+function renderStock(settings: CurrencySettings = RWF_SETTINGS) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter>
-        <StockPage />
-      </MemoryRouter>
+      <CurrencyProvider settings={settings}>
+        <MemoryRouter>
+          <StockPage />
+        </MemoryRouter>
+      </CurrencyProvider>
     </QueryClientProvider>,
   );
 }
@@ -385,8 +398,8 @@ describe("Stock: the vendor's price per kilogram", () => {
     );
     renderStock();
     const open = await screen.findByRole("list", { name: "Open batches" });
-    expect(within(open).getByText("1 200 RWF")).toBeVisible();
-    expect(within(open).getByText("1 750 RWF")).toBeVisible();
+    expect(within(open).getByText("1 200")).toBeVisible();
+    expect(within(open).getByText("1 750")).toBeVisible();
   });
 
   it("marks an example price as an example, not as the vendor's price", async () => {
@@ -398,6 +411,7 @@ describe("Stock: the vendor's price per kilogram", () => {
     renderStock();
     const open = await screen.findByRole("list", { name: "Open batches" });
     expect(within(open).getByText("example")).toBeVisible();
+    expect(within(open).getByText("1 000")).toBeVisible();
     expect(screen.getByText(/has\s+no price of yours yet/)).toBeVisible();
   });
 
@@ -410,5 +424,50 @@ describe("Stock: the vendor's price per kilogram", () => {
     renderStock();
     const open = await screen.findByRole("list", { name: "Open batches" });
     expect(within(open).queryByText("example")).toBeNull();
+  });
+});
+
+/**
+ * The currency preference on screen.
+ *
+ * A vendor who chooses USD must see dollars everywhere, converted from the francs
+ * the API sent. The figure must change with the preference -- a dollar sign over an
+ * unchanged number would be a lie about the amount, which is the failure mode the
+ * brief calls out explicitly.
+ */
+describe("Stock: the display currency", () => {
+  it("shows dollars in USD, converted from the same franc figures", async () => {
+    const usd: CurrencySettings = { ...RWF_SETTINGS, currency: "USD" };
+    serve(stock({ batches: [{ ...agreed, effective_sale_price_rwf_per_kg: 1500, sale_price_source: "vendor" }] }), usd);
+    renderStock(usd);
+
+    const open = await screen.findByRole("list", { name: "Open batches" });
+    // 1 500 RWF per kg at 1 500 RWF/USD is one dollar. The price cell omits the unit
+    // (the column header carries it) and the value cell carries its own.
+    expect(within(open).getByText("1.00")).toBeVisible();
+    expect(within(open).getByText("US$ 10.97")).toBeVisible(); // 16 454.41 RWF / 1500
+  });
+
+  it("does not merely relabel the figure: the number changes with the currency", async () => {
+    serve(stock({ batches: [{ ...agreed, effective_sale_price_rwf_per_kg: 1500, sale_price_source: "vendor" }] }));
+    const rwf = renderStock();
+    const openRwf = await screen.findByRole("list", { name: "Open batches" });
+    expect(within(openRwf).getByText("1 500")).toBeVisible();
+    expect(within(openRwf).getByText("16 454 RWF")).toBeVisible();
+    rwf.unmount();
+
+    const usd: CurrencySettings = { ...RWF_SETTINGS, currency: "USD" };
+    serve(stock({ batches: [{ ...agreed, effective_sale_price_rwf_per_kg: 1500, sale_price_source: "vendor" }] }), usd);
+    renderStock(usd);
+    const openUsd = await screen.findByRole("list", { name: "Open batches" });
+    expect(within(openUsd).queryByText("16 454 RWF")).toBeNull();
+    expect(within(openUsd).getByText("US$ 10.97")).toBeVisible();
+  });
+
+  it("shows no dollars at all in RWF", async () => {
+    serve(stock());
+    renderStock();
+    const open = await screen.findByRole("list", { name: "Open batches" });
+    expect(open.textContent).not.toContain("US$");
   });
 });
