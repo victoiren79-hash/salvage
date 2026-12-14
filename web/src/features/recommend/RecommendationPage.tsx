@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router";
 import { ApiError, apiGet, apiPatch, apiPost } from "../../api/client";
 import type { Act, Batch, Recommendation, Stage, Strategy } from "../../api/types";
+import { BatchPhoto } from "../../components/BatchPhoto";
 import { ConditionNote } from "../../components/ConditionNote";
 import { OptionRow, WaitingCost } from "../../components/OptionCard";
 import { Button, TextAction } from "../../design/Button";
@@ -334,6 +335,19 @@ export function RecommendationPage() {
           <Icon name="arrow-left" size={15} />
           Stock
         </Link>
+
+        {/*
+          The batch's own photograph, on the screen where the vendor decides what to do
+          with it. It was never rendered here, so a vendor comparing "this crate" had
+          only the weight to go on.
+        */}
+        {batch.has_photo ? (
+          <BatchPhoto
+            batchId={batch.batch_id}
+            alt={`The batch of ${kg(batch.qty_kg)} you photographed`}
+            size="preview"
+          />
+        ) : null}
 
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-1">

@@ -166,8 +166,18 @@ export function TabShell() {
         which takes it out of this header's flow without needing a second copy of
         it. From `lg` up the navigation returns to static flow and joins this same
         row, so a desktop reads as one header: brand, sections, account.
+
+        **Why the translucent blur starts at `lg`.** A `backdrop-filter` (or
+        `filter`, or `transform`) on an ancestor makes that ancestor the containing
+        block for `position: fixed` descendants. With `backdrop-blur-sm` on the
+        header at every width, the phone's bottom tab bar was laid out against the
+        64px masthead instead of the viewport: it sat over the wordmark and the
+        account buttons, and a tap on "Sign out" landed on the "Impact" tab. On a
+        phone the header is therefore opaque and unfiltered, which is exactly what
+        keeps the fixed bar fixed. Desktop keeps the frosted look, where the bar is
+        static and cannot be affected.
       */}
-      <header className="sticky top-0 z-30 border-b border-rule bg-paper/95 backdrop-blur-sm">
+      <header className="sticky top-0 z-30 border-b border-rule bg-paper lg:bg-paper/95 lg:backdrop-blur-sm">
         <div className="mx-auto flex w-full max-w-[68rem] items-center gap-4 px-4 py-2.5 sm:px-6 lg:gap-7 lg:px-8 lg:py-0">
           <Link
             to="/scan"

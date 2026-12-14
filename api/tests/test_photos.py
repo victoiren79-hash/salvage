@@ -22,9 +22,11 @@ import base64
 import io
 
 import pytest
+from fastapi.testclient import TestClient
 from PIL import Image
 
 from app import thumbnails
+from app.main import create_app
 
 
 def jpeg(width: int = 1200, height: int = 900, colour=(190, 40, 30)) -> bytes:
@@ -237,3 +239,106 @@ class TestARefusedPhotoDoesNotLeaveAHalfTruth:
         response = fresh_vendor.post("/batches", json=confirmed_payload())
         assert response.status_code == 201
         assert response.json()["has_photo"] is False
+
+
+class TestThePhotographSurvivesTheWholeWorkflow:
+    """The exact sequence the brief asks for, against a real database file.
+
+    Photo -> confirm -> stock -> open the batch -> recommendation -> back to stock ->
+    refresh (a new request) -> sign out and in again. At each step the photograph must
+    still be attached to the same batch, fetched through the vendor-scoped endpoint.
+
+    A file-backed database is used on purpose: the point is SQLite persistence, and an
+    in-memory database would prove less. The app is built twice to model a refresh and
+    a re-login, so storage is what carries the photo, not a process's memory.
+    """
+
+    def _photo(self) -> str:
+        return data_url(jpeg(640, 480, (210, 60, 45)))
+
+    def test_it_survives_a_restart_sign_out_and_sign_in(self, tmp_path):
+        database = tmp_path / "salvage.db"
+        first_app = self._app(database)
+        first = self._stall(first_app)
+
+        # 1-3. Upload a photo, confirm the condition, add it to stock.
+        created = first.post(
+            "/batches",
+            json={
+                "stage_override": "fresh",
+                "qty_kg": 12,
+                "sale_price_rwf_per_kg": 1000,
+                "photo_thumb": self._photo(),
+            },
+        )
+        assert created.status_code == 201, created.text
+        batch_id = created.json()["batch_id"]
+        assert created.json()["has_photo"] is True
+
+        # 4. It appears in Stock with the flag set.
+        listing = first.get("/batches").json()
+        assert next(b for b in listing["batches"] if b["batch_id"] == batch_id)["has_photo"] is True
+
+        # 5. Opening the batch keeps it.
+        assert first.get(f"/batches/{batch_id}").json()["has_photo"] is True
+
+        # 6. So does the recommendation screen's read.
+        assert first.get(f"/batches/{batch_id}/recommendation").status_code == 200
+
+        # 7. The bytes are still served, unchanged.
+        original = first.get(f"/batches/{batch_id}/photo")
+        assert original.status_code == 200
+        assert original.headers["content-type"] == "image/jpeg"
+        assert len(original.content) > 200, "a real JPEG, not an empty body"
+
+        # 8-9. A refresh: a brand-new app on the same file, with the same token.
+        token = first.headers["Authorization"].split()[-1]
+        second_app = self._app(database)
+        refreshed = TestClient(second_app)
+        refreshed.headers.update({"Authorization": f"Bearer {token}"})
+        assert refreshed.get(f"/batches/{batch_id}").json()["has_photo"] is True
+        assert refreshed.get(f"/batches/{batch_id}/photo").content == original.content
+
+        # 10. Sign out -- which revokes -- then sign in again with the password.
+        assert refreshed.delete("/vendors/session").status_code == 204
+        assert refreshed.get(f"/batches/{batch_id}").status_code == 401, "signed out is signed out"
+
+        signed_in = refreshed.post(
+            "/vendors/session", json={"name": "Photo stall", "password": "test-password"}
+        )
+        assert signed_in.status_code == 200
+        again = TestClient(second_app)
+        again.headers.update({"Authorization": f"Bearer {signed_in.json()['token']}"})
+
+        # 11. The photo is attached to the same batch, after a sign-out and a fresh login.
+        final = again.get(f"/batches/{batch_id}")
+        assert final.status_code == 200
+        assert final.json()["has_photo"] is True
+        assert again.get(f"/batches/{batch_id}/photo").content == original.content
+
+    def test_the_bytes_are_the_servers_thumbnail_not_the_upload(self, tmp_path):
+        """What is stored is this server's bounded re-encode, and it is what comes back."""
+        app = self._app(tmp_path / "thumbs.db")
+        stall = self._stall(app)
+        upload = self._photo()
+        created = stall.post(
+            "/batches",
+            json={"stage_override": "fresh", "qty_kg": 5, "photo_thumb": upload},
+        )
+        served = stall.get(f"/batches/{created.json()['batch_id']}/photo").content
+        assert served != upload, "the upload is never stored verbatim"
+        with Image.open(io.BytesIO(served)) as image:
+            assert max(image.size) <= thumbnails.THUMB_EDGE
+
+    @staticmethod
+    def _app(database):
+        return create_app(database=database)
+
+    @staticmethod
+    def _stall(app) -> TestClient:
+        client = TestClient(app)
+        token = client.post(
+            "/vendors", json={"name": "Photo stall", "password": "test-password"}
+        ).json()["token"]
+        client.headers.update({"Authorization": f"Bearer {token}"})
+        return client

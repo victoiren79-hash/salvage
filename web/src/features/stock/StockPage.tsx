@@ -520,10 +520,13 @@ function BatchRow({ batch, onRemove }: { batch: ConfirmedBatch; onRemove: (batch
       {/* ── identity: stamp, then the batch described once ─────────────────── */}
       <div className="flex min-w-0 flex-col gap-1.5 md:contents">
         <div className="flex min-w-0 items-start gap-3 md:order-1">
+          {/*
+            The photograph is shown at every width, not only on desktop. It used to be
+            `hidden md:block`, so the phone -- the device a vendor carries -- never
+            showed it, and a correctly stored photo looked lost.
+          */}
           {batch.has_photo ? (
-            <span className="hidden md:block">
-              <BatchPhoto batchId={batch.batch_id} alt={`The batch of ${kg(batch.qty_kg)}`} />
-            </span>
+            <BatchPhoto batchId={batch.batch_id} alt={`The batch of ${kg(batch.qty_kg)}`} />
           ) : null}
 
           <div className="min-w-0">

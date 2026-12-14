@@ -78,6 +78,24 @@ describe("app shell", () => {
     expect(screen.getByText("Test stall")).toBeVisible();
     expect(screen.getByRole("button", { name: "Sign out" })).toBeVisible();
   });
+
+  it("does not put a filter on the masthead, which would trap the phone tab bar", () => {
+    /**
+     * A `backdrop-filter` on an ancestor makes it the containing block for
+     * `position: fixed` children. The phone tab bar *is* such a child, so a blurred
+     * header laid it out against the 64px masthead: the bar drew over the wordmark
+     * and the account buttons, and tapping "Sign out" hit "Impact" instead.
+     * jsdom does not lay anything out, so this pins the class that caused it rather
+     * than the geometry: a filter must be behind a `lg:` prefix, where the bar is
+     * static and a filter can no longer move it.
+     */
+    renderAt("/scan");
+    const header = document.querySelector("header");
+    expect(header).not.toBeNull();
+    const classes = (header?.className ?? "").split(/\s+/);
+    const filtering = classes.filter((name) => /(^|:)backdrop-blur/.test(name));
+    expect(filtering.every((name) => name.startsWith("lg:"))).toBe(true);
+  });
 });
 
 describe("without a session", () => {

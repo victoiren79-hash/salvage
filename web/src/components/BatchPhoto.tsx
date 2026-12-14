@@ -3,17 +3,46 @@
  *
  * The batch list says `has_photo`; the bytes come from a vendor-scoped endpoint that
  * needs the bearer token, so this fetches and wraps them rather than pointing an
- * `<img>` at the API. The object URL is revoked when the batch card goes away, so a
+ * `<img>` at the API. The object URL is revoked when the component goes away, so a
  * long session does not accumulate blobs.
  *
- * When there is no photo, nothing is rendered: an empty frame would suggest the app
- * lost one.
+ * **Why the photo is now visible at every width.** It used to be rendered `hidden
+ * md:block` in the stock list, so on the phone -- the device the vendor actually
+ * carries to the market -- a batch's photograph never appeared at all, even though the
+ * bytes had been stored correctly. A vendor who photographed a crate, added it to
+ * stock, and saw no picture had every reason to think the photo was lost. It is the
+ * recognition aid for "which crate is this", and the phone is where that question is
+ * asked.
+ *
+ * Three sizes, because the three places ask different questions:
+ *
+ * - `thumb` in the list: small, square, "which crate is this".
+ * - `preview` on the batch page: larger, "is this the one I meant".
+ * - `none` still renders nothing at all when there is no photo: an empty frame would
+ *   suggest the app lost one.
  */
 
 import { useEffect, useState } from "react";
 import { fetchPhotoUrl } from "../api/client";
 
-export function BatchPhoto({ batchId, alt }: { batchId: string; alt: string }) {
+type Size = "thumb" | "preview";
+
+const SIZE_CLASS: Record<Size, string> = {
+  thumb: "h-12 w-12 sm:h-16 sm:w-16",
+  preview: "h-24 w-24 sm:h-32 sm:w-32",
+};
+
+export function BatchPhoto({
+  batchId,
+  alt,
+  size = "thumb",
+  className = "",
+}: {
+  batchId: string;
+  alt: string;
+  size?: Size;
+  className?: string;
+}) {
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -41,17 +70,27 @@ export function BatchPhoto({ batchId, alt }: { batchId: string; alt: string }) {
   }, [batchId]);
 
   if (failed) {
-    // The record is intact; only the picture is unreadable. Say so quietly.
-    return <p className="text-xs text-ink-muted">The photo for this batch could not be loaded.</p>;
+    // The record is intact; only the picture is unreadable. Say so quietly, in words
+    // rather than an empty frame -- an empty frame suggests the batch is gone.
+    return (
+      <span className="text-[0.6875rem] leading-snug text-ink-3">
+        The photo for this batch could not be loaded.
+      </span>
+    );
   }
   if (!url) {
-    return <div aria-hidden="true" className="h-16 w-16 shrink-0 animate-pulse rounded-control bg-line" />;
+    return (
+      <span
+        aria-hidden="true"
+        className={`${SIZE_CLASS[size]} shrink-0 animate-pulse rounded-xs bg-sunk ${className}`}
+      />
+    );
   }
   return (
     <img
       src={url}
       alt={alt}
-      className="h-16 w-16 shrink-0 rounded-control object-cover"
+      className={`${SIZE_CLASS[size]} shrink-0 rounded-xs border border-rule object-cover ${className}`}
       loading="lazy"
     />
   );

@@ -471,3 +471,66 @@ describe("Stock: the display currency", () => {
     expect(open.textContent).not.toContain("US$");
   });
 });
+
+/**
+ * The stored photograph in the list.
+ *
+ * It was rendered `hidden md:block`, so at phone width -- the device a vendor carries
+ * -- a batch's photo never appeared even though the bytes were stored. A vendor who
+ * photographed a crate and saw no picture had every reason to think it was lost.
+ *
+ * jsdom has no layout engine, so "visible at phone width" is asserted structurally:
+ * the element is rendered, and nothing in its own class list hides it.
+ */
+describe("Stock: the batch photograph", () => {
+  beforeEach(() => {
+    // jsdom has no createObjectURL, so the fetched blob could never become an <img>.
+    Object.defineProperty(URL, "createObjectURL", {
+      configurable: true,
+      value: vi.fn(() => "blob:batch-photo"),
+    });
+    Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
+  });
+
+  function serveWithPhoto() {
+    fetchMock.mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/currency")) return reply(true, 200, RWF_SETTINGS);
+      if (url.endsWith("/photo")) {
+        return {
+          ok: true,
+          status: 200,
+          blob: async () => new Blob(["jpeg"], { type: "image/jpeg" }),
+          json: async () => ({}),
+        } as unknown as Response;
+      }
+      if (url.endsWith("/batches")) return reply(true, 200, stock({ batches: [{ ...agreed, has_photo: true }] }));
+      throw new Error(`unexpected request: ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+  }
+
+  it("renders the photograph, not only above the md breakpoint", async () => {
+    serveWithPhoto();
+    renderStock();
+
+    const photo = await screen.findByRole("img", { name: /The batch of 30 kg/ });
+    expect(photo).toBeVisible();
+    // Nothing on the image or a wrapper may hide it below a breakpoint.
+    const classes = `${photo.className} ${photo.parentElement?.className ?? ""}`;
+    expect(classes).not.toMatch(/\bhidden\b/);
+    expect(classes).not.toMatch(/\bmd:block\b/);
+  });
+
+  it("still keeps the photo after the list is refetched", async () => {
+    serveWithPhoto();
+    const view = renderStock();
+    await screen.findByRole("img", { name: /The batch of 30 kg/ });
+
+    // A refetch is what a return from the recommendation screen and a refresh do.
+    view.unmount();
+    serveWithPhoto();
+    renderStock();
+    expect(await screen.findByRole("img", { name: /The batch of 30 kg/ })).toBeVisible();
+  });
+});

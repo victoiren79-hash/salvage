@@ -474,3 +474,46 @@ describe("Recommendation: the price the advice is built on", () => {
     expect(within(sheet).getByText("Enter a price above 0.")).toBeVisible();
   });
 });
+
+/**
+ * The batch's photograph, on the screen where the vendor decides.
+ *
+ * It was never rendered here, so a vendor choosing between "sell at full price" and
+ * "discount" had only the weight to identify which crate the advice was about.
+ */
+describe("Recommendation: the batch photograph", () => {
+  beforeEach(() => {
+    Object.defineProperty(URL, "createObjectURL", {
+      configurable: true,
+      value: vi.fn(() => "blob:batch-photo"),
+    });
+    Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
+  });
+
+  it("shows the stored photo beside the batch it describes", async () => {
+    fetchMock.mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/recommendation")) return reply(true, 200, compost);
+      if (url.endsWith("/photo")) {
+        return {
+          ok: true,
+          status: 200,
+          blob: async () => new Blob(["jpeg"], { type: "image/jpeg" }),
+          json: async () => ({}),
+        } as unknown as Response;
+      }
+      return reply(true, 200, { ...overruled, has_photo: true });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderAt("b_002");
+
+    expect(await screen.findByRole("img", { name: /The batch of 8 kg you photographed/ })).toBeVisible();
+  });
+
+  it("renders nothing when the batch has no photo", async () => {
+    serve(overruled, compost);
+    renderAt("b_002");
+    await screen.findByRole("button", { name: "Do this" });
+    expect(screen.queryByRole("img")).toBeNull();
+  });
+});
