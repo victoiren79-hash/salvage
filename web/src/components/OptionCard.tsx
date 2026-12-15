@@ -100,33 +100,39 @@ export function OptionRow({
 }
 
 /**
- * What waiting costs, as three ruled values rather than three coloured bars.
+ * What waiting costs, as the second question on the decision page: today,
+ * tomorrow, and the difference.
  *
  * The old strip drew bars whose heights encoded the values and then printed the
  * same values beside them, so the bars added nothing while their three colours
- * competed with the status palette. A vendor needs the arithmetic — today, one
- * day, two days — and one sentence naming the loss.
+ * competed with the status palette. A vendor needs the arithmetic — today,
+ * tomorrow, in two days — and one sentence naming the loss. The heading is
+ * "What if you wait?" because that is the question being answered, not a
+ * description of the panel.
  */
 export function WaitingCost({
   today,
   wait1d,
   wait2d,
+  tomorrowChange,
 }: {
   today: number;
   wait1d: number;
   wait2d: number;
+  /** The move that becomes best tomorrow, when it is not today's. */
+  tomorrowChange?: string | null;
 }) {
   const money = useMoney();
   const loss = Math.max(0, today - wait1d);
   const rows = [
     { label: "Today", value: today, current: true },
-    { label: "Wait one day", value: wait1d, current: false },
-    { label: "Wait two days", value: wait2d, current: false },
+    { label: "Tomorrow", value: wait1d, current: false },
+    { label: "In two days", value: wait2d, current: false },
   ];
   return (
     <section aria-labelledby="waiting-heading" className="flex flex-col gap-2">
       <h2 id="waiting-heading" className="eyebrow border-b border-rule pb-2 text-ink-2">
-        What waiting costs
+        What if you wait?
       </h2>
       <ul className="divide-y divide-rule">
         {rows.map((row) => (
@@ -149,9 +155,14 @@ export function WaitingCost({
         </p>
       ) : (
         <p className="text-[0.8125rem] leading-relaxed text-ink-2">
-          Waiting does not change the best move for this batch.
+          Waiting a day does not lower what this batch is expected to bring.
         </p>
       )}
+      {tomorrowChange ? (
+        <p className="text-[0.8125rem] leading-relaxed text-ink-2">
+          Tomorrow the best move would be {tomorrowChange}.
+        </p>
+      ) : null}
     </section>
   );
 }

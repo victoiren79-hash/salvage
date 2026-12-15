@@ -36,6 +36,75 @@ const STRATEGY_GLYPH: Record<Strategy, IconName> = {
   compost: "compost",
 };
 
+/**
+ * What the recommended figure *is*, in the vendor's words.
+ *
+ * The engine returns `net_value`, which is expected revenue minus costs. Calling it
+ * "expected back" for a discount is accurate; calling the compost credit "expected
+ * back" is not, because composting is the disposal fee it avoids, not money coming
+ * in. This names the money instead of repeating one phrase over every strategy.
+ */
+function valueLabel(strategy: Strategy): string {
+  if (strategy === "compost") return "Saved in disposal fees";
+  if (strategy === "processor" || strategy === "feed") return "Expected back after transport";
+  return "Expected revenue";
+}
+
+/** The label of whichever option the engine names, so a strategy never leaks raw. */
+function optionLabel(options: { strategy: Strategy; label: string }[], strategy: Strategy): string {
+  return options.find((option) => option.strategy === strategy)?.label ?? "a discount";
+}
+
+/**
+ * The engine's explanation, without repeating the safety line shown above it.
+ *
+ * When nothing is suitable for food or feed, the engine's own sentence opens with
+ * exactly "Not suitable for food or feed." -- the same words the prominent callout
+ * carries. Printing both put one sentence directly under its own copy. The words are
+ * not changed: they are shown once, in the louder of the two places. Everything after
+ * that opening, including the disposal figure, is the engine's text verbatim.
+ */
+function withoutDuplicatedSafety(explanation: string, severeOnly: boolean): string {
+  const opener = "Not suitable for food or feed. ";
+  if (severeOnly && explanation.startsWith(opener)) return explanation.slice(opener.length);
+  return explanation;
+}
+
+/**
+ * One sentence saying what the vendor would actually do to earn the best option.
+ *
+ * This is the "your next step" line. It stays a sentence about the stall's world --
+ * load the crate, take it to the buyer, spread it on the compost -- rather than a
+ * restatement of the option's name, and it never promises anything the app can
+ * verify, because the app records the choice and not the sale.
+ *
+ * A discounted price is the vendor's own price less the percentage, computed from
+ * the same figure the engine was given; it is not a separately invented number.
+ */
+function nextStep(strategy: Strategy, price: number | null | undefined): string {
+  const withDiscount = (percent: number) => {
+    if (price === null || price === undefined) return "the discounted price";
+    const reduced = Math.round(price * (1 - percent / 100));
+    return `${reduced.toLocaleString("en-US").replaceAll(",", " ")} RWF/kg`;
+  };
+  switch (strategy) {
+    case "full_price":
+      return "Sell this batch at your full price today, before it softens further.";
+    case "discount_10":
+      return `Mark this batch down 10% and sell it today, at ${withDiscount(10)}.`;
+    case "discount_20":
+      return `Mark this batch down 20% and sell it today, at ${withDiscount(20)}.`;
+    case "discount_30":
+      return `Mark this batch down 30% and sell it today, at ${withDiscount(30)}.`;
+    case "processor":
+      return "Take this batch to the processor, who pays their price per kg after inspecting it at pickup.";
+    case "feed":
+      return "Take this batch to the animal-feed buyer, who pays a flat price per kg.";
+    case "compost":
+      return "Compost this batch. It is not suitable for food or feed, and composting avoids the disposal fee.";
+  }
+}
+
 export function RecommendationPage() {
   const money = useMoney();
   const { batchId = "" } = useParams();
@@ -390,10 +459,11 @@ export function RecommendationPage() {
         {/* ── left: the decision and its alternatives ──────────────────────── */}
         <div className="flex flex-col gap-6">
           {/*
-            The recommendation is the page. It is not a coloured banner: it is the
-            beginning of the reading order, set in the largest type on the screen,
-            with the figure directly under it and the reason under that. The green
-            rule to its left is the only decoration, and it marks the answer.
+            The recommendation is the page, and it now answers the vendor's own
+            question in their words -- "your best option" -- before it shows any of
+            the engine's working. It is not a coloured banner: it begins the reading
+            order, set in the largest type on the screen, with the figure under it
+            and the reason under that.
           */}
           <section
             aria-labelledby="top-heading"
@@ -401,48 +471,49 @@ export function RecommendationPage() {
           >
             <p id="top-heading" className="eyebrow flex items-center gap-1.5 text-brand">
               <Icon name={STRATEGY_GLYPH[rec.top.strategy]} size={13} />
-              {severeOnly ? "The only move left" : "Recommended"}
+              Your best option
             </p>
 
             <p className="text-xl mt-1.5 font-display leading-tight -tracking-[0.01em] font-semibold text-ink">
               {rec.top.label}
             </p>
 
-            <div className="mt-2.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+            <div className="mt-4 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
               <Figure size="xl" tone="brand">
                 {money(rec.top.net_value)}
               </Figure>
               <span className="text-[0.8125rem] text-ink-3">
-                expected back for {kg(batch.qty_kg)}
+                {valueLabel(rec.top.strategy)} for {kg(batch.qty_kg)}
               </span>
             </div>
 
+            {/*
+              The safety callout, when nothing may be sold as food or feed.
+
+              It used to sit below the engine's explanation, which opens with the
+              same sentence, so the vendor read "Not suitable for food or feed" twice
+              in a row. Here it is the first thing after the money, and the
+              explanation loses only that duplicated opening -- the engine's reasoning
+              and its disposal figure are still shown in full.
+            */}
+            {severeOnly ? (
+              <div className="mt-3.5 flex items-start gap-2.5 rounded-xs border border-brick/35 bg-brick-tint/60 px-3.5 py-3">
+                <Icon name="alert" size={16} className="mt-[2px] shrink-0 text-brick-ink" />
+                <p className="text-[0.875rem] font-semibold text-ink">
+                  Not suitable for food or feed.
+                </p>
+              </div>
+            ) : null}
+
             <p className="mt-3 max-w-[54ch] text-[0.9375rem] leading-relaxed text-ink-2">
-              {rec.explanation}
+              {withoutDuplicatedSafety(rec.explanation, severeOnly)}
             </p>
 
-            <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
-              <Button
-                variant="primary"
-                size="lg"
-                iconAfter="arrow-right"
-                onClick={() => {
-                  setActError(null);
-                  setPendingChoice({
-                    strategy: rec.top.strategy,
-                    label: rec.top.label,
-                    value: rec.top.net_value,
-                  });
-                }}
-              >
-                Do this
-              </Button>
-              {adjusted ? (
-                <span className="text-[0.75rem] leading-snug text-amber-ink">
-                  At your changed assumptions below
-                </span>
-              ) : null}
-            </div>
+            {adjusted ? (
+              <p className="mt-3 text-[0.75rem] leading-snug text-amber-ink">
+                At your changed assumptions, further down.
+              </p>
+            ) : null}
           </section>
 
           {actError ? (
@@ -455,16 +526,26 @@ export function RecommendationPage() {
             </div>
           ) : null}
 
-          {severeOnly ? (
-            <div className="flex items-start gap-2.5 rounded-xs border border-brick/35 bg-brick-tint/60 px-3.5 py-3">
-              <Icon name="alert" size={16} className="mt-[2px] shrink-0 text-brick-ink" />
-              <p className="text-[0.875rem] font-semibold text-ink">
-                Not suitable for food or feed.
-              </p>
-            </div>
-          ) : null}
+          {/*
+            The second question a vendor asks: what happens if I do nothing today?
+            It used to sit in a side rail, below the fold on a phone. It belongs in
+            the reading order, between "what should I do" and "what else could I do".
+          */}
+          <div className="border-t border-rule pt-4">
+            <WaitingCost
+              today={rec.cost_of_waiting.today}
+              wait1d={rec.cost_of_waiting.wait_1d}
+              wait2d={rec.cost_of_waiting.wait_2d}
+              tomorrowChange={
+                rec.cost_of_waiting.best_strategy &&
+                rec.cost_of_waiting.best_strategy.wait_1d !== rec.top.strategy
+                  ? optionLabel(rec.options, rec.cost_of_waiting.best_strategy.wait_1d).toLowerCase()
+                  : null
+              }
+            />
+          </div>
 
-          {/* ── alternatives ─────────────────────────────────────────────── */}
+          {/* ── other options, each with what it would bring ──────────────── */}
           {others.length > 0 ? (
             <section aria-labelledby="others-heading" className="flex flex-col gap-1">
               <SectionHead id="others-heading">Other options</SectionHead>
@@ -492,111 +573,154 @@ export function RecommendationPage() {
             </section>
           ) : null}
 
-          {/* ── why this one: the reasoning, in the engine's own words ───── */}
-          <div className="flex flex-col gap-4">
-            {rec.breakeven ? (
-              <Note tone="brand">
-                <span className="not-italic">
-                  <span className="mr-1.5 font-sans text-[0.75rem] font-semibold tracking-[0.04em] uppercase text-ink-3">
-                    The point where it flips
-                  </span>
-                  {rec.breakeven.sentence}
-                </span>
-              </Note>
-            ) : null}
+          {/*
+            The one thing to do next. It used to be a button tucked under the
+            headline; now it is its own named step, with a sentence saying what the
+            action means at the stall (sell at your price, take it to the
+            processor, and so on) before the button that records it.
+          */}
+          <section aria-labelledby="next-heading" className="flex flex-col gap-3 border-t border-rule pt-4">
+            <SectionHead id="next-heading">Your next step</SectionHead>
+            <p className="text-[0.9375rem] leading-relaxed text-ink-2">
+              {nextStep(rec.top.strategy, rec.sale_price?.per_kg)}
+            </p>
+            <Button
+              variant="primary"
+              size="lg"
+              iconAfter="arrow-right"
+              onClick={() => {
+                setActError(null);
+                setPendingChoice({
+                  strategy: rec.top.strategy,
+                  label: rec.top.label,
+                  value: rec.top.net_value,
+                });
+              }}
+            >
+              Do this
+            </Button>
+            <p className="text-[0.75rem] leading-relaxed text-ink-3">
+              This records the action and what it is expected to bring. It does not record a sale.
+            </p>
+          </section>
 
-            {/*
-              The what-if controls are *part of the decision*, not a display detail:
-              the screen refetches the recommendation at the values chosen here and
-              sends them with the action. They therefore sit inside a labelled
-              group that says so, rather than looking like a settings panel.
-            */}
-            {!severeOnly ? (
-              <section
-                aria-labelledby="whatif-heading"
-                className="flex flex-col gap-4 rounded-sm border border-rule bg-surface px-4 py-3.5"
-              >
-                <div className="flex items-baseline justify-between gap-3">
-                  <h2 id="whatif-heading" className="eyebrow text-ink-2">
-                    What if the numbers change?
-                  </h2>
-                  {adjusted ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setProcessorPrice(null);
-                        setBoost(1);
-                      }}
-                      className="text-[0.75rem] font-medium text-brand underline decoration-rule-strong underline-offset-4 hover:decoration-brand"
-                    >
-                      Reset
-                    </button>
-                  ) : null}
-                </div>
+          {/*
+            The engine's working, kept but folded away.
 
-                <label className="flex flex-col gap-2">
-                  <span className="flex items-baseline justify-between gap-2">
-                    <span className="text-[0.8125rem] text-ink-2">Processor price per kg</span>
-                    <span className="tabular text-[0.875rem] font-semibold text-ink">
-                      {money(processorPrice ?? currentProcessorPrice)}/kg
+            The breakeven, the what-if sliders and the assumption table are all
+            real, and a vendor who wants to check the arithmetic should be able to.
+            None of them is needed to answer "what should I do", so they live behind
+            one expandable instead of in the reading order.
+          */}
+          <details className="group border-t border-rule pt-3">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-[0.8125rem] font-medium text-ink-2">
+              How this was worked out
+              <Icon
+                name="chevron-down"
+                size={15}
+                className="shrink-0 text-ink-3 transition-transform group-open:rotate-180"
+              />
+            </summary>
+
+            <div className="flex flex-col gap-4 pt-3">
+              {rec.breakeven ? (
+                <Note tone="brand">
+                  <span className="not-italic">
+                    <span className="mr-1.5 font-sans text-[0.75rem] font-semibold tracking-[0.04em] uppercase text-ink-3">
+                      The point where it flips
                     </span>
+                    {rec.breakeven.sentence}
                   </span>
-                  <input
-                    type="range"
-                    min={100}
-                    max={1500}
-                    step={10}
-                    value={processorPrice ?? currentProcessorPrice}
-                    onChange={(event) => setProcessorPrice(Number(event.target.value))}
-                    aria-label="Processor price in RWF per kilogram"
-                    className="w-full accent-brand"
-                  />
-                  <span className="flex justify-between text-[0.6875rem] text-ink-3 tabular">
-                    <span>100</span>
-                    <span>1 500</span>
-                  </span>
-                </label>
+                </Note>
+              ) : null}
 
-                <label className="flex flex-col gap-2">
-                  <span className="flex items-baseline justify-between gap-2">
-                    <span className="text-[0.8125rem] text-ink-2">How easily discounts sell</span>
-                    <span className="tabular text-[0.875rem] font-semibold text-ink">
-                      {boost.toFixed(2)}×
+              {/*
+                The what-if controls are *part of the decision*, not a display detail:
+                the screen refetches the recommendation at the values chosen here and
+                sends them with the action. They sit inside a labelled group that says
+                so, rather than looking like a settings panel.
+              */}
+              {!severeOnly ? (
+                <section
+                  aria-labelledby="whatif-heading"
+                  className="flex flex-col gap-4 rounded-sm border border-rule bg-surface px-4 py-3.5"
+                >
+                  <div className="flex items-baseline justify-between gap-3">
+                    <h2 id="whatif-heading" className="eyebrow text-ink-2">
+                      What if the numbers change?
+                    </h2>
+                    {adjusted ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProcessorPrice(null);
+                          setBoost(1);
+                        }}
+                        className="text-[0.75rem] font-medium text-brand underline decoration-rule-strong underline-offset-4 hover:decoration-brand"
+                      >
+                        Reset
+                      </button>
+                    ) : null}
+                  </div>
+
+                  <label className="flex flex-col gap-2">
+                    <span className="flex items-baseline justify-between gap-2">
+                      <span className="text-[0.8125rem] text-ink-2">Processor price per kg</span>
+                      <span className="tabular text-[0.875rem] font-semibold text-ink">
+                        {money(processorPrice ?? currentProcessorPrice)}/kg
+                      </span>
                     </span>
-                  </span>
-                  <input
-                    type="range"
-                    min={0.5}
-                    max={1.5}
-                    step={0.05}
-                    value={boost}
-                    onChange={(event) => setBoost(Number(event.target.value))}
-                    aria-label="Multiplier on how easily discounted produce sells"
-                    className="w-full accent-brand"
-                  />
-                  <span className="flex justify-between text-[0.6875rem] text-ink-3 tabular">
-                    <span>0.50×</span>
-                    <span>1.50×</span>
-                  </span>
-                </label>
+                    <input
+                      type="range"
+                      min={100}
+                      max={1500}
+                      step={10}
+                      value={processorPrice ?? currentProcessorPrice}
+                      onChange={(event) => setProcessorPrice(Number(event.target.value))}
+                      aria-label="Processor price in RWF per kilogram"
+                      className="w-full accent-brand"
+                    />
+                    <span className="flex justify-between text-[0.6875rem] text-ink-3 tabular">
+                      <span>100</span>
+                      <span>1 500</span>
+                    </span>
+                  </label>
 
-                <p className="text-[0.75rem] leading-relaxed text-ink-3">
-                  The recommendation above is recalculated at these values, and they are
-                  recorded with the action so the ledger keeps the figure you saw.
-                </p>
-              </section>
-            ) : null}
-          </div>
+                  <label className="flex flex-col gap-2">
+                    <span className="flex items-baseline justify-between gap-2">
+                      <span className="text-[0.8125rem] text-ink-2">How easily discounts sell</span>
+                      <span className="tabular text-[0.875rem] font-semibold text-ink">
+                        {boost.toFixed(2)}×
+                      </span>
+                    </span>
+                    <input
+                      type="range"
+                      min={0.5}
+                      max={1.5}
+                      step={0.05}
+                      value={boost}
+                      onChange={(event) => setBoost(Number(event.target.value))}
+                      aria-label="Multiplier on how easily discounted produce sells"
+                      className="w-full accent-brand"
+                    />
+                    <span className="flex justify-between text-[0.6875rem] text-ink-3 tabular">
+                      <span>0.50×</span>
+                      <span>1.50×</span>
+                    </span>
+                  </label>
+
+                  <p className="text-[0.75rem] leading-relaxed text-ink-3">
+                    The recommendation above is recalculated at these values, and they are
+                    recorded with the action so the ledger keeps the figure you saw.
+                  </p>
+                </section>
+              ) : null}
+            </div>
+          </details>
         </div>
 
         {/* ── right: the supporting figures, as a rail ─────────────────────── */}
         <aside className="flex flex-col gap-5 lg:sticky lg:top-24">
-          <WaitingCost
-            today={rec.cost_of_waiting.today}
-            wait1d={rec.cost_of_waiting.wait_1d}
-            wait2d={rec.cost_of_waiting.wait_2d}
-          />
-
           <section aria-labelledby="basis-heading" className="flex flex-col gap-2">
             <SectionHead id="basis-heading">This batch</SectionHead>
             <dl className="flex flex-col gap-1.5 text-[0.8125rem]">

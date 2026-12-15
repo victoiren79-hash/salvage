@@ -475,6 +475,124 @@ describe("Recommendation: the price the advice is built on", () => {
   });
 });
 
+describe("Recommendation: the four questions, in order", () => {
+  /**
+   * The brief asks for a screen a vendor can read without technical knowledge:
+   * YOUR BEST OPTION, WHAT IF YOU WAIT?, OTHER OPTIONS, YOUR NEXT STEP, with the
+   * engine's working kept but folded away.
+   *
+   * These assertions are about order and wording, never about the figures. The
+   * numbers come from the stubbed API payload exactly as the engine sent them; the
+   * page must not recompute or flatter them.
+   */
+  function headings(): string[] {
+    // The page is rendered on its own here, without the shell's <main>, so the whole
+    // document is the scope.
+    return Array.from(document.querySelectorAll("h1, h2, p.eyebrow")).map(
+      (element) => (element.textContent ?? "").trim(),
+    );
+  }
+
+  it("leads with the best option and its money, in that order", async () => {
+    serve(overruled, compost);
+    renderAt("b_002");
+    await screen.findByRole("button", { name: "Do this" });
+
+    const text = document.body.textContent ?? "";
+    expect(text.indexOf("Your best option")).toBeGreaterThan(-1);
+    expect(text.indexOf("Your best option")).toBeLessThan(text.indexOf("Compost"));
+    // The figure the engine returned is shown, not a figure derived on screen.
+    // It appears twice -- the headline and the option row -- which is the point:
+    // the alternative carries the same engine number, not a restatement.
+    expect(screen.getAllByText("400 RWF").length).toBeGreaterThan(0);
+    expect(screen.getByText("Saved in disposal fees for 8 kg")).toBeVisible();
+  });
+
+  it("answers what waiting costs before it offers the alternatives", async () => {
+    serve(softBatch, softRec);
+    renderAt("b_002");
+    await screen.findByRole("button", { name: "Do this" });
+
+    const order = headings();
+    expect(order).toEqual(
+      expect.arrayContaining(["Your best option", "What if you wait?", "Other options", "Your next step"]),
+    );
+    expect(order.indexOf("What if you wait?")).toBeLessThan(order.indexOf("Other options"));
+    expect(order.indexOf("Other options")).toBeLessThan(order.indexOf("Your next step"));
+
+    // Today, tomorrow, the difference: the three figures and the sentence naming it.
+    expect(screen.getByText("Today")).toBeVisible();
+    expect(screen.getByText("Tomorrow")).toBeVisible();
+    expect(screen.getByText("In two days")).toBeVisible();
+    expect(screen.getByText(/Waiting one day costs about/)).toBeVisible();
+  });
+
+  it("names the move that becomes better if the vendor waits", async () => {
+    // softRec's cost_of_waiting says tomorrow's best move is discount_20, not today's.
+    serve(softBatch, softRec);
+    renderAt("b_002");
+    await screen.findByRole("button", { name: "Do this" });
+    expect(screen.getByText("Tomorrow the best move would be discount 20% and sell.")).toBeVisible();
+  });
+
+  it("states one next step and what it means at the stall", async () => {
+    serve(softBatch, softRec);
+    renderAt("b_002");
+    await screen.findByRole("button", { name: "Do this" });
+
+    const next = screen.getByRole("heading", { name: "Your next step" }).closest("section") as HTMLElement;
+    expect(
+      within(next).getByText(/Take this batch to the processor/),
+    ).toBeVisible();
+    expect(within(next).getByRole("button", { name: "Do this" })).toBeVisible();
+    expect(within(next).getByText(/does not record a sale/i)).toBeVisible();
+  });
+
+  it("keeps the engine's working behind one closed expandable", async () => {
+    serve(softBatch, softRec);
+    renderAt("b_002");
+    await screen.findByRole("button", { name: "Do this" });
+
+    const workedOut = screen.getByText("How this was worked out").closest("details") as HTMLDetailsElement;
+    expect(workedOut).not.toBeNull();
+    // Closed by default: the vendor does not have to read the arithmetic.
+    expect(workedOut.open).toBe(false);
+    // But everything is still there, including the controls that change the decision.
+    // A closed <details> is not rendered as visible, so presence is asserted instead,
+    // and the sentence is matched loosely because it is split across spans.
+    expect(within(workedOut).getByText(/stays best unless/)).toBeInTheDocument();
+    expect(within(workedOut).getByLabelText(/Processor price/i)).toBeInTheDocument();
+  });
+
+  it("says the only move left when nothing else is allowed, without inventing options", async () => {
+    const onlyCompost: Recommendation = {
+      ...compost,
+      top: { ...compost.top, strategy: "compost" },
+      options: [
+        { strategy: "compost", label: "Compost", net_value: 400, allowed: true, reason: null, buyer_id: "compost_example" },
+        {
+          strategy: "full_price",
+          label: "Sell at full price",
+          net_value: 0,
+          allowed: false,
+          reason: "Not suitable for food or feed.",
+          buyer_id: null,
+        },
+      ],
+    };
+    serve(overruled, onlyCompost);
+    renderAt("b_002");
+    await screen.findByRole("button", { name: "Do this" });
+
+    // One real option: the screen still names the move and its money, and the
+    // banner plus the single refused row are the only two mentions -- no duplicate
+    // "only move left" banner on top of them.
+    expect(screen.getByText("Your best option")).toBeVisible();
+    expect(screen.getAllByText("Not suitable for food or feed.")).toHaveLength(2);
+    expect(screen.getAllByText("400 RWF").length).toBeGreaterThan(0);
+  });
+});
+
 /**
  * The batch's photograph, on the screen where the vendor decides.
  *
