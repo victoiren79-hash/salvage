@@ -762,6 +762,13 @@ class RateOut(BaseModel):
     rwf_per_usd: float
     retrieved_at: str = Field(description="When the published rate was retrieved.")
     provider: str = Field(default="", description="Who published the rate.")
+    source: str = Field(
+        default="",
+        description=(
+            "Where the rate was published and when it was retrieved, so a converted figure "
+            "can always be traced back to the figure it came from."
+        ),
+    )
 
 
 class CurrencyOut(BaseModel):

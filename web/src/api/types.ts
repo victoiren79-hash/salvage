@@ -236,7 +236,7 @@ export interface CurrencySettings {
   currency: Currency;
   unit_of_record: "RWF";
   supported: Currency[];
-  rate: { rwf_per_usd: number; retrieved_at: string; provider: string };
+  rate: { rwf_per_usd: number; retrieved_at: string; provider: string; source?: string };
   policy: string;
 }
 

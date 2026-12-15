@@ -151,6 +151,7 @@ def get_currency(request: Request, vendor: Vendor = Depends(current_vendor)) -> 
             rwf_per_usd=rate.rwf_per_usd,
             retrieved_at=rate.retrieved_at,
             provider=rate.provider,
+            source=rate.source,
         ),
         policy=POLICY,
     )

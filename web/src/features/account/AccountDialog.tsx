@@ -136,7 +136,9 @@ export function AccountDialog({
             {currency === "USD" && rate
               ? `Amounts are shown in dollars at ${rate.rwf_per_usd.toLocaleString("en-GB", {
                   maximumFractionDigits: 2,
-                })} RWF per US$, published ${formatDate(rate.retrieved_at)}. Your records stay in Rwandan francs.`
+                })} RWF per US$, published ${formatDate(rate.retrieved_at)}${
+                  rate.provider ? ` by ${rate.provider}` : ""
+                }. Your records stay in Rwandan francs.`
               : "Amounts are shown in Rwandan francs, the currency every calculation uses."}
           </p>
         </div>

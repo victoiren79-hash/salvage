@@ -1192,6 +1192,12 @@
           "rwf_per_usd": {
             "title": "Rwf Per Usd",
             "type": "number"
+          },
+          "source": {
+            "default": "",
+            "description": "Where the rate was published and when it was retrieved, so a converted figure can always be traced back to the figure it came from.",
+            "title": "Source",
+            "type": "string"
           }
         },
         "required": [
