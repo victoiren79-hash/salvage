@@ -119,6 +119,18 @@
             ],
             "title": "Label"
           },
+          "loss_if_wait_1d_rwf": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What waiting one more day was expected to cost on this batch when the action was recorded. Frozen with the action, like the weight and the price. Null only for actions recorded before schema v7.",
+            "title": "Loss If Wait 1D Rwf"
+          },
           "net_value": {
             "anyOf": [
               {
@@ -989,9 +1001,27 @@
             "title": "Actions Without Recorded Quantity",
             "type": "integer"
           },
+          "actions_without_recorded_waiting_loss": {
+            "default": 0,
+            "description": "Actions recorded before the waiting cost was stored (schema v7). Counted separately rather than guessed from today's batch.",
+            "title": "Actions Without Recorded Waiting Loss",
+            "type": "integer"
+          },
           "batches_handled": {
             "title": "Batches Handled",
             "type": "integer"
+          },
+          "estimated_value_lost_waiting_rwf": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The sum of what one more day of waiting was expected to cost on each batch at the moment the vendor acted. Read from the stored actions, not recomputed: the batches are handled now and may have been corrected since. Null when no action recorded this figure (all actions predate schema v7).",
+            "title": "Estimated Value Lost Waiting Rwf"
           },
           "expected_recovered_rwf": {
             "anyOf": [

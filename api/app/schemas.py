@@ -456,6 +456,14 @@ class ActOut(BaseModel):
             "old record. Null only for actions recorded before schema v5."
         ),
     )
+    loss_if_wait_1d_rwf: float | None = Field(
+        default=None,
+        description=(
+            "What waiting one more day was expected to cost on this batch when the action "
+            "was recorded. Frozen with the action, like the weight and the price. Null only "
+            "for actions recorded before schema v7."
+        ),
+    )
     handled_at: datetime
     assumptions_used: dict[str, float | int | str | None] = Field(
         default_factory=dict,
@@ -536,6 +544,22 @@ class ImpactTotals(BaseModel):
             "Actions recorded before their quantity was stored (schema v3). They are counted "
             "here rather than added to `kg_handled` from today's weight, which is not what "
             "they were valued at."
+        ),
+    )
+    estimated_value_lost_waiting_rwf: float | None = Field(
+        default=None,
+        description=(
+            "The sum of what one more day of waiting was expected to cost on each batch at "
+            "the moment the vendor acted. Read from the stored actions, not recomputed: the "
+            "batches are handled now and may have been corrected since. Null when no action "
+            "recorded this figure (all actions predate schema v7)."
+        ),
+    )
+    actions_without_recorded_waiting_loss: int = Field(
+        default=0,
+        description=(
+            "Actions recorded before the waiting cost was stored (schema v7). Counted "
+            "separately rather than guessed from today's batch."
         ),
     )
 

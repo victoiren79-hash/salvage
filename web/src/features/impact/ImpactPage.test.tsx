@@ -124,9 +124,40 @@ async function renderImpact(served: Served = {}) {
       <ImpactPage />
     </QueryClientProvider>,
   );
-  // Settle on the last card's heading, which every version of the screen has, so a
-  // failure comes from a test's own assertion and not from this helper.
-  await screen.findByRole("heading", { level: 2, name: /This session/ });
+  // Settle on whichever outcome the server produced: the stall's own record, or the
+  // error that replaces it when the ledger cannot be read. The test's own assertion
+  // decides which one is correct; this only waits for the fetch to land.
+  await screen.findByText((_, element) => {
+    if (!element) return false;
+    const own = element.textContent ?? "";
+    return (
+      (element.tagName === "H2" && /This session/.test(own)) ||
+      (element.getAttribute("role") === "alert" && /did not load|did not answer/i.test(own))
+    );
+  });
+  return view;
+}
+
+/**
+ * Open the simulation benchmark and return it.
+ *
+ * The benchmark is a closed `<details>`: the vendor's own record is the page, and
+ * the simulation of an earlier design is context they can ask for. jsdom reports
+ * nothing inside a closed `<details>` as visible, so a test about the simulation
+ * opens it first -- exactly as a reader would.
+ */
+function openBenchmark(): HTMLElement {
+  const summary = screen.getByText(/^Simulation benchmark:/);
+  const details = summary.closest("details") as HTMLDetailsElement;
+  expect(details).not.toBeNull();
+  details.open = true;
+  return details;
+}
+
+/** The page with its benchmark showing: what every figure test needs. */
+async function renderWithBenchmark(served: Served = {}) {
+  const view = await renderImpact(served);
+  openBenchmark();
   return view;
 }
 
@@ -160,14 +191,14 @@ afterEach(() => {
 
 describe("Impact screen: what the labels claim", () => {
   it("says the arms share stock but not random draws", async () => {
-    await renderImpact();
+    await renderWithBenchmark();
     expect(screen.queryByText(/same random draws/i)).toBeNull();
     expect(screen.getByText(/same arriving stock/i)).toBeVisible();
     expect(screen.getByText(/each arm draws its own/i)).toBeVisible();
   });
 
   it("calls the money figure income and says what it includes", async () => {
-    await renderImpact();
+    await renderWithBenchmark();
     expect(
       screen.getByRole("heading", { level: 2, name: `Simulated income per vendor over ${days} days` }),
     ).toBeVisible();
@@ -177,7 +208,7 @@ describe("Impact screen: what the labels claim", () => {
   });
 
   it("never calls a run a week: a run is one vendor for the whole timeline", async () => {
-    const { container } = await renderImpact({ impact: twoActions });
+    const { container } = await renderWithBenchmark({ impact: twoActions });
     await screen.findByText(rwf(LEDGER_TOTAL)); // the ledger total: printed by every version of the screen
     expect(container.textContent).not.toMatch(/week/i);
   });
@@ -186,14 +217,14 @@ describe("Impact screen: what the labels claim", () => {
     // The simulated arm can route a batch to compost, whose value in the run is the
     // disposal fee avoided. A caption that lists only stall and bulk sales would
     // describe a smaller quantity than the bars are drawn from.
-    await renderImpact();
+    await renderWithBenchmark();
     expect(screen.getByText(/stall sales, plus a bulk sale on the day it happens/i)).toBeVisible();
     expect(screen.getByText(/for compost the disposal fee it avoids/i)).toBeVisible();
     expect(screen.queryByText(/stall sales plus bulk sales\.$/i)).toBeNull();
   });
 
   it("gives every sensitivity cell its own factor, because the rows sweep different values", async () => {
-    await renderImpact();
+    await renderWithBenchmark();
     const table = sensitivityTable();
     const headers = within(table)
       .getAllByRole("columnheader")
@@ -216,7 +247,7 @@ describe("Impact screen: what the labels claim", () => {
   });
 
   it("reads a loss as a loss in the cell tooltips", async () => {
-    await renderImpact();
+    await renderWithBenchmark();
     const table = sensitivityTable();
     const loss = sensitivity.rows.find((row) => row.gain_pct < 0);
     const best = sensitivity.rows.find((row) => row.gain_pct === Math.max(...sensitivity.rows.map((r) => r.gain_pct)));
@@ -240,14 +271,14 @@ describe("Impact screen: what the labels claim", () => {
     // itself (sim/sim/scenarios.py), not just hidden here, so the check is twofold:
     // the committed file does not carry it, and the screen prints the share once.
     expect("at_risk_recovered_pct" in summary).toBe(false);
-    const { container } = await renderImpact();
+    const { container } = await renderWithBenchmark();
     expect(screen.queryByText(/at-risk/i)).toBeNull();
     expect(screen.getAllByText(pct(summary.gain_vs_baseline.binned_reduction_pct.mean, 1))).toHaveLength(1);
     void container;
   });
 
   it("does not present the first run as a representative one", async () => {
-    await renderImpact();
+    await renderWithBenchmark();
     expect(screen.queryByText(/representative/i)).toBeNull();
     expect(screen.getByRole("heading", { level: 2, name: "One run, day by day" })).toBeVisible();
     expect(screen.getByText(/shows one run, not an average/i)).toBeVisible();
@@ -259,7 +290,7 @@ describe("Impact screen: what the labels claim", () => {
   });
 
   it("labels the session ledger as engine estimates, not as sales", async () => {
-    const { container } = await renderImpact({ impact: twoActions });
+    const { container } = await renderWithBenchmark({ impact: twoActions });
     await screen.findByText(rwf(LEDGER_TOTAL)); // the ledger total: printed by every version of the screen
     expect(screen.getByRole("heading", { name: "This session (this stall)" })).toBeVisible();
     expect(screen.queryByText("Expected recovered")).toBeNull();
@@ -269,16 +300,28 @@ describe("Impact screen: what the labels claim", () => {
     expect(container.textContent).toContain(rwf(LEDGER_TOTAL));
   });
 
-  it("has honest empty and unavailable states for the ledger", async () => {
+  it("starts empty for a stall with no actions, and says so in plain words", async () => {
     const empty = await renderImpact();
-    expect(await screen.findByText(/Nothing handled yet/i)).toBeVisible();
+    expect(
+      await screen.findByText(/You haven't recorded any recovery actions yet/i),
+    ).toBeVisible();
+    expect(screen.getByText(/we'll show how much value you've recovered/i)).toBeVisible();
+    // No figure on the ledger card pretends to be a result.
+    const card = screen.getByRole("heading", { name: "This session (this stall)" }).closest("section") as HTMLElement;
+    expect(within(card).queryByText("Estimated value of these actions")).toBeNull();
+    expect(within(card).queryByText(/Estimated value lost through waiting/)).toBeNull();
     empty.unmount();
+  });
+
+  it("names an unavailable ledger as unavailable, not as an empty one", async () => {
     await renderImpact({ failImpact: true });
-    expect(await screen.findByText("This session's ledger is unavailable right now.")).toBeVisible();
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Your record did not load/i);
+    // A failure must never look like "you have done nothing yet".
+    expect(screen.queryByText(/You haven't recorded any recovery actions yet/i)).toBeNull();
   });
 
   it("separates simulated figures, estimates, and what is not measured at all", async () => {
-    await renderImpact({ impact: twoActions });
+    await renderWithBenchmark({ impact: twoActions });
     await screen.findByText(rwf(LEDGER_TOTAL)); // the ledger total: printed by every version of the screen
     const key = screen.getByRole("heading", { name: "What these numbers are" }).parentElement as HTMLElement;
     expect(within(key).getByText("Simulated income and binned kilograms")).toBeVisible();
@@ -295,7 +338,7 @@ describe("Impact screen: what the labels claim", () => {
 
 describe("Impact screen: what each figure is calculated from", () => {
   it("prints each arm's mean income from the summary", async () => {
-    await renderImpact();
+    await renderWithBenchmark();
     const income = summary.revenue_rwf;
     for (const arm of ["baseline", "salvage", "rule_of_thumb"] as const) {
       expect(screen.getByText(rwf(income[arm].mean))).toBeVisible();
@@ -303,7 +346,7 @@ describe("Impact screen: what each figure is calculated from", () => {
   });
 
   it("prints the gain fields of the summary on the cards, each under its comparator", async () => {
-    await renderImpact();
+    await renderWithBenchmark();
     const { gain_vs_baseline: vsBase, gain_vs_rule_of_thumb: vsRule } = summary;
     const rule = summary.revenue_rwf.rule_of_thumb?.mean;
     if (!vsRule || !rule) throw new Error("the committed summary has no rule-of-thumb arm");
@@ -334,14 +377,14 @@ describe("Impact screen: what each figure is calculated from", () => {
   });
 
   it("prints a reduction as a reduction, not with a plus sign", async () => {
-    await renderImpact();
+    await renderWithBenchmark();
     const reduction = summary.gain_vs_baseline.binned_reduction_pct.mean;
     expect(screen.getByText(pct(reduction, 1))).toBeVisible();
     expect(screen.queryByText(pct(reduction, 1, true))).toBeNull();
   });
 
   it("keeps the two gain statistics apart: average of each run's gain, or gain between the averages", async () => {
-    await renderImpact();
+    await renderWithBenchmark();
     expect(screen.getAllByText(/Average of each run's own gain/i)).toHaveLength(2);
     // Both statistics are named where they could be confused with each other.
     // The gap can be any signed percentage, so do not assume its width: at the
@@ -354,7 +397,7 @@ describe("Impact screen: what each figure is calculated from", () => {
   });
 
   it("prints the value-of-model table from value_of_model.json", async () => {
-    await renderImpact();
+    await renderWithBenchmark();
     const row = (name: RegExp, arm: ValueOfModel["real_model"]) => {
       const text = screen.getByRole("row", { name }).textContent;
       expect(text).toContain(rwf(arm.revenue_mean));
@@ -374,7 +417,7 @@ describe("Impact screen: what each figure is calculated from", () => {
   });
 
   it("prints the misspecification sentence and says what was varied", async () => {
-    await renderImpact();
+    await renderWithBenchmark();
     expect(screen.getByText(misspec.headline)).toBeVisible();
     expect(
       screen.getByText(new RegExp(`engine keeps its configured assumptions \\(${misspec.n_runs} runs\\)`)),
@@ -382,7 +425,7 @@ describe("Impact screen: what each figure is calculated from", () => {
   });
 
   it("prints no number that is not in the regenerated files", async () => {
-    const { container } = await renderImpact({ impact: twoActions });
+    const { container } = await renderWithBenchmark({ impact: twoActions });
     await screen.findByText(rwf(LEDGER_TOTAL)); // the ledger total: printed by every version of the screen
 
     const allowed = new Set(["5", "95"]); // the words "5th–95th percentile": the only figures that are a label
@@ -438,7 +481,7 @@ describe("Impact screen: which workflow the results describe", () => {
   const files = { headline, sensitivity, misspec, model };
 
   it("says first that the page is a benchmark of the earlier design, not a result of this app", async () => {
-    const { container } = await renderImpact();
+    const { container } = await renderWithBenchmark();
     const scope = screen.getByRole("heading", { level: 2, name: "A benchmark of the earlier design, not a result of this app" })
       .parentElement as HTMLElement;
     // What the earlier design is comes from the result files, not from words typed into the screen.
@@ -464,7 +507,7 @@ describe("Impact screen: which workflow the results describe", () => {
   });
 
   it("never calls the simulated arm by the app's name", async () => {
-    const { container } = await renderImpact({ impact: twoActions });
+    const { container } = await renderWithBenchmark({ impact: twoActions });
     await screen.findByText(rwf(LEDGER_TOTAL));
     expect(container.textContent).not.toMatch(/salvage/i);
     expect(screen.getByRole("img", { name: /one simulated run/ }).getAttribute("aria-label")).not.toMatch(/salvage/i);
@@ -477,7 +520,7 @@ describe("Impact screen: which workflow the results describe", () => {
   it("names the simulated arm from what the files declare", async () => {
     // A different name in the file must reach the screen: the name is read, not typed in.
     const renamed: SimHeadline = { ...headline, design: { ...headline.design, label: "Design under test" } };
-    await renderImpact({ headline: renamed });
+    await renderWithBenchmark({ headline: renamed });
     expect(screen.getAllByText("Design under test")).toHaveLength(2); // the bar label and the chart legend
     expect(screen.getByRole("img", { name: /sell-and-bin versus the design under test/ })).toBeVisible();
     expect(screen.getByRole("heading", { level: 2, name: "A benchmark of the design under test, not a result of this app" })).toBeVisible();
@@ -507,7 +550,7 @@ describe("Impact screen: which workflow the results describe", () => {
   });
 
   it("marks every simulated section as simulated, and the session ledger as something else", async () => {
-    await renderImpact({ impact: twoActions });
+    await renderWithBenchmark({ impact: twoActions });
     await screen.findByText(rwf(LEDGER_TOTAL));
     const simulated = [/^Simulated income per vendor/, "What the engine was told", "Does the earlier design's gain hold up?", "One run, day by day"];
     for (const name of simulated) {
@@ -521,7 +564,7 @@ describe("Impact screen: which workflow the results describe", () => {
   });
 
   it("says which row of the value table resembles the app, and that no row is a result for it", async () => {
-    await renderImpact();
+    await renderWithBenchmark();
     const card = screen.getByRole("heading", { level: 2, name: "What the engine was told" }).closest("section") as HTMLElement;
     expect(card.textContent).toMatch(/the one the vendor confirmed/i);
     expect(card.textContent).toMatch(/the last row is the closest match to the app/i);
@@ -549,7 +592,7 @@ describe("Impact screen: recorded actions and what is not measured", () => {
     }
     expect(within(card).getByText("Estimated value of these actions")).toBeVisible();
     expect(within(card).getByText(rwf(LEDGER_TOTAL))).toBeVisible();
-    expect(card.textContent).toMatch(/uses example prices and the condition you confirmed/i);
+    expect(card.textContent).toMatch(/uses your selling price and the condition you confirmed/i);
     expect(card.textContent).toMatch(/does not check that the action was carried out/i);
     expect(card.textContent).toMatch(/records no sale/i);
     // Nothing in the ledger calls an estimate money taken in, income, or money kept.
@@ -671,5 +714,81 @@ describe("Impact: one quantity per recorded value", () => {
     expect(row.textContent).toContain("weight not recorded");
     expect(await screen.findByText(/no recorded weight/i)).toBeVisible();
     expect(screen.queryByText(/10 kg/)).toBeNull();
+  });
+});
+
+/**
+ * What the vendor sees before they have done anything, and what the page leads with.
+ *
+ * The brief is explicit: Impact must not show historical simulated benchmark data
+ * as the vendor's results, and before the first action it must say so plainly. The
+ * page used to open with a long simulation of an earlier design and put the stall's
+ * own (empty) ledger at the bottom, so a new vendor's first impression of "Impact"
+ * was somebody else's numbers.
+ */
+describe("Impact: the stall's record is the page, the benchmark is context", () => {
+  it("leads with the stall's own record, not with the simulation", async () => {
+    await renderImpact({ impact: twoActions });
+    const session = screen.getByRole("heading", { name: "This session (this stall)" });
+    const benchmark = screen.getByText(/^Simulation benchmark:/);
+    expect(
+      session.compareDocumentPosition(benchmark) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("keeps the simulation closed until the vendor asks for it", async () => {
+    await renderImpact();
+    const details = screen.getByText(/^Simulation benchmark:/).closest("details") as HTMLDetailsElement;
+    expect(details.open).toBe(false);
+    expect(details.textContent).toMatch(/earlier design/);
+  });
+
+  it("says the empty stall has recorded nothing, and promises only what will come", async () => {
+    await renderImpact();
+    expect(screen.getByText(/You haven't recorded any recovery actions yet/i)).toBeVisible();
+    expect(screen.getByText(/we'll show how much value you've recovered/i)).toBeVisible();
+  });
+
+  it("reports the waiting cost stored with each action, and calls it avoided value", async () => {
+    const withWaiting: Impact = {
+      ...twoActions,
+      totals: {
+        ...twoActions.totals,
+        estimated_value_lost_waiting_rwf: 4_120.5,
+        actions_without_recorded_waiting_loss: 0,
+      },
+      session_ledger: twoActions.session_ledger.map((entry) => ({ ...entry, loss_if_wait_1d_rwf: 2_060.25 })),
+    };
+    await renderImpact({ impact: withWaiting });
+    const card = screen.getByRole("heading", { name: "This session (this stall)" }).closest("section") as HTMLElement;
+    expect(within(card).getByText("Estimated value lost through waiting")).toBeVisible();
+    expect(within(card).getByText(rwf(4_120.5))).toBeVisible();
+    // It is the value waiting would have put at risk, not a loss this stall took.
+    expect(within(card).getByText(/not a loss you have taken/i)).toBeVisible();
+    expect(within(card).getByText(/frozen with each action/i)).toBeVisible();
+  });
+
+  it("shows no waiting figure when no action stored one, and counts what is missing", async () => {
+    const legacyWaiting: Impact = {
+      ...twoActions,
+      totals: {
+        ...twoActions.totals,
+        estimated_value_lost_waiting_rwf: null,
+        actions_without_recorded_waiting_loss: 2,
+      },
+    };
+    await renderImpact({ impact: legacyWaiting });
+    const card = screen.getByRole("heading", { name: "This session (this stall)" }).closest("section") as HTMLElement;
+    // A missing record is reported as missing, never filled in from today's batch.
+    expect(within(card).queryByText("Estimated value lost through waiting")).toBeNull();
+    expect(within(card).getByText(/2 earlier actions were recorded before the waiting cost was stored/i)).toBeVisible();
+  });
+
+  it("records the actions count and the weight covered alongside the value", async () => {
+    await renderImpact({ impact: twoActions });
+    const card = screen.getByRole("heading", { name: "This session (this stall)" }).closest("section") as HTMLElement;
+    expect(within(card).getByText("Actions recorded")).toBeVisible();
+    expect(within(card).getByText("Weight covered by these actions")).toBeVisible();
+    expect(within(card).getByText("38 kg")).toBeVisible();
   });
 });

@@ -71,7 +71,13 @@ class TestTheAuditScenario:
             "kg_handled": 40.0,
             "expected_recovered_rwf": recorded_value,
             "actions_without_recorded_quantity": 0,
+            # Waiting one day on a 40 kg deteriorating batch was expected to cost this
+            # much when it was handled. Stored with the action from schema v7.
+            "estimated_value_lost_waiting_rwf": entry["loss_if_wait_1d_rwf"],
+            "actions_without_recorded_waiting_loss": 0,
         }
+        assert entry["loss_if_wait_1d_rwf"] is not None
+        assert entry["loss_if_wait_1d_rwf"] > 0, "one more day on a deteriorating batch costs money"
 
         corrected = client.patch(f"/batches/{batch_id}", json={"qty_kg": 10})
         assert corrected.status_code == 200
@@ -262,3 +268,63 @@ def test_a_batch_row_is_never_used_for_a_historic_total():
     assert "batch.qty_kg" not in source
     assert "store.ledger()" in source
     assert not isinstance(sqlite3, type(None))  # sqlite3 is importable here, for the type used above
+
+
+class TestTheWaitingCostIsAFrozenRecord:
+    """What waiting would have cost, stored with the action and never recomputed.
+
+    Impact reports "estimated value lost through waiting". The engine can compute it
+    for a batch, but a handled batch is the wrong batch to compute it on: it is
+    handled, its age has moved on, and its price or weight may have been corrected.
+    So the figure is frozen when the vendor acts, exactly like the weight and price,
+    and Impact totals the frozen figures.
+    """
+
+    def test_the_action_stores_the_waiting_cost_of_the_batch_it_acted_on(self, client):
+        batch_id = make_batch(client, 40)
+        recommendation = client.get(f"/batches/{batch_id}/recommendation").json()
+        expected_loss = recommendation["cost_of_waiting"]["today"] - recommendation["cost_of_waiting"]["wait_1d"]
+        entry = handle(client, batch_id)
+        # The action's own figure is the one the recommendation screen was showing.
+        assert entry["loss_if_wait_1d_rwf"] == pytest.approx(expected_loss, abs=1.0)
+        assert entry["loss_if_wait_1d_rwf"] > 0
+
+    def test_a_correction_afterwards_does_not_restate_it(self, client):
+        batch_id = make_batch(client, 40)
+        entry = handle(client, batch_id)
+        recorded = entry["loss_if_wait_1d_rwf"]
+        client.patch(f"/batches/{batch_id}", json={"qty_kg": 5, "sale_price_rwf_per_kg": 5000})
+        assert totals(client)["estimated_value_lost_waiting_rwf"] == pytest.approx(recorded)
+        ledger = client.get("/impact").json()["session_ledger"]
+        assert ledger[0]["loss_if_wait_1d_rwf"] == pytest.approx(recorded)
+
+    def test_the_totals_sum_every_action(self, client):
+        first = handle(client, make_batch(client, 30))
+        second = handle(client, make_batch(client, 12))
+        body = totals(client)
+        assert body["estimated_value_lost_waiting_rwf"] == pytest.approx(
+            first["loss_if_wait_1d_rwf"] + second["loss_if_wait_1d_rwf"]
+        )
+        assert body["actions_without_recorded_waiting_loss"] == 0
+
+    def test_an_action_without_the_figure_is_counted_not_guessed(self, client):
+        """A pre-v7 action has no stored figure; it is reported as missing."""
+        batch_id = make_batch(client, 10)
+        handle(client, batch_id)
+        vendor_id = client.get("/vendors/me").json()["vendor_id"]
+        # The client's own app runs on an in-memory schema, so the write has to go
+        # through its named URI: a fresh connection to the path would open a second,
+        # empty database.
+        state = client.app.state  # type: ignore[attr-defined]
+        connection = db.open_for_request(state.db_path, uri=state.db_uri)
+        try:
+            cursor = connection.execute(
+                "UPDATE actions SET loss_if_wait_1d_rwf = NULL WHERE vendor_id = ?", (vendor_id,)
+            )
+            assert cursor.rowcount == 1, f"updated {cursor.rowcount} rows"
+            connection.commit()
+        finally:
+            connection.close()
+        body = totals(client)
+        assert body["estimated_value_lost_waiting_rwf"] is None
+        assert body["actions_without_recorded_waiting_loss"] == 1

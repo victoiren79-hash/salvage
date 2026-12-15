@@ -14,7 +14,7 @@ import { SimulatedTag } from "../../components/SimulatedTag";
 import { Icon } from "../../design/Icon";
 import { ErrorState, Loading, SkeletonLine } from "../../design/Feedback";
 import { Definition, DefinitionList, Figure } from "../../design/Type";
-import { useMoney } from "../../lib/currency";
+import { useMoney, type FormatOptions } from "../../lib/currency";
 import { kg, percent, signedPercent } from "../../lib/format";
 
 /**
@@ -50,11 +50,20 @@ const range = (stat: Stat) => `5th–95th percentile: ${signedPercent(stat.p05)}
 
 export function ImpactPage() {
   const money = useMoney();
+  /**
+   * The vendor's own record is fetched first and independently of the benchmark.
+   *
+   * The page used to wait for four simulation files before it would render anything,
+   * so a vendor who had not yet recorded an action was made to wait for -- and then
+   * shown -- a long simulation they had no part in. The session ledger is this
+   * vendor's actual data; it does not depend on those files and must not be gated
+   * on them.
+   */
+  const session = useQuery({ queryKey: ["impact"], queryFn: () => apiGet<Impact>("/impact"), retry: 0 });
   const headline = useQuery({ queryKey: ["sim", "headline"], queryFn: () => loadCommitted<SimHeadline>("headline.json") });
   const sensitivity = useQuery({ queryKey: ["sim", "sensitivity"], queryFn: () => loadCommitted<Sensitivity>("sensitivity.json") });
   const misspec = useQuery({ queryKey: ["sim", "misspecification"], queryFn: () => loadCommitted<Misspecification>("misspecification.json") });
   const model = useQuery({ queryKey: ["sim", "value"], queryFn: () => loadCommitted<ValueOfModel>("value_of_model.json") });
-  const session = useQuery({ queryKey: ["impact"], queryFn: () => apiGet<Impact>("/impact"), retry: 0 });
 
   const retryAll = () => {
     void headline.refetch();
@@ -63,10 +72,39 @@ export function ImpactPage() {
     void model.refetch();
   };
 
+  if (session.isPending) {
+    return (
+      <section aria-labelledby="impact-heading" className="flex flex-col gap-6">
+        <ImpactHeader />
+        <Loading label="Loading your record">
+          <div className="flex flex-col gap-2.5">
+            <SkeletonLine width="35%" />
+            <SkeletonLine width="85%" />
+            <SkeletonLine width="70%" />
+          </div>
+        </Loading>
+      </section>
+    );
+  }
+
+  if (session.isError) {
+    return (
+      <section aria-labelledby="impact-heading" className="flex flex-col gap-6">
+        <ImpactHeader />
+        <ErrorState
+          title="Your record did not load"
+          message="The server did not answer with this stall's recorded actions."
+          onRetry={() => void session.refetch()}
+        />
+      </section>
+    );
+  }
+
   if (headline.isPending || sensitivity.isPending || misspec.isPending || model.isPending) {
     return (
       <section aria-labelledby="impact-heading" className="flex flex-col gap-6">
         <ImpactHeader />
+        <SessionRecord session={session.data} money={money} />
         <Loading label="Loading the simulation results">
           <div className="grid gap-5 md:grid-cols-2">
             {[0, 1].map((column) => (
@@ -86,6 +124,7 @@ export function ImpactPage() {
     return (
       <section aria-labelledby="impact-heading" className="flex flex-col gap-6">
         <ImpactHeader />
+        <SessionRecord session={session.data} money={money} />
         <ErrorState
           title="The simulation results did not load"
           message="These are committed files rather than a live calculation, so this is usually a deploy or network problem, not a simulation error."
@@ -138,7 +177,35 @@ export function ImpactPage() {
 
   return (
     <section aria-labelledby="impact-heading" className="flex flex-col gap-8">
-      <ImpactHeader notes={sim.notes} />
+      <ImpactHeader
+        lead="What you have handled at this stall, and the engine's estimate of what each action was worth."
+      />
+
+      {/*
+        The vendor's own record is the page. It is what "Impact" means to the person
+        who runs the stall: what they handled, and what it was worth in the engine's
+        estimate. The simulation below is a benchmark of an earlier design, kept for
+        anyone who wants the context, and folded away so it is never mistaken for the
+        vendor's own results -- and never shown at all until the vendor opens it.
+      */}
+      <SessionRecord session={session.data} money={money} />
+
+      <details className="group border-t border-rule pt-4">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-[0.8125rem] font-medium text-ink-2">
+          <span className="min-w-0">
+            Simulation benchmark: an earlier design, compared with selling and binning
+            <span className="mt-1 block text-[0.75rem] font-normal leading-relaxed text-ink-3">
+              Simulated, not your results. {sim.notes ?? ""}
+            </span>
+          </span>
+          <Icon
+            name="chevron-down"
+            size={15}
+            className="shrink-0 text-ink-3 transition-transform group-open:rotate-180"
+          />
+        </summary>
+
+        <div className="flex flex-col gap-8 pt-4">
 
       {/*
         The scope statement comes first and is set as editorial prose, not as a
@@ -395,116 +462,8 @@ export function ImpactPage() {
         />
       </section>
 
-      {/* ── the session: the only real numbers on the page ───────────────── */}
-      <section aria-labelledby="session-heading" className="flex flex-col gap-3 border-t-2 border-brand pt-5">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2
-            id="session-heading"
-            className="font-display text-[1.25rem] leading-tight font-semibold -tracking-[0.01em] text-ink"
-          >
-            This session (this stall)
-          </h2>
-          <span className="eyebrow text-ink-3">Your own records</span>
         </div>
-        <p className="max-w-[68ch] text-[0.8125rem] leading-relaxed text-ink-2">
-          Actions recorded against your own batches, each with the engine's estimate of what the option is worth if
-          the batch is handled that way. The estimate uses example prices and the condition you confirmed. The app
-          does not check that the action was carried out and records no sale: these are not recorded sales, not
-          simulation results, and they are not compared with what you would have earned anyway. The ledger covers
-          only the actions your own account recorded.
-        </p>
-
-        {session.isPending ? (
-          <div role="status" className="flex flex-col gap-2 py-2">
-            <span className="sr-only">Loading this session's ledger</span>
-            <SkeletonLine width="60%" />
-            <SkeletonLine width="45%" />
-          </div>
-        ) : session.isError ? (
-          <p className="text-[0.8125rem] text-ink-2">This session's ledger is unavailable right now.</p>
-        ) : session.data.session_ledger.length === 0 ? (
-          /*
-            An inline empty state, not the full-screen `EmptyState`. This is one
-            section of a long page: a 40px glyph over a 7rem dashed box shouted for
-            attention the section has not earned, and pushed the key off the fold.
-          */
-          <div className="flex items-start gap-2.5 rounded-xs border border-dashed border-rule-strong px-3.5 py-3">
-            <Icon name="ledger" size={16} className="mt-[2px] shrink-0 text-ink-3" />
-            <p className="text-[0.8125rem] leading-relaxed text-ink-2">
-              <span className="font-medium text-ink">Nothing handled yet.</span> Actions you
-              mark as handled will appear here, with the engine's estimate for each.
-            </p>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-2">
-            <ul className="divide-y divide-rule border-y border-rule">
-              {session.data.session_ledger.map((entry) => (
-                <li
-                  key={`${entry.batch_id}-${entry.handled_at}`}
-                  className="flex items-baseline justify-between gap-4 py-2.5"
-                >
-                  <span className="min-w-0 text-[0.8125rem] text-ink">
-                    {`${entry.batch_id}: ${entry.label ?? entry.strategy}`}
-                    {/* The weight the figure was computed for. Shown beside the value so
-                        the two obviously describe the same thing, even if the batch has
-                        been corrected since. */}
-                    {typeof entry.qty_kg === "number" ? (
-                      <span className="text-ink-3"> ({kg(entry.qty_kg)})</span>
-                    ) : (
-                      <span className="text-ink-3"> (weight not recorded)</span>
-                    )}
-                    {/* The price this figure was computed at. Editing the batch's price
-                        afterwards does not change it, so it is shown beside the value. */}
-                    {typeof entry.sale_price_rwf_per_kg === "number" ? (
-                      <span className="text-ink-3">
-                        {" "}
-                        at {money(entry.sale_price_rwf_per_kg, { rate: entry.exchange_rate })}/kg
-                      </span>
-                    ) : null}
-                    {/* An action recorded against a what-if price must say so: the
-                        figure is an estimate at a hypothetical, not at example prices. */}
-                    {entry.what_if ? (
-                      <span className="ml-1 font-semibold text-amber-ink">(changed assumptions)</span>
-                    ) : null}
-                  </span>
-                  {/*
-                    Converted at the rate recorded with *this* action, not the current
-                    one. An action recorded under an older rate keeps its own USD figure,
-                    which is the whole point of storing the rate beside the value.
-                  */}
-                  <span className="tabular shrink-0 font-medium text-brand">
-                    {money(entry.net_value, { rate: entry.exchange_rate })}
-                  </span>
-                </li>
-              ))}
-            </ul>
-
-            <div className="flex flex-col gap-1.5 pt-1">
-              <div className="flex items-baseline justify-between gap-4">
-                <span className="text-[0.875rem] font-semibold text-ink">
-                  Estimated value of these actions
-                </span>
-                <Figure size="md" tone="brand">
-                  {money(session.data.totals.expected_recovered_rwf)}
-                </Figure>
-              </div>
-              <div className="flex items-baseline justify-between gap-4">
-                <span className="text-[0.8125rem] text-ink-3">Weight covered by these actions</span>
-                <span className="tabular text-[0.875rem] font-medium text-ink">
-                  {kg(session.data.totals.kg_handled)}
-                </span>
-              </div>
-              {(session.data.totals.actions_without_recorded_quantity ?? 0) > 0 ? (
-                <p className="text-[0.75rem] leading-relaxed text-ink-3">
-                  {session.data.totals.actions_without_recorded_quantity} earlier{" "}
-                  {session.data.totals.actions_without_recorded_quantity === 1 ? "action has" : "actions have"} no
-                  recorded weight, so their kilograms are not included above.
-                </p>
-              ) : null}
-            </div>
-          </div>
-        )}
-      </section>
+      </details>
 
       {/* ── the key ──────────────────────────────────────────────────────── */}
       {/*
@@ -548,23 +507,197 @@ export function ImpactPage() {
 }
 
 /* ──────────────────────────────────────────────────────────────────────────
+ * The vendor's own record
+ * ────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * What this stall has actually recorded, and nothing else.
+ *
+ * This is the first thing on Impact, and the only part of the page that describes
+ * the vendor rather than a simulation. Before the first action it says so plainly:
+ * there is no benchmark to mistake for a result, because the benchmark is not on
+ * this part of the page at all.
+ *
+ * Every figure here comes from a recorded action and is an engine *estimate*: the
+ * app does not observe a sale, weigh waste, or check that the action was carried
+ * out. The copy says that, and no total is labelled as revenue.
+ */
+function SessionRecord({
+  session,
+  money,
+}: {
+  session: Impact;
+  /** `useMoney()`'s formatter: one currency for every figure on the page. */
+  money: (value: number | null | undefined, options?: FormatOptions) => string;
+}) {
+  const totals = session.totals;
+  const entries = session.session_ledger;
+  return (
+    <section aria-labelledby="session-heading" className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2
+          id="session-heading"
+          className="font-display text-[1.25rem] leading-tight font-semibold -tracking-[0.01em] text-ink"
+        >
+          This session (this stall)
+        </h2>
+        <span className="eyebrow text-ink-3">Your own records</span>
+      </div>
+      <p className="max-w-[68ch] text-[0.8125rem] leading-relaxed text-ink-2">
+        Actions recorded against your own batches, each with the engine's estimate of what the option is worth if
+        the batch is handled that way. The estimate uses your selling price and the condition you confirmed. The app
+        does not check that the action was carried out and records no sale: these are not recorded sales, not
+        simulation results, and they are not compared with what you would have earned anyway. The ledger covers
+        only the actions your own account recorded.
+      </p>
+
+      {entries.length === 0 ? (
+        /*
+          The state every new stall starts in. It says what will appear and nothing
+          more: no zeroes dressed as results, and no benchmark standing in for work
+          the vendor has not done.
+        */
+        <div className="flex items-start gap-2.5 rounded-xs border border-dashed border-rule-strong px-3.5 py-3">
+          <Icon name="ledger" size={16} className="mt-[2px] shrink-0 text-ink-3" />
+          <p className="text-[0.8125rem] leading-relaxed text-ink-2">
+            <span className="font-medium text-ink">You haven't recorded any recovery actions yet.</span>{" "}
+            Once you start managing your produce, we'll show how much value you've recovered.
+          </p>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-2">
+          <ul className="divide-y divide-rule border-y border-rule">
+            {entries.map((entry) => (
+              <li
+                key={`${entry.batch_id}-${entry.handled_at}`}
+                className="flex items-baseline justify-between gap-4 py-2.5"
+              >
+                <span className="min-w-0 text-[0.8125rem] text-ink">
+                  {`${entry.batch_id}: ${entry.label ?? entry.strategy}`}
+                  {/* The weight the figure was computed for. Shown beside the value so
+                      the two obviously describe the same thing, even if the batch has
+                      been corrected since. */}
+                  {typeof entry.qty_kg === "number" ? (
+                    <span className="text-ink-3"> ({kg(entry.qty_kg)})</span>
+                  ) : (
+                    <span className="text-ink-3"> (weight not recorded)</span>
+                  )}
+                  {/* The price this figure was computed at. Editing the batch's price
+                      afterwards does not change it, so it is shown beside the value. */}
+                  {typeof entry.sale_price_rwf_per_kg === "number" ? (
+                    <span className="text-ink-3">
+                      {" "}
+                      at {money(entry.sale_price_rwf_per_kg, { rate: entry.exchange_rate })}/kg
+                    </span>
+                  ) : null}
+                  {/* An action recorded against a what-if price must say so: the
+                      figure is an estimate at a hypothetical, not at example prices. */}
+                  {entry.what_if ? (
+                    <span className="ml-1 font-semibold text-amber-ink">(changed assumptions)</span>
+                  ) : null}
+                </span>
+                {/*
+                  Converted at the rate recorded with *this* action, not the current
+                  one. An action recorded under an older rate keeps its own USD figure,
+                  which is the whole point of storing the rate beside the value.
+                */}
+                <span className="tabular shrink-0 font-medium text-brand">
+                  {money(entry.net_value, { rate: entry.exchange_rate })}
+                </span>
+              </li>
+            ))}
+          </ul>
+
+          <div className="flex flex-col gap-1.5 pt-1">
+            <div className="flex items-baseline justify-between gap-4">
+              <span className="text-[0.875rem] font-semibold text-ink">
+                Estimated value of these actions
+              </span>
+              <Figure size="md" tone="brand">
+                {money(totals.expected_recovered_rwf)}
+              </Figure>
+            </div>
+            <div className="flex items-baseline justify-between gap-4">
+              <span className="text-[0.8125rem] text-ink-3">
+                Actions recorded
+              </span>
+              <span className="tabular text-[0.875rem] font-medium text-ink">
+                {totals.batches_handled}
+              </span>
+            </div>
+            <div className="flex items-baseline justify-between gap-4">
+              <span className="text-[0.8125rem] text-ink-3">Weight covered by these actions</span>
+              <span className="tabular text-[0.875rem] font-medium text-ink">
+                {kg(totals.kg_handled)}
+              </span>
+            </div>
+            {/*
+              What waiting would have cost, from the figures stored with the actions.
+              A vendor who acted has already avoided it: it is the reason to act, not a
+              loss this stall has taken, and the sentence says so.
+            */}
+            {typeof totals.estimated_value_lost_waiting_rwf === "number" ? (
+              <div className="flex items-baseline justify-between gap-4">
+                <span className="text-[0.8125rem] text-ink-3">
+                  Estimated value lost through waiting
+                </span>
+                <span className="tabular text-[0.875rem] font-medium text-ink">
+                  {money(totals.estimated_value_lost_waiting_rwf)}
+                </span>
+              </div>
+            ) : null}
+            {typeof totals.estimated_value_lost_waiting_rwf === "number" ? (
+              <p className="text-[0.75rem] leading-relaxed text-ink-3">
+                What one more day of waiting was expected to cost on each batch when you acted, summed. Because you
+                acted, this is the value waiting would have put at risk, not a loss you have taken. It is frozen
+                with each action, so a later correction to a batch does not change it.
+              </p>
+            ) : null}
+            {(totals.actions_without_recorded_quantity ?? 0) > 0 ? (
+              <p className="text-[0.75rem] leading-relaxed text-ink-3">
+                {totals.actions_without_recorded_quantity} earlier{" "}
+                {totals.actions_without_recorded_quantity === 1 ? "action has" : "actions have"} no
+                recorded weight, so their kilograms are not included above.
+              </p>
+            ) : null}
+            {(totals.actions_without_recorded_waiting_loss ?? 0) > 0 ? (
+              <p className="text-[0.75rem] leading-relaxed text-ink-3">
+                {totals.actions_without_recorded_waiting_loss} earlier{" "}
+                {totals.actions_without_recorded_waiting_loss === 1 ? "action was" : "actions were"} recorded
+                before the waiting cost was stored, so the waiting figure does not include them.
+              </p>
+            ) : null}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/* ──────────────────────────────────────────────────────────────────────────
  * Header
  * ────────────────────────────────────────────────────────────────────────── */
 
-function ImpactHeader({ notes }: { notes?: string }) {
+/**
+ * The page header.
+ *
+ * It no longer carries the "Simulated" stamp. That tag used to sit beside the page
+ * title and apply to everything under it -- including the stall's own ledger -- so
+ * the very first thing a vendor read on their own record was "Simulated ... No
+ * vendor took part". The tag now belongs to the benchmark disclosure, which is the
+ * only simulated material on the page, and it carries the tag itself.
+ */
+function ImpactHeader({ lead }: { lead?: string }) {
   return (
     <header className="flex flex-col gap-2 border-b border-rule pb-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1
-          id="impact-heading"
-          className="font-display text-[1.75rem] leading-[1.1] -tracking-[0.02em] font-semibold text-ink md:text-[2.125rem]"
-        >
-          Impact
-        </h1>
-        <SimulatedTag />
-      </div>
-      {notes ? (
-        <p className="max-w-[68ch] font-display text-[0.875rem] leading-relaxed text-ink-3 italic">{notes}</p>
+      <h1
+        id="impact-heading"
+        className="font-display text-[1.75rem] leading-[1.1] -tracking-[0.02em] font-semibold text-ink md:text-[2.125rem]"
+      >
+        Impact
+      </h1>
+      {lead ? (
+        <p className="max-w-[68ch] font-display text-[0.875rem] leading-relaxed text-ink-3 italic">{lead}</p>
       ) : null}
     </header>
   );

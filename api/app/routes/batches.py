@@ -27,6 +27,7 @@ from ..service import (
     recommendation_out,
     strategy_label,
     value_at,
+    waiting_loss_at,
 )
 from ..store import Batch, BatchAlreadyHandled, BatchNotFound, BatchRemoved, Store
 from ..thumbnails import decode_data_url, make_thumbnail
@@ -350,6 +351,10 @@ def act_on_batch(
             # back later. A correction afterwards must not restate this action.
             qty_kg=batch.qty_kg,
             sale_price_rwf_per_kg=out.effective_sale_price_rwf_per_kg,
+            # What waiting one more day would have cost, at the same parameters the
+            # value was computed at. Impact reports it, and must not recompute it once
+            # the batch is handled and its price or weight may have been corrected.
+            loss_if_wait_1d_rwf=waiting_loss_at(config, out, payload.what_if()),
             assumptions=assumptions,
             what_if=not payload.what_if().is_nominal(),
         )

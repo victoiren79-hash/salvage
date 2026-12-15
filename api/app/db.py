@@ -27,7 +27,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 """Bumped whenever a migration is added to `_MIGRATIONS`."""
 
 DEFAULT_DATA_DIR = Path(__file__).resolve().parents[2] / "data"
@@ -245,6 +245,22 @@ _MIGRATIONS: list[tuple[int, list[str]]] = [
             )
             """,
             "CREATE INDEX sessions_by_vendor ON sessions(vendor_id, revoked_at)",
+        ],
+    ),
+    (
+        7,
+        # What waiting one more day was expected to cost on this batch at the moment
+        # the vendor acted. Impact reports "estimated value lost through waiting" for
+        # the stall, and that figure must not be recomputed later: the batch is
+        # handled, its price may have been corrected since, and its age moves on. It
+        # is copied inside the same transaction as the action, like `qty_kg` and
+        # `sale_price_rwf_per_kg`.
+        #
+        # Null on an action recorded before this column existed: the number was never
+        # stored, and computing one from today's batch would be a guess presented as a
+        # record. Impact counts those actions separately rather than adding them in.
+        [
+            "ALTER TABLE actions ADD COLUMN loss_if_wait_1d_rwf REAL",
         ],
     ),
 ]

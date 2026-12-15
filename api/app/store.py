@@ -284,6 +284,7 @@ class Store:
         *,
         qty_kg: float,
         sale_price_rwf_per_kg: float,
+        loss_if_wait_1d_rwf: float | None = None,
         assumptions: dict[str, float | int | str | None] | None = None,
         what_if: bool = False,
     ) -> ActOut:
@@ -297,6 +298,7 @@ class Store:
                 net_value=net_value if net_value is not None else 0.0,
                 qty_kg=qty_kg,
                 sale_price_rwf_per_kg=sale_price_rwf_per_kg,
+                loss_if_wait_1d_rwf=loss_if_wait_1d_rwf,
                 exchange_rate=self._exchange_rate.rwf_per_usd if self._exchange_rate else None,
                 assumptions=dict(assumptions or {}),
                 what_if=what_if,

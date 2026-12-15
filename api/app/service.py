@@ -245,3 +245,25 @@ def value_at(
     assumptions["what_if_processor_price_rwf_per_kg"] = what_if.processor_price_rwf_per_kg
     assumptions["what_if_sell_through_boost"] = what_if.sell_through_boost
     return round(match.net_value, 2), assumptions
+
+
+def waiting_loss_at(config: Config, batch: BatchOut, what_if: WhatIf) -> float:
+    """What one more day would have cost on this batch, at the parameters shown.
+
+    Stored with the action so Impact can report it later without recomputing it: the
+    batch will be handled by then, and it may have been corrected, so a later
+    calculation would describe a batch the vendor never acted on.
+
+    Valued with the same `price_what_if` context as `value_at`, so the loss and the
+    recorded value describe one view of the batch.
+    """
+    engine_batch = to_engine_batch(
+        batch.batch_id, batch.qty_kg, batch.confirmed_stage, batch.mold_flag, batch.days_since_scan
+    )
+    context = price_what_if(
+        config,
+        what_if.processor_price_rwf_per_kg,
+        what_if.sell_through_boost,
+        normal_price=batch.effective_sale_price_rwf_per_kg,
+    )
+    return round(value_lost_if_wait(engine_batch, context), 2)

@@ -136,6 +136,13 @@ export interface Act {
    * Null only for actions recorded before schema v3.
    */
   qty_kg?: number | null;
+  /**
+   * What waiting one more day was expected to cost on this batch when the action
+   * was recorded. Frozen with the action like the weight and the price, so Impact
+   * reports what the vendor was shown rather than today's recomputation.
+   * Null only for actions recorded before schema v7.
+   */
+  loss_if_wait_1d_rwf?: number | null;
   handled_at: string;
   /**
    * The economic parameters this action was valued at, including the what-if
@@ -163,6 +170,15 @@ export interface Impact {
      * valued at.
      */
     actions_without_recorded_quantity?: number;
+    /**
+     * What one more day of waiting was expected to cost on each handled batch, at
+     * the moment the vendor acted. Summed from the stored actions, never recomputed:
+     * the batches are handled now and may have been corrected since. Null when no
+     * action carries the figure.
+     */
+    estimated_value_lost_waiting_rwf?: number | null;
+    /** Actions recorded before that figure was stored. Counted, never estimated. */
+    actions_without_recorded_waiting_loss?: number;
   };
   session_ledger: Act[];
 }

@@ -351,6 +351,7 @@ def record_action(
     net_value: float,
     qty_kg: float,
     sale_price_rwf_per_kg: float,
+    loss_if_wait_1d_rwf: float | None = None,
     exchange_rate: float | None = None,
     assumptions: dict,
     what_if: bool,
@@ -364,6 +365,11 @@ def record_action(
     `qty_kg` is the batch's weight **at the moment of the action**, copied from the
     row inside this transaction. It is stored rather than read back later because a
     correction must not rewrite history: the value was computed for that weight.
+
+    `loss_if_wait_1d_rwf` is the same idea for a second figure: what waiting one more
+    day was expected to cost when the vendor acted. Impact reports it, and it cannot
+    be recomputed later -- the batch is handled and may have been corrected since -- so
+    it is frozen here beside the value and the price.
     """
     with transaction(connection):
         row = _scoped(connection, vendor_id, batch_id)
@@ -376,9 +382,9 @@ def record_action(
         cursor = connection.execute(
             """
             INSERT INTO actions (batch_id, vendor_id, strategy, label, net_value, qty_kg,
-                                 sale_price_rwf_per_kg, exchange_rate, handled_at,
-                                 assumptions, what_if, reversed)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+                                 sale_price_rwf_per_kg, loss_if_wait_1d_rwf, exchange_rate,
+                                 handled_at, assumptions, what_if, reversed)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
             """,
             (
                 batch_id,
@@ -388,6 +394,7 @@ def record_action(
                 net_value,
                 qty_kg,
                 sale_price_rwf_per_kg,
+                loss_if_wait_1d_rwf,
                 exchange_rate,
                 now.isoformat(),
                 json.dumps(assumptions, ensure_ascii=False),
@@ -414,6 +421,7 @@ def _row_to_action(row: sqlite3.Row) -> dict:
         "net_value": row["net_value"],
         "qty_kg": row["qty_kg"],
         "sale_price_rwf_per_kg": row["sale_price_rwf_per_kg"],
+        "loss_if_wait_1d_rwf": row["loss_if_wait_1d_rwf"],
         "exchange_rate": row["exchange_rate"],
         "handled_at": row["handled_at"],
         "assumptions_used": json.loads(row["assumptions"]),
