@@ -222,8 +222,8 @@ export function StockPage() {
             </div>
             <p className="mt-2 max-w-[46ch] text-[0.8125rem] leading-relaxed text-ink-2">
               What waiting one more day is expected to cost, across {open.length} open{" "}
-              {open.length === 1 ? "batch" : "batches"}. This is the engine's estimate at
-              example prices, not a loss already taken.
+              {open.length === 1 ? "batch" : "batches"}. This is the engine's estimate at each
+              batch's price per kg, not a loss already taken.
             </p>
           </div>
 

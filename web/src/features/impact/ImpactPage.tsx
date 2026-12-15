@@ -489,8 +489,8 @@ export function ImpactPage() {
             that the {earlier} does not bin. It is not a measure of waste the app has prevented.
           </Definition>
           <Definition term="Estimated value of recorded actions">
-            The engine's estimate of what the options marked as handled are worth, at example prices, if the batches
-            are handled that way. It is not a sale.
+            The engine's estimate of what the options marked as handled are worth, at the selling price each batch
+            carried when it was acted on, if the batches are handled that way. It is not a sale.
           </Definition>
           <Definition term="Recorded vendor revenue and measured waste prevented" tone="serious">
             This prototype has neither. It does not record real sales or weigh real waste.

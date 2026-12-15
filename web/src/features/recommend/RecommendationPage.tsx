@@ -614,7 +614,13 @@ export function RecommendationPage() {
           */}
           <details className="group border-t border-rule pt-3">
             <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-[0.8125rem] font-medium text-ink-2">
-              How this was worked out
+              {/*
+                The label is wrapped in a span on purpose. As a bare text node it became
+                an anonymous flex item, which `justify-between` beside a `shrink-0`
+                chevron squeezed into a ~100px column, so "How this was worked out"
+                wrapped onto three lines on a phone.
+              */}
+              <span className="min-w-0">How this was worked out</span>
               <Icon
                 name="chevron-down"
                 size={15}
