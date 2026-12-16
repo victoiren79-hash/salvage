@@ -189,8 +189,8 @@ class TestSigningOut:
         """Sign-out is a credential operation, not a data operation."""
         before = client.get("/batches").json()["batches"]
         client.delete("/vendors/session")
-        signed_in_again = sign_in(raw_client, name="Demo vendor (sample inventory)", password=PASSWORD)
-        assert signed_in_again.status_code == 401, "the demo vendor has no password, by design"
+        signed_in_again = sign_in(raw_client, name="Mukamana stall", password=PASSWORD)
+        assert signed_in_again.status_code == 401, "the starter stall has no password, by design"
         # The records are still there behind a fresh client for that vendor.
         fresh = TestClient(client.app)
         fresh.headers.update({"Authorization": f"Bearer {client.app.state.demo_token}"})  # type: ignore[attr-defined]

@@ -2544,7 +2544,7 @@
     },
     "/demo/reset": {
       "post": {
-        "description": "Re-mark the sample stock unhandled and withdraw the actions recorded on it.\n\nThe demo batches are no longer re-created (they are seeded once, at start), so\nthis is the reset that matters: it clears the *session* the demo depends on\nwithout touching the vendor's own batches.",
+        "description": "Re-mark the sample stock unhandled and withdraw the actions recorded on it.\n\nThe sample batches are no longer re-created (they are seeded once, at start), so\nthis is the reset that matters: it clears the *session* the starter stock\ndepends on without touching the vendor's own batches.",
         "operationId": "reset_demo",
         "parameters": [
           {
@@ -2608,7 +2608,7 @@
             "description": "The reset is disabled on this deployment."
           }
         },
-        "summary": "Reload the seeded demo vendor and clear the session ledger. Requires SALVAGE_DEMO_RESET_TOKEN; disabled when it is unset.",
+        "summary": "Reload the starter stock and clear the session ledger. Requires SALVAGE_DEMO_RESET_TOKEN; disabled when it is unset.",
         "tags": [
           "demo"
         ]
@@ -2826,6 +2826,34 @@
         "summary": "Run the vendor simulation with what-if overrides. The committed full-size results are the fallback.",
         "tags": [
           "simulate"
+        ]
+      }
+    },
+    "/stall/session": {
+      "post": {
+        "description": "Open the starter stall.\n\nThis returns the token the server already minted for the starter vendor at\nstartup. It can only ever resolve to that one vendor: no caller input is\ninvolved, so it cannot be pointed at someone else's records. A deployment\nwith real accounts sets `SALVAGE_STARTER_STALL=0`; the account system itself\nis unchanged.",
+        "operationId": "open_stall",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorSessionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "The open stall is disabled on this deployment."
+          },
+          "503": {
+            "description": "The starter stall is not available."
+          }
+        },
+        "summary": "Open the starter stall. No account, name or password is required.",
+        "tags": [
+          "demo"
         ]
       }
     },

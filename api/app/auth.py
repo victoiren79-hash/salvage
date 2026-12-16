@@ -326,12 +326,12 @@ def _bearer(authorization: str | None) -> str | None:
 def current_vendor(
     request: Request, authorization: str | None = Header(default=None)
 ) -> Vendor:
-    """FastAPI dependency: the authenticated vendor, or 401.
+    """FastAPI dependency: the authenticated stall, or 401.
 
-    A demo mode exists for the single-vendor hackathon demo and is **off** unless
-    `SALVAGE_ALLOW_ANONYMOUS=1`; it resolves to the seeded demo vendor so the
-    existing sample inventory stays reachable. It is opt-in, not the default,
-    because the whole point of this change is that a public deployment is not open.
+    A legacy anonymous mode is **off** unless `SALVAGE_ALLOW_ANONYMOUS=1`; it
+    resolves to the starter stall so an old client with no token still reaches the
+    sample inventory. The web app does not use it: it opens the stall explicitly
+    through `POST /stall/session`, so the anonymous path is left off.
     """
     token = _bearer(authorization)
     connection = db.open_for_request(request.app.state.db_path, uri=request.app.state.db_uri)
@@ -339,7 +339,7 @@ def current_vendor(
         if token:
             vendor = vendor_for_token(connection, token)
             if vendor is None:
-                api_error(401, "invalid_token", "That token is not recognised. Sign in again.")
+                api_error(401, "invalid_token", "That stall token is not recognised.")
             return vendor
         if request.app.state.allow_anonymous:
             demo = vendor_for_token(connection, request.app.state.demo_token)
@@ -427,24 +427,24 @@ def set_password(
 
 
 def ensure_demo_vendor(connection: sqlite3.Connection) -> str:
-    """Create the demo vendor on first start and return a token for it.
+    """Create the starter stall on first start and return a token for it.
 
     The token is generated here and returned to `app.state` only. It is not written
-    to disk in the clear (the row keeps the hash), and it is not sent to any client:
-    it exists so the anonymous demo path has an identity to resolve to. A real
-    deployment leaves `SALVAGE_ALLOW_ANONYMOUS` unset, so no request ever uses it.
+    to disk in the clear (the row keeps the hash); `POST /stall/session` hands it
+    to the browser so a visitor can use the app without an account. It can only
+    ever resolve to this one vendor.
     """
     now = datetime.now(UTC).isoformat()
     token = new_token()
     # Upsert: the row is created on first start and its hash refreshed on every
-    # restart, so the anonymous demo path always resolves to the row this process
-    # minted a token for.
+    # restart, so `POST /stall/session` always resolves to the row this process
+    # minted a token for, and an old browser token stops working.
     with transaction(connection):
         connection.execute(
             """
             INSERT INTO vendors (vendor_id, name, token_hash, created_at) VALUES (?, ?, ?, ?)
             ON CONFLICT(vendor_id) DO UPDATE SET token_hash = excluded.token_hash
             """,
-            (DEMO_VENDOR_ID, "Demo vendor (sample inventory)", hash_token(token), now),
+            (DEMO_VENDOR_ID, "Mukamana stall", hash_token(token), now),
         )
     return token

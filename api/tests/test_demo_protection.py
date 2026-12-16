@@ -1,4 +1,4 @@
-"""The destructive demo reset is not open to the world.
+"""The demo door and the destructive reset are both controlled.
 
 The audit called `POST /demo/reset` with no credentials and it wiped every batch
 and the ledger: a one-request denial of service on a public deployment. The fix
@@ -10,6 +10,10 @@ posture safe:
 * the comparison is constant-time;
 * a vendor never needs the reset to clear sample stock: the demo batches are
   marked and can be removed one at a time.
+
+The app itself has no sign-up: `POST /stall/session` opens the starter stall so a
+visitor can start at the product. It returns only the starter vendor's token,
+never a caller-chosen account, and `SALVAGE_STARTER_STALL=0` closes it.
 """
 
 from __future__ import annotations
@@ -31,6 +35,40 @@ def signed(app) -> TestClient:
     client = TestClient(app)
     client.headers.update({"Authorization": f"Bearer {app.state.demo_token}"})
     return client
+
+
+class TestTheStallOpensWithoutAnAccount:
+    """A visitor opens the app and starts working; no sign-up stands in the way."""
+
+    def test_it_returns_the_starter_stall_and_its_stock(self):
+        app = create_app()
+        client = TestClient(app)
+        response = client.post("/stall/session")
+        assert response.status_code == 200
+        body = response.json()
+        assert body["token"]
+        assert body["vendor_id"] == app.state.demo_vendor_id
+
+        client.headers.update({"Authorization": f"Bearer {body['token']}"})
+        stock = client.get("/batches").json()
+        assert len(stock["batches"]) == 3
+        assert all(batch["is_demo"] for batch in stock["batches"])
+
+    def test_it_cannot_be_pointed_at_another_vendor(self):
+        # The endpoint takes no vendor input at all: the only identity it can
+        # return is the one the server minted for the starter stall.
+        app = create_app()
+        first = TestClient(app).post("/stall/session").json()
+        second = TestClient(app).post("/stall/session").json()
+        assert first["vendor_id"] == second["vendor_id"]
+        assert first["vendor_id"] == app.state.demo_vendor_id
+
+    def test_it_can_be_closed_by_the_deployment(self, monkeypatch):
+        monkeypatch.setenv("SALVAGE_STARTER_STALL", "0")
+        client = TestClient(create_app())
+        response = client.post("/stall/session")
+        assert response.status_code == 403
+        assert code(response) == "starter_stall_disabled"
 
 
 class TestTheResetIsDisabledByDefault:

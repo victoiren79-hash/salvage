@@ -73,14 +73,14 @@ def create_app(*, database: Path | None = None) -> FastAPI:
     app.state.db_path = db_path
     app.state.db_uri = memory_uri
 
-    # The demo vendor carries the sample inventory. Anonymous access to it is
-    # opt-in, because a public deployment must not be open by default.
+    # The starter stall carries the sample inventory and is opened by the web app
+    # with no account. Anonymous access without that token is legacy and off.
     app.state.allow_anonymous = _flags(os.environ.get("SALVAGE_ALLOW_ANONYMOUS"))
     demo_token = auth.ensure_demo_vendor(startup)
     app.state.demo_token = demo_token
     app.state.demo_vendor_id = auth.DEMO_VENDOR_ID
 
-    # The sample stock exists once, for the demo vendor, and is never duplicated.
+    # The sample stock exists once, for the starter stall, and is never duplicated.
     seed_entries = [
         {
             "batch_id": entry["batch_id"],
