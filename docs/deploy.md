@@ -75,18 +75,19 @@ app saves it in this browser's `localStorage`.
 **Sign out revokes the session.** The app calls `DELETE /vendors/session`, which
 marks that session revoked; a copy of the token taken from the device stops
 working. Changing the password revokes every other live session for that stall.
-A token issued before sessions existed (the legacy `vendors.token_hash` row) still
-works until that stall signs in and out, or its password is changed.
 
 Three limitations, stated plainly rather than papered over:
 
 1. **No password recovery.** A forgotten password cannot be reset, because proving
    a stall is yours needs an email or phone channel that this project does not
    have. The old records remain on the old stall but cannot be reached.
-2. **One old session can survive its first sign-out.** The pre-session token in
-   `vendors.token_hash` is a fallback for accounts created before passwords; it is
-   only removed by deleting the vendor row. Every token issued through sign-in is
-   revocable.
+2. **A pre-session token cannot be revoked.** A token issued by the build before
+   sessions existed is still accepted through the legacy `vendors.token_hash`
+   fallback, and that column has no revocation flag: it survives sign-out and a
+   password change, and only deleting the vendor row ends it. Accounts created now
+   never receive that kind of token (registration writes a random row value that
+   is shown to nobody and issues a session), so this affects only a database
+   carried forward from the earlier build.
 3. **`localStorage` is script-readable.** An XSS bug on this origin could read the
    token. An httpOnly cookie would be safer but needs a same-origin deployment and
    CSRF handling, which this split-origin deploy does not have. No secret is ever
