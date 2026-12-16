@@ -16,7 +16,7 @@ export function SkeletonLine({ width = "100%", className = "" }: { width?: strin
   return (
     <span
       aria-hidden="true"
-      className={`block h-[0.7em] animate-pulse rounded-full bg-sunk ${className}`}
+      className={`block h-[0.7em] animate-pulse bg-sunk ${className}`}
       style={{ width }}
     />
   );
@@ -37,8 +37,8 @@ export function SkeletonLedger({ rows = 4 }: { rows?: number }) {
   return (
     <div aria-hidden="true" className="divide-y divide-rule">
       {Array.from({ length: rows }, (_, index) => (
-        <div key={index} className="flex items-center gap-3.5 py-4">
-          <div className="h-14 w-14 shrink-0 animate-pulse rounded-[12px] bg-sunk" />
+        <div key={index} className="flex items-center gap-4 py-4">
+          <div className="h-14 w-14 shrink-0 animate-pulse bg-sunk" />
           <div className="flex min-w-0 flex-1 flex-col gap-2">
             <SkeletonLine width="38%" />
             <SkeletonLine width="62%" />
@@ -82,15 +82,18 @@ export function EmptyState({
 }) {
   const Heading = as;
   return (
-    <div className="card flex flex-col items-center gap-3 px-6 py-12 text-center">
-      <span className="flex h-14 w-14 items-center justify-center rounded-full bg-brand-tint text-brand">
-        <Icon name={icon} size={25} strokeWidth={1.9} />
+    <div className="flex flex-col items-center gap-4 border-y border-rule px-6 py-14 text-center">
+      <span
+        aria-hidden="true"
+        className="flex h-14 w-14 items-center justify-center border border-ink text-ink"
+      >
+        <Icon name={icon} size={24} strokeWidth={1.7} />
       </span>
-      <div className="max-w-[36ch]">
-        <Heading className="text-[1.1875rem] leading-tight font-semibold text-ink">{title}</Heading>
-        <p className="mt-1.5 text-[0.9375rem] leading-relaxed text-ink-2">{body}</p>
+      <div className="max-w-[38ch]">
+        <Heading className="font-display text-[1.75rem] leading-tight font-medium text-ink">{title}</Heading>
+        <p className="mt-2 text-[0.9375rem] leading-relaxed text-ink-2">{body}</p>
       </div>
-      {action ? <div className="pt-2">{action}</div> : null}
+      {action ? <div className="pt-1">{action}</div> : null}
     </div>
   );
 }
@@ -113,23 +116,23 @@ export function ErrorState({
   action?: ReactNode;
 }) {
   return (
-    <div role="alert" className="card flex flex-col items-start gap-4 p-5">
+    <div role="alert" className="flex flex-col items-start gap-4 border-l-2 border-brick bg-brick-tint/50 py-4 pl-4 pr-3">
       <div className="flex items-start gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brick-tint text-brick-ink">
-          <Icon name="alert" size={19} strokeWidth={2} />
+        <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center border border-brick/40 bg-surface text-brick-ink">
+          <Icon name="alert" size={17} strokeWidth={2} />
         </span>
-        <div className="min-w-0 pt-0.5">
-          <h2 className="text-[1rem] font-semibold text-ink">{title}</h2>
+        <div className="min-w-0">
+          <h2 className="font-display text-[1.25rem] leading-tight font-medium text-ink">{title}</h2>
           <p className="mt-1 text-[0.875rem] leading-relaxed text-ink-2">{message}</p>
           {detail ? <p className="mt-1.5 text-[0.75rem] leading-relaxed text-ink-3">{detail}</p> : null}
         </div>
       </div>
       {onRetry ? (
-        <Button variant="secondary" onClick={onRetry} className="ml-[3.25rem]">
+        <Button variant="secondary" size="sm" onClick={onRetry} className="ml-11">
           {retryLabel}
         </Button>
       ) : (
-        action ? <div className="ml-[3.25rem]">{action}</div> : null
+        action ? <div className="ml-11">{action}</div> : null
       )}
     </div>
   );
@@ -153,10 +156,10 @@ export function Notice({
   className?: string;
 }) {
   const tones = {
-    neutral: "bg-sunk",
-    caution: "bg-amber-tint/80",
-    serious: "bg-brick-tint/70",
-    positive: "bg-brand-tint/80",
+    neutral: "bg-sunk border-rule-strong",
+    caution: "bg-amber-tint/80 border-amber",
+    serious: "bg-brick-tint/70 border-brick",
+    positive: "bg-brand-tint/80 border-brand",
   } as const;
   const glyphs = {
     neutral: "info",
@@ -172,8 +175,8 @@ export function Notice({
   } as const;
   const fallbackIcon: IconName = glyphs[tone];
   return (
-    <div className={`flex items-start gap-2.5 rounded-[14px] px-4 py-3.5 ${tones[tone]} ${className}`}>
-      <Icon name={icon ?? fallbackIcon} size={17} strokeWidth={2} className={`mt-[2px] ${glyphTone[tone]}`} />
+    <div className={`flex items-start gap-2.5 border-l-2 px-3.5 py-3 ${tones[tone]} ${className}`}>
+      <Icon name={icon ?? fallbackIcon} size={16} strokeWidth={2} className={`mt-[3px] ${glyphTone[tone]}`} />
       <div className="min-w-0 flex-1">
         {title ? <p className="text-[0.875rem] font-semibold text-ink">{title}</p> : null}
         <div className={`text-[0.8125rem] leading-relaxed text-ink-2 ${title ? "mt-0.5" : ""}`}>
@@ -185,7 +188,7 @@ export function Notice({
   );
 }
 
-/** A quiet metadata label: "Sample", "Estimated", "AI". Never a coloured badge. */
+/** A quiet metadata label: "Sample", "Estimated", "AI". */
 export function Tag({
   children,
   tone = "neutral",
@@ -196,12 +199,12 @@ export function Tag({
   className?: string;
 }) {
   const tones = {
-    neutral: "bg-sunk text-ink-3",
-    caution: "bg-amber-tint text-amber-ink",
+    neutral: "border-rule-strong bg-transparent text-ink-3",
+    caution: "border-amber/50 bg-amber-tint text-amber-ink",
   } as const;
   return (
     <span
-      className={`inline-flex items-center rounded-full px-2 py-0.5 text-[0.6875rem] font-semibold ${tones[tone]} ${className}`}
+      className={`inline-flex items-center border px-1.5 py-[2px] text-[0.6875rem] font-semibold uppercase tracking-[0.1em] ${tones[tone]} ${className}`}
     >
       {children}
     </span>

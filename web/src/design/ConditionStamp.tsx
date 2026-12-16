@@ -1,13 +1,13 @@
 /**
- * Condition, as a quiet state label rather than a badge.
+ * Condition, as a stamp rather than a badge.
  *
- * A small coloured dot, the condition word, and a neutral surface. The word is the
- * signal; the dot is a second cue, never the only one. Three states differ by word
- * and dot, so the label survives greyscale and colour blindness.
+ * A ruled box, a glyph, and the word. The word is the signal; colour and glyph
+ * are second cues, never the only one, so the stamp survives greyscale and
+ * colour blindness. Three states differ by word and glyph.
  */
 
 import type { Stage } from "../api/types";
-import { Icon } from "./Icon";
+import { Icon, type IconName } from "./Icon";
 
 export const STAGE_TEXT: Record<Stage, string> = {
   fresh: "Fresh",
@@ -22,10 +22,10 @@ export const STAGE_SHORT: Record<Stage, string> = {
   severe: "Severe",
 };
 
-const DOT: Record<Stage, string> = {
-  fresh: "bg-brand",
-  deteriorating: "bg-amber",
-  severe: "bg-brick",
+const STYLE: Record<Stage, { border: string; surface: string; text: string; icon: IconName }> = {
+  fresh: { border: "border-brand/40", surface: "bg-brand-tint", text: "text-brand", icon: "leaf" },
+  deteriorating: { border: "border-amber/50", surface: "bg-amber-tint", text: "text-amber-ink", icon: "warning" },
+  severe: { border: "border-brick/40", surface: "bg-brick-tint", text: "text-brick-ink", icon: "alert" },
 };
 
 export type StampSize = "sm" | "md";
@@ -41,12 +41,16 @@ export function ConditionStamp({
   short?: boolean;
   className?: string;
 }) {
-  const scale = size === "sm" ? "gap-1.5 px-2 py-0.5 text-[0.75rem]" : "gap-2 px-2.5 py-1 text-[0.8125rem]";
+  const style = STYLE[stage];
+  const scale =
+    size === "sm"
+      ? "gap-1 px-1.5 py-[3px] text-[0.6875rem] tracking-[0.1em]"
+      : "gap-1.5 px-2 py-1 text-[0.6875rem] tracking-[0.1em]";
   return (
     <span
-      className={`inline-flex items-center rounded-full bg-sunk font-semibold text-ink-2 ${scale} ${className}`}
+      className={`inline-flex items-center border font-semibold uppercase ${style.border} ${style.surface} ${style.text} ${scale} ${className}`}
     >
-      <span aria-hidden="true" className={`h-[0.4375rem] w-[0.4375rem] shrink-0 rounded-full ${DOT[stage]}`} />
+      <Icon name={style.icon} size={size === "sm" ? 10 : 12} strokeWidth={2.4} className="shrink-0" />
       {short ? STAGE_SHORT[stage] : STAGE_TEXT[stage]}
     </span>
   );
@@ -55,9 +59,9 @@ export function ConditionStamp({
 export function UnconfirmedStamp({ className = "" }: { className?: string }) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full bg-sunk px-2.5 py-1 text-[0.8125rem] font-semibold text-ink-2 ${className}`}
+      className={`inline-flex items-center gap-1.5 border border-rule-strong bg-transparent px-2 py-1 text-[0.6875rem] font-semibold uppercase tracking-[0.1em] text-ink-3 ${className}`}
     >
-      <Icon name="info" size={13} strokeWidth={2} />
+      <Icon name="info" size={12} strokeWidth={2} />
       Not confirmed
     </span>
   );
@@ -66,9 +70,9 @@ export function UnconfirmedStamp({ className = "" }: { className?: string }) {
 export function HandledStamp({ className = "" }: { className?: string }) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full bg-sunk px-2.5 py-1 text-[0.8125rem] font-semibold text-ink-2 ${className}`}
+      className={`inline-flex items-center gap-1.5 border border-brand/30 bg-brand-tint px-2 py-1 text-[0.6875rem] font-semibold uppercase tracking-[0.1em] text-brand ${className}`}
     >
-      <Icon name="check" size={13} strokeWidth={2.2} className="text-brand" />
+      <Icon name="check" size={12} strokeWidth={2.4} />
       Handled
     </span>
   );

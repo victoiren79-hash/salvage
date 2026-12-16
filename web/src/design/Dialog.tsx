@@ -147,7 +147,7 @@ export function Dialog({
         if (event.target === event.currentTarget) close();
       }}
     >
-      <div aria-hidden="true" className="absolute inset-0 animate-fade bg-ink/25 backdrop-blur-[2px]" />
+      <div aria-hidden="true" className="absolute inset-0 animate-fade bg-ink/35" />
       <div
         ref={panel}
         role="dialog"
@@ -156,25 +156,19 @@ export function Dialog({
         aria-labelledby={ariaLabel ? undefined : titleId}
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
-        className={`animate-rise relative flex w-full flex-col rounded-t-[22px] bg-surface shadow-[0_-8px_40px_-12px_rgba(23,26,23,0.28)] outline-none md:rounded-[20px] md:shadow-[0_24px_70px_-24px_rgba(23,26,23,0.35)] ${
-          size === "sm" ? "md:max-w-[26rem]" : "md:max-w-[30rem]"
+        className={`animate-rise relative flex w-full flex-col border-t-2 border-tomato bg-surface shadow-[0_-10px_50px_-10px_rgba(23,33,26,0.35)] outline-none md:border md:border-rule md:border-t-2 md:border-t-tomato md:shadow-[0_30px_80px_-30px_rgba(23,33,26,0.45)] ${
+          size === "sm" ? "md:max-w-[28rem]" : "md:max-w-[34rem]"
         } max-h-[92dvh]`}
       >
         {/* The sheet's grab rail, on mobile only. Purely decorative. */}
-        <div
-          aria-hidden="true"
-          className="mx-auto mt-2 h-1 w-9 rounded-full bg-rule-strong md:hidden"
-        />
-        <div className="flex items-start justify-between gap-4 px-5 pt-4 pb-3">
+        <div aria-hidden="true" className="mx-auto mt-2 h-0.5 w-10 bg-rule-strong md:hidden" />
+        <div className="flex items-start justify-between gap-4 px-5 pt-4 pb-3 md:px-6">
           <div className="min-w-0">
-            <h2
-              id={titleId}
-              className="text-[1.1875rem] leading-tight font-semibold tracking-[-0.01em] text-ink"
-            >
+            <h2 id={titleId} className="font-display text-[1.625rem] leading-[1.05] font-medium text-ink">
               {title}
             </h2>
             {description ? (
-              <div id={descriptionId} className="mt-1 text-[0.8125rem] leading-relaxed text-ink-2">
+              <div id={descriptionId} className="mt-1.5 text-[0.8125rem] leading-relaxed text-ink-2">
                 {description}
               </div>
             ) : null}
@@ -184,7 +178,7 @@ export function Dialog({
             onClick={close}
             disabled={!dismissible}
             aria-label="Close"
-            className="-mr-2 -mt-1.5 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-3 transition-colors hover:bg-sunk hover:text-ink disabled:opacity-30"
+            className="-mr-2 -mt-1.5 inline-flex h-11 w-11 shrink-0 items-center justify-center text-ink-3 transition-colors hover:text-ink disabled:opacity-30"
           >
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
               <path d="M6 6l12 12M18 6 6 18" />
@@ -192,11 +186,11 @@ export function Dialog({
           </button>
         </div>
         {children ? (
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4">{children}</div>
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 md:px-6">{children}</div>
         ) : null}
         {footer ? (
           <div
-            className="border-t border-rule px-5 pt-4"
+            className="border-t border-rule bg-surface px-5 pt-4 md:px-6"
             style={{ paddingBottom: "calc(1rem + env(safe-area-inset-bottom))" }}
           >
             {footer}

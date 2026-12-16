@@ -1,83 +1,99 @@
 /*
- * SALVAGE — design tokens.
+ * SALVAGE — a market ledger.
  *
- * Calm, native, one accent. A warm neutral canvas, white grouped surfaces,
- * hairline separation, and a single forest green for the action and the money.
- * No decorative gradients, no stacked shadows, no colour doing work that type
- * can do. The photograph is the only loud element on the screen.
+ * The product is the record a produce trader keeps: what came in, what it is
+ * worth today, what was done with it. Paper, ruled lines, stamped condition,
+ * money set in a serif. Not a dashboard.
+ *
+ * Two voices, both self-hosted and OFL:
+ *   Newsreader — display, and every money or quantity figure.
+ *   Archivo    — labels, navigation, buttons, body text.
  *
  * Contrast (WCAG 2.1, against the surfaces this UI uses):
- *   ink      #171A17 on paper #F7F7F5 ....... 15.9:1
- *   ink-2    #5B625D on surface #FFFFFF .....  6.9:1
- *   ink-3    #636A65 on surface .............  5.6:1
- *   brand    #1C6B45 on surface .............  6.2:1
- *   white    on brand .......................  6.4:1
- *   amber-ink #8A4B00 on amber tint .........  6.0:1
- *   brick-ink #B3261E on surface ............  6.5:1
- *   rule     #E7E8E3 on surface .............  1.2:1  hairline only
+ *   ink      #17211A on paper #F2ECDD ........ 14.9:1
+ *   ink      on surface #FBF6E9 ............... 15.8:1
+ *   ink-2    #4A564D on paper ................  7.2:1
+ *   ink-3    #566157 on paper ................  5.5:1
+ *   ink-3    #566157 on sunk .................  5.0:1  (smallest text on a tint)
+ *   brand    #14472C on paper ................  9.4:1
+ *   on-brand #FDFBF3 on brand ................ 10.7:1
+ *   tomato   #A9341B on paper ................  6.2:1
+ *   amber-ink #7A4E06 on paper ...............  6.1:1
+ *   brick-ink #872817 on paper ...............  7.7:1
+ *   rule     #D8CFBA on paper ................  1.35:1  hairline only
+ *
+ * Rules of the system:
+ *   · tomato is an accent and a fill; small text on paper is tomato-ink.
+ *   · amber is a fill. Amber text is always amber-ink.
+ *   · condition is never colour alone: a stamp always carries a glyph and a word.
  */
 @import "tailwindcss";
 
+@import "@fontsource-variable/newsreader/wght.css";
+@import "@fontsource-variable/newsreader/wght-italic.css";
+@import "@fontsource-variable/archivo/wght.css";
+
 @theme {
   /* ── surfaces ───────────────────────────────────────────────────────────── */
-  --color-paper: #f7f7f5;
-  --color-surface: #ffffff;
-  --color-sunk: #f0f1ed;
-  --color-surface-raised: #ffffff;
+  --color-paper: #f2ecdd;
+  --color-surface: #fbf6e9;
+  --color-sunk: #e9e1cf;
+  --color-surface-raised: #fffdf6;
 
   /* ── ink ────────────────────────────────────────────────────────────────── */
-  --color-ink: #171a17;
-  --color-ink-2: #5b625d;
-  --color-ink-3: #636a65;
-  --color-on-brand: #ffffff;
+  --color-ink: #17211a;
+  --color-ink-2: #4a564d;
+  --color-ink-3: #566157;
+  --color-on-brand: #fdfbf3;
 
-  /* ── lines ──────────────────────────────────────────────────────────────── */
-  --color-rule: #e7e8e3;
-  --color-rule-strong: #d3d6cf;
+  /* ── lines: rules do the structural work ────────────────────────────────── */
+  --color-rule: #d8cfba;
+  --color-rule-strong: #b5a88b;
 
-  /* ── brand: forest, used for the primary action and the money ───────────── */
-  --color-brand: #1c6b45;
-  --color-brand-bright: #238255;
-  --color-brand-tint: #e9f3ed;
-  --color-brand-deep: #145235;
+  /* ── brand: ledger green ────────────────────────────────────────────────── */
+  --color-brand: #14472c;
+  --color-brand-bright: #1d6440;
+  --color-brand-tint: #e2e9d8;
+  --color-brand-deep: #0f3520;
+
+  /* ── tomato: the produce, and the one urgent accent ─────────────────────── */
+  --color-tomato: #a9341b;
+  --color-tomato-ink: #8b2b16;
+  --color-tomato-tint: #f3ddd3;
+  --color-tomato-deep: #7d2412;
 
   /* ── condition / status ─────────────────────────────────────────────────── */
-  --color-amber: #d99a2b;
-  --color-amber-ink: #8a4b00;
-  --color-amber-tint: #fff4df;
-  --color-brick: #c43a2e;
-  --color-brick-ink: #b3261e;
-  --color-brick-tint: #fdeceb;
+  --color-amber: #c6851a;
+  --color-amber-ink: #7a4e06;
+  --color-amber-tint: #f6eacf;
+  --color-brick: #a3311f;
+  --color-brick-ink: #872817;
+  --color-brick-tint: #f4dfd8;
 
-  /* ── produce accents (illustration / category only) ─────────────────────── */
-  --color-tomato: #c43a2e;
-  --color-tomato-deep: #97261d;
+  /* Legacy names kept while screens migrate; each maps to a token above. */
+  --color-card: #fbf6e9;
+  --color-ink-muted: #566157;
+  --color-line: #d8cfba;
+  --color-amber-deep: #7a4e06;
 
-  /* Legacy names some screens still use; each maps to a token above. */
-  --color-card: #ffffff;
-  --color-ink-muted: #636a65;
-  --color-line: #e7e8e3;
-  --color-amber-deep: #8a4b00;
-
-  /* ── type: the platform's own voice ─────────────────────────────────────── */
-  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI Variable Display",
-    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text",
+  /* ── type ───────────────────────────────────────────────────────────────── */
+  --font-display: "Newsreader Variable", "Newsreader", Georgia, "Times New Roman", serif;
+  --font-sans: "Archivo Variable", "Archivo", ui-sans-serif, system-ui, -apple-system,
     "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "Segoe UI Mono", Menlo, Consolas, monospace;
 
   --font-feature-numeric: "lnum" 1, "tnum" 1, "kern" 1;
 
-  /* ── geometry ───────────────────────────────────────────────────────────── */
-  --radius-xs: 8px;
-  --radius-sm: 12px;
-  --radius-md: 16px;
-  --radius-lg: 22px;
-  --radius-card: 22px;
-  --radius-control: 14px;
+  /* ── geometry: small radii, ruled edges. Nothing floats. ────────────────── */
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-card: 6px;
+  --radius-control: 4px;
   --spacing-tap: 44px;
 
-  /* ── motion: short and eased, never decorative ──────────────────────────── */
+  /* ── motion ─────────────────────────────────────────────────────────────── */
   --ease-out-quick: cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
@@ -92,7 +108,6 @@
     -webkit-tap-highlight-color: transparent;
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
-    scroll-behavior: smooth;
   }
 
   body {
@@ -100,8 +115,8 @@
     background-color: var(--color-paper);
     color: var(--color-ink);
     font-family: var(--font-sans);
-    font-size: 1rem;
-    line-height: 1.5;
+    font-size: 0.9375rem;
+    line-height: 1.55;
     font-synthesis-weight: none;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -109,14 +124,31 @@
     overflow-wrap: break-word;
   }
 
+  /*
+   * A faint paper weave. Fixed, low-opacity, never scrolls with the content, so
+   * it reads as the material under the page rather than an image on top of it.
+   */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    opacity: 0.55;
+    background-image:
+      repeating-linear-gradient(90deg, rgba(23, 33, 26, 0.016) 0 1px, transparent 1px 3px),
+      repeating-linear-gradient(0deg, rgba(23, 33, 26, 0.012) 0 1px, transparent 1px 4px);
+  }
+
   h1,
   h2,
   h3,
   h4 {
     margin: 0;
-    font-weight: 650;
-    letter-spacing: -0.026em;
-    line-height: 1.12;
+    font-family: var(--font-display);
+    font-weight: 500;
+    letter-spacing: -0.025em;
+    line-height: 1.02;
     text-wrap: balance;
   }
 
@@ -131,9 +163,9 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-brand);
+    outline: 2px solid var(--color-tomato);
     outline-offset: 2px;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-xs);
   }
 
   a:focus-visible,
@@ -143,7 +175,7 @@
   textarea:focus-visible,
   summary:focus-visible,
   [role="button"]:focus-visible {
-    outline: 2px solid var(--color-brand);
+    outline: 2px solid var(--color-tomato);
     outline-offset: 2px;
   }
 
@@ -183,37 +215,55 @@
     font-feature-settings: var(--font-feature-numeric);
   }
 
-  /* A quantity or an amount: tight, aligned, unmistakably a number. */
+  /* A quantity or an amount: serif, lining, tight. */
   .figure {
-    font-family: var(--font-sans);
-    font-weight: 700;
+    font-family: var(--font-display);
+    font-weight: 500;
     font-feature-settings: var(--font-feature-numeric);
-    letter-spacing: -0.045em;
+    font-variant-numeric: tabular-nums lining-nums;
+    letter-spacing: -0.015em;
   }
 
+  /* The small uppercase label that heads a section or a ledger column. */
   .eyebrow {
     font-family: var(--font-sans);
     font-size: 0.6875rem;
-    font-weight: 600;
-    letter-spacing: 0.055em;
+    font-weight: 680;
+    letter-spacing: 0.12em;
     line-height: 1.2;
     text-transform: uppercase;
   }
 
-  /*
-   * Native grouped surface: a hairline and a radius, nothing else. Elevation is
-   * reserved for bars and sheets that actually float over content.
-   */
+  /* A grouped surface: paper, a hairline, a small square radius. */
   .card {
-    border-radius: var(--radius-card);
+    border-radius: var(--radius-md);
     border: 1px solid var(--color-rule);
     background: var(--color-surface);
   }
 
+  /* A sheet is a stronger unit: a dark top rule and no radius. */
+  .sheet {
+    border-top: 2px solid var(--color-ink);
+    border-bottom: 1px solid var(--color-rule);
+    background: var(--color-surface);
+  }
+
+  .sheet-tomato {
+    border-top: 2px solid var(--color-tomato);
+    border-bottom: 1px solid var(--color-rule);
+    background: var(--color-surface);
+  }
+
+  /* A ruled ledger line. */
+  .ledger-line {
+    border: 0;
+    border-bottom: 1px solid var(--color-rule);
+  }
+
   .bar-blur {
-    background: color-mix(in srgb, var(--color-paper) 82%, transparent);
-    backdrop-filter: blur(18px) saturate(160%);
-    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    background: color-mix(in srgb, var(--color-paper) 88%, transparent);
+    backdrop-filter: blur(16px) saturate(130%);
+    -webkit-backdrop-filter: blur(16px) saturate(130%);
   }
 
   .sr-only-focusable:not(:focus):not(:focus-within) {
@@ -258,7 +308,7 @@
   }
 
   .animate-rise {
-    animation: salvage-rise 240ms var(--ease-out-quick) both;
+    animation: salvage-rise 220ms var(--ease-out-quick) both;
   }
 
   .animate-fade {

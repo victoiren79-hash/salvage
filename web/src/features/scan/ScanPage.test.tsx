@@ -144,15 +144,11 @@ function addButton() {
   return screen.getByRole("button", { name: /^See the best move/ });
 }
 
-async function openDetails(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole("button", { name: /^Batch details/ }));
-  return screen.getByRole("dialog", { name: "Batch details" });
-}
-
-async function closeDetails(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(within(screen.getByRole("dialog", { name: "Batch details" })).getByRole("button", { name: "Done" }));
-}
-
+/**
+ * Weight and price are written inline on the crate sheet; there is no dialog to
+ * open. These helpers keep the older tests' shape without pretending a sheet
+ * exists.
+ */
 /** A condition card. Its accessible name also carries the hint under it. */
 function condition(name: "Fresh" | "Deteriorating" | "Severely deteriorated") {
   return choice().getByRole("button", { name: new RegExp(`^${name}`) });
@@ -383,18 +379,17 @@ describe("Scan screen: the server's refusal", () => {
 /**
  * Quantity and price entry.
  *
- * The detailed fields live in one sheet, opened from the compact "Batch details"
- * row. The main screen keeps the decision path short; the sheet still takes a
- * direct number inside the API's own bounds.
+ * Weight, price and the mold flag are written inline on the crate sheet; there is
+ * no "Batch details" dialog to open. The fields still take a direct number inside
+ * the API's own bounds.
  */
-describe("Scan: batch details", () => {
+describe("Scan: the crate's weight and price", () => {
   async function renderAndConfirm() {
     const user = userEvent.setup();
     server(SAYS_FRESH);
     vi.stubGlobal("fetch", fetchMock);
     renderScan();
     await user.click(condition("Severely deteriorated"));
-    await openDetails(user);
     return user;
   }
 
@@ -403,7 +398,6 @@ describe("Scan: batch details", () => {
     const field = screen.getByLabelText("Quantity in kilograms");
     await user.clear(field);
     await user.type(field, "4");
-    await closeDetails(user);
 
     await user.click(addButton());
     await waitFor(() => expect(sentBatches()).toHaveLength(1));
@@ -415,7 +409,6 @@ describe("Scan: batch details", () => {
     const field = screen.getByLabelText("Quantity in kilograms");
     await user.clear(field);
     await user.type(field, "250");
-    await closeDetails(user);
 
     await user.click(addButton());
     await waitFor(() => expect(sentBatches()).toHaveLength(1));
@@ -455,7 +448,6 @@ describe("Scan: batch details", () => {
     const field = screen.getByLabelText("Quantity in kilograms");
     await user.clear(field);
     await user.type(field, "12.5");
-    await closeDetails(user);
 
     await user.click(addButton());
     await waitFor(() => expect(sentBatches()).toHaveLength(1));
@@ -480,14 +472,12 @@ describe("Scan: the vendor's selling price", () => {
     await uploadPhoto(user);
     await screen.findByLabelText("Photo check result");
     await user.click(condition("Fresh"));
-    await openDetails(user);
     return user;
   }
 
   it("sends the price the vendor entered", async () => {
     const user = await ready();
     await user.type(screen.getByLabelText("Selling price per kilogram"), "1500");
-    await closeDetails(user);
     await user.click(addButton());
 
     await waitFor(() => expect(sentBatches()).toHaveLength(1));
@@ -496,7 +486,6 @@ describe("Scan: the vendor's selling price", () => {
 
   it("leaves the price out when the field is empty, so the saved price applies", async () => {
     const user = await ready();
-    await closeDetails(user);
     await user.click(addButton());
 
     await waitFor(() => expect(sentBatches()).toHaveLength(1));
@@ -504,11 +493,9 @@ describe("Scan: the vendor's selling price", () => {
   });
 
   it("offers the vendor's saved price rather than making them retype it", async () => {
-    const user = userEvent.setup();
     server(SAYS_FRESH);
     vi.stubGlobal("fetch", fetchMock);
     renderScan();
-    await openDetails(user);
     expect(await screen.findByText(/Saved: 1,200 RWF\/kg/)).toBeVisible();
     expect(screen.getByLabelText("Selling price per kilogram")).toHaveAttribute("placeholder", "1200");
   });

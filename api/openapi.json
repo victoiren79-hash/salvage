@@ -2829,9 +2829,62 @@
         ]
       }
     },
+    "/stall/sample": {
+      "post": {
+        "description": "Put the three sample batches into the stall.\n\nThe app opens empty, so a first-time visitor sees only their own work. This is\nthe explicit \"show me how it works\" action on that empty screen. It is\nidempotent, and it refuses any stall other than the starter one, so a real\naccount cannot fill its ledger with sample produce by accident.",
+        "operationId": "load_sample_stock",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoResetOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Only the starter stall can load the samples."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Load the sample batches into the starter stall, at the visitor's request.",
+        "tags": [
+          "demo"
+        ]
+      }
+    },
     "/stall/session": {
       "post": {
-        "description": "Open the starter stall.\n\nThis returns the token the server already minted for the starter vendor at\nstartup. It can only ever resolve to that one vendor: no caller input is\ninvolved, so it cannot be pointed at someone else's records. A deployment\nwith real accounts sets `SALVAGE_STARTER_STALL=0`; the account system itself\nis unchanged.",
+        "description": "Open the starter stall.\n\nThe server mints a token for the starter vendor at startup and this endpoint\nhands it out. It can only ever resolve to that one vendor: no caller input is\ninvolved, so it cannot be pointed at someone else's records.\n\nIf that startup token has been rotated out from under this process (a second\nprocess starting against the same file, for example), this mints a normal\nsession for the same vendor instead of leaving every visitor at a 503. The\nresult is still the starter stall, never a caller-chosen account. A deployment\nwith real accounts sets `SALVAGE_STARTER_STALL=0`.",
         "operationId": "open_stall",
         "responses": {
           "200": {

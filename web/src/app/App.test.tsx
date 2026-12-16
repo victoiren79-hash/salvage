@@ -138,10 +138,14 @@ describe("app shell", () => {
     expect(screen.getByText("The photo check is a visual estimate, not a food-safety assessment.")).toBeVisible();
   });
 
-  it("offers settings rather than a way to sign out", () => {
+  it("has no settings surface, and no way to sign out", () => {
     renderAt("/scan");
-    expect(screen.getByRole("button", { name: "Settings" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Settings" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
+    // The only choices on the first screen are about the batch in front of the vendor.
+    expect(screen.getByRole("group", { name: "What do you see?" })).toBeVisible();
+    expect(screen.getByLabelText("Quantity in kilograms")).toBeVisible();
+    expect(screen.getByLabelText("Selling price per kilogram")).toBeVisible();
   });
 
   it("has exactly one navigation landmark", () => {

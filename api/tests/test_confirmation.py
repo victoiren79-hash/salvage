@@ -159,7 +159,7 @@ def legacy_client(monkeypatch) -> TestClient:
             "mold_flag": False,
         }
     )
-    monkeypatch.setattr("app.main.load_seed", lambda: seed)
+    monkeypatch.setattr("app.starter.load_seed", lambda: seed)
     # Anonymous access resolves to the demo vendor, which is the one the seed loads
     # into, so this client can see the legacy records.
     monkeypatch.setenv("SALVAGE_ALLOW_ANONYMOUS", "1")
@@ -474,7 +474,7 @@ class TestTheSeedSaysWhatWasConfirmed:
                 }
             ]
         }
-        monkeypatch.setattr("app.main.load_seed", lambda: seed)
+        monkeypatch.setattr("app.starter.load_seed", lambda: seed)
         connection = db.connect(Path(":memory:"), uri=db.in_memory_uri())
         db.migrate(connection)
         vendor, _token = auth.register_vendor(connection, "Test stall")

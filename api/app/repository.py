@@ -489,10 +489,19 @@ def seed_demo_batches(
             else:
                 raise ValueError(f"seed batch {batch_id!r} has unknown source {source!r}")
 
-            exists = connection.execute(
-                "SELECT 1 FROM batches WHERE vendor_id = ? AND batch_id = ?", (vendor_id, entry["batch_id"])
+            existing = connection.execute(
+                "SELECT removed FROM batches WHERE vendor_id = ? AND batch_id = ?",
+                (vendor_id, entry["batch_id"]),
             ).fetchone()
-            if exists:
+            if existing:
+                # A sample the visitor removed is not a sample that is present.
+                # Loading the samples again revives it rather than doing nothing.
+                if existing[0]:
+                    connection.execute(
+                        "UPDATE batches SET removed = 0 WHERE vendor_id = ? AND batch_id = ?",
+                        (vendor_id, entry["batch_id"]),
+                    )
+                    created += 1
                 continue
             if probs is not None:
                 assessment = assess_photo(

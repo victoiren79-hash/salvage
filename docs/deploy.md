@@ -52,17 +52,22 @@ The **How SALVAGE works** page never depends on the API.
 | Render | `SALVAGE_DEMO_RESET_TOKEN` | Optional. Enables `POST /demo/reset`, which then requires the same value in an `X-Demo-Token` header. **Leave it unset on a public deployment**: the endpoint is disabled (503) and cannot clear the starter stock. |
 | Render | `SALVAGE_ALLOW_ANONYMOUS` | Legacy, **not needed by the web app**. When `1`, a request with no token resolves to the starter stall. Leave unset: the app opens the stall with an explicit token, and an anonymous path only widens access. |
 | Render | `SALVAGE_STARTER_STALL` | Optional. Defaults to open. Set `0` on a deployment that wants the account API instead of the public starter stall; `POST /stall/session` then answers 403. |
+| Render | `SALVAGE_SEED_STOCK` | Optional, local only. When `1`, the starter stall is seeded with the three sample batches at startup. Leave unset on a public deployment; the empty Stock screen loads the samples on request instead. |
 | Render | `SALVAGE_DB_PATH` | Optional. Overrides the database **file**; `:memory:` gives a throwaway database (used by tests). |
 
 ## The front door: no account
 
 The web app's first API call is `POST /stall/session`. It takes no body and no
-caller input, and returns a token for the one **starter stall** that owns the
-sample inventory:
+caller input, and returns a token for the one **starter stall**:
 
 ```json
 {"vendor_id": "v_demo", "name": "Mukamana stall", "token": "slv_..."}
 ```
+
+The stall starts empty. The three sample batches are loaded only when the visitor
+taps **Or load 3 sample batches** on the empty Stock screen; that calls
+`POST /stall/sample`, which is idempotent and refuses any stall other than the
+starter one. A quick tour therefore never looks like stock the visitor added.
 
 The token is stored in the browser's `localStorage` under
 `salvage.vendor.token`, and every later call sends it as a Bearer token. The
@@ -71,10 +76,11 @@ so an old token stops working and the app opens a new stall automatically.
 
 Two consequences to state plainly:
 
-- **The starter stall is shared.** On a public deployment every visitor's sample
-  stock and recorded actions are the same rows. That is acceptable for sample
-  data, and it is why the account API below still exists: a deployment with real
-  vendors sets `SALVAGE_STARTER_STALL=0` and gives them private stalls.
+- **The starter stall is shared.** On a public deployment every visitor's stock
+  and recorded actions are the same rows. That is acceptable for the sample rows
+  loaded on request, and it is why the account API below still exists: a
+  deployment with real vendors sets `SALVAGE_STARTER_STALL=0` and gives them
+  private stalls.
 - **No password can be lost, because there is none.** The starter token is issued
   by the server at startup and never displayed to the vendor.
 
@@ -126,10 +132,10 @@ Three limitations, stated plainly rather than papered over:
    CSRF handling, which this split-origin deploy does not have. No secret is ever
    in the frontend bundle.
 
-## The starter-stock reset is off unless you turn it on
+## The session reset is off unless you turn it on
 
-`POST /demo/reset` reloads the seeded batches and clears the session ledger. It is
-destructive, so it is gated:
+`POST /demo/reset` clears the starter stall's recorded actions. It no longer
+recreates batches. It is destructive, so it is gated:
 
 - unset `SALVAGE_DEMO_RESET_TOKEN` → the endpoint answers 503 `demo_reset_disabled`;
 - set it → the request must carry `X-Demo-Token: <the same value>`, or it is 403.

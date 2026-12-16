@@ -221,6 +221,40 @@ describe("Stock: records that were never confirmed", () => {
   });
 });
 
+describe("Stock: a stall that has never been used", () => {
+  it("is empty, and loads the samples only when the vendor asks", async () => {
+    const user = userEvent.setup();
+    const calls: string[] = [];
+    let list = stock({
+      batches: [],
+      unconfirmed: [],
+      money_at_risk_tomorrow_rwf: 0,
+      urgent_count: 0,
+      urgent_value_rwf: 0,
+    });
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (init?.method === "POST" && url.endsWith("/stall/sample")) {
+        calls.push(url);
+        list = stock({ batches: [agreed], urgent_count: 0, urgent_value_rwf: 0 });
+        return reply(true, 200, { batches: 3 });
+      }
+      if (url.endsWith("/batches")) return reply(true, 200, list);
+      throw new Error(`unexpected request: ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderStock();
+
+    expect(await screen.findByText("No batches yet")).toBeVisible();
+    expect(screen.queryByRole("list", { name: "Open batches" })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Or load 3 sample batches" }));
+
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(await screen.findByRole("list", { name: "Open batches" })).toBeVisible();
+  });
+});
+
 /**
  * The bulk action reports one outcome per batch.
  *

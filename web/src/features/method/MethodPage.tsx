@@ -42,26 +42,27 @@ export function MethodPage() {
   const accuracy = card ? Math.round(card.accuracy * 100) : null;
 
   return (
-    <section aria-labelledby="method-heading" className="mx-auto flex max-w-[48rem] flex-col gap-5 pb-4">
+    <section aria-labelledby="method-heading" className="mx-auto flex max-w-[60rem] flex-col gap-7 pb-4">
       <Link
         to="/scan"
-        className="inline-flex min-h-11 w-fit items-center gap-1.5 text-[0.875rem] font-semibold text-ink-2 transition-colors hover:text-brand"
+        className="inline-flex min-h-11 w-fit items-center gap-1.5 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-ink-2 transition-colors hover:text-tomato-ink"
       >
-        <Icon name="arrow-left" size={16} />
+        <Icon name="arrow-left" size={15} />
         Scan
       </Link>
 
-      <header className="flex flex-col gap-2">
-        <h1 id="method-heading" className="text-[1.75rem] leading-tight text-ink sm:text-[2.125rem]">
+      <header className="flex flex-col gap-3 border-b-2 border-ink pb-5">
+        <p className="eyebrow text-tomato-ink">The working</p>
+        <h1 id="method-heading" className="font-display text-[2.5rem] leading-[0.95] font-medium text-ink sm:text-[3.5rem]">
           How SALVAGE works
         </h1>
-        <p className="max-w-[54ch] text-[0.9375rem] leading-relaxed text-ink-2">
+        <p className="max-w-[56ch] text-[0.9375rem] leading-relaxed text-ink-2">
           A local vision model reads one photograph. You confirm the condition. A decision engine
           prices every route you could take. A simulation tests the whole idea against a market.
         </p>
       </header>
 
-      <ol className="flex flex-col gap-3">
+      <ol className="flex flex-col">
         <Step
           n="01"
           icon="camera"
@@ -103,7 +104,7 @@ export function MethodPage() {
           }
           stat={
             gain && binned ? (
-              <div className="flex flex-wrap gap-x-6 gap-y-2">
+              <div className="flex flex-wrap gap-x-8 gap-y-2">
                 <span className="flex flex-col">
                   <Figure size="lg" tone="brand">
                     {gain}
@@ -122,9 +123,9 @@ export function MethodPage() {
         />
       </ol>
 
-      <div className="card flex flex-col gap-2 p-4">
-        <h2 className="text-[0.9375rem] font-bold text-ink">What these numbers are not</h2>
-        <ul className="flex list-disc flex-col gap-1.5 pl-5 text-[0.8125rem] leading-relaxed text-ink-2">
+      <div className="border-l-2 border-tomato bg-tomato-tint/50 px-4 py-4 sm:px-5">
+        <h2 className="font-display text-[1.5rem] leading-none text-ink">What these numbers are not</h2>
+        <ul className="mt-3 flex list-disc flex-col gap-1.5 pl-5 text-[0.8125rem] leading-relaxed text-ink-2">
           <li>The simulation is a benchmark of the earlier design, in which the engine used the photo check's probabilities directly. This app's vendor-confirmed workflow has not been simulated.</li>
           <li>No vendor has used the app. Prices and buyers are example data, and the simulation is seeded, not measured.</li>
           <li>The photo check cannot tell you whether produce is safe to eat or how many days it will keep. You confirm every condition.</li>
@@ -135,14 +136,14 @@ export function MethodPage() {
       <div className="flex flex-wrap gap-2">
         <Link
           to="/scan"
-          className="inline-flex min-h-11 items-center gap-2 rounded-[14px] bg-brand px-5 text-[0.9375rem] font-semibold text-white transition-colors hover:bg-brand-bright"
+          className="inline-flex min-h-14 items-center gap-2 border border-brand bg-brand px-5 text-[0.8125rem] font-semibold uppercase tracking-[0.06em] text-on-brand transition-colors hover:bg-brand-bright"
         >
-          <Icon name="camera" size={18} strokeWidth={2} />
+          <Icon name="camera" size={17} strokeWidth={2} />
           Scan a batch
         </Link>
         <Link
           to="/impact"
-          className="inline-flex min-h-11 items-center gap-2 rounded-[14px] bg-sunk px-5 text-[0.9375rem] font-semibold text-ink transition-colors hover:bg-[#e5e7e0]"
+          className="inline-flex min-h-14 items-center gap-2 border border-ink px-5 text-[0.8125rem] font-semibold uppercase tracking-[0.06em] text-ink transition-colors hover:bg-sunk"
         >
           See your impact
         </Link>
@@ -170,16 +171,18 @@ function Step({
   stat?: ReactNode;
 }) {
   return (
-    <li className="card flex flex-col gap-2 p-4 sm:p-5">
-      <div className="flex items-center gap-2.5">
-        <span className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-tint text-brand">
-          <Icon name={icon} size={19} strokeWidth={1.9} />
-        </span>
-        <span className="text-[0.6875rem] font-bold tracking-[0.08em] text-ink-3">{n}</span>
-        <h2 className="text-[1.0625rem] font-bold text-ink">{title}</h2>
+    <li className="grid gap-4 border-t border-rule py-6 last:border-b sm:grid-cols-[5rem_minmax(0,1fr)]">
+      <div className="flex items-start gap-2">
+        <span className="font-display text-[1.5rem] leading-none text-tomato-ink">{n}</span>
       </div>
-      <p className="text-[0.875rem] leading-relaxed text-ink-2">{body}</p>
-      {stat ? <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">{stat}</div> : null}
+      <div className="flex flex-col gap-2">
+        <h2 className="flex items-center gap-2.5 font-display text-[1.75rem] leading-none text-ink">
+          <Icon name={icon} size={19} strokeWidth={1.9} className="text-ink-3" />
+          {title}
+        </h2>
+        <p className="max-w-[68ch] text-[0.875rem] leading-relaxed text-ink-2">{body}</p>
+        {stat ? <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">{stat}</div> : null}
+      </div>
     </li>
   );
 }

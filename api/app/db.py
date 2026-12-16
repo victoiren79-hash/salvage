@@ -27,7 +27,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 """Bumped whenever a migration is added to `_MIGRATIONS`."""
 
 DEFAULT_DATA_DIR = Path(__file__).resolve().parents[2] / "data"
@@ -261,6 +261,21 @@ _MIGRATIONS: list[tuple[int, list[str]]] = [
         # record. Impact counts those actions separately rather than adding them in.
         [
             "ALTER TABLE actions ADD COLUMN loss_if_wait_1d_rwf REAL",
+        ],
+    ),
+    (
+        8,
+        # The stall used to open with three sample batches already in it. A new
+        # visitor saw produce they had never added and could not tell whether it was
+        # theirs. The app now starts empty; the sample photograph is a "Try a sample"
+        # action on Scan, and sample batches are written only when explicitly loaded.
+        #
+        # Existing databases still hold the old seed rows. Remove those once, here,
+        # rather than deleting them on every start: a vendor who explicitly loads the
+        # tour afterwards keeps it until they remove it. Actions and events cascade
+        # with their batch.
+        [
+            "DELETE FROM batches WHERE is_demo = 1",
         ],
     ),
 ]

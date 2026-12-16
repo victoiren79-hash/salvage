@@ -1,3 +1,15 @@
+/**
+ * Scan: photo -> estimate -> the vendor's confirmation -> the move.
+ *
+ * The condition is the vendor's decision, never the model's. Nothing enters the
+ * stall until they choose it. Weight and price are part of the crate, so they are
+ * written inline on this screen — not hidden behind a "Batch details" sheet that
+ * asks the vendor to open a dialog to set two numbers.
+ *
+ * The sample button runs the real model on a bundled photograph, so a visitor can
+ * see the whole loop without hunting for a file.
+ */
+
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router";
@@ -7,10 +19,9 @@ import { STAGE_LABEL } from "../../lib/format";
 import { Icon } from "../../design/Icon";
 import { Button } from "../../design/Button";
 import { Field, Input, Toggle } from "../../design/Field";
-import { Dialog } from "../../design/Dialog";
 import { ConditionStamp } from "../../design/ConditionStamp";
-import { Unit } from "../../design/Type";
 import { Tag } from "../../design/Feedback";
+import { useMoney } from "../../lib/currency";
 
 const STAGES: Stage[] = ["fresh", "deteriorating", "severe"];
 
@@ -52,7 +63,7 @@ function checkFailure(err: unknown): string {
   return "The photo check did not answer.";
 }
 
-/** The short reason each condition card carries under its name. */
+/** The short reason each condition carries under its name. */
 const STAGE_HINT: Record<Stage, { icon: "leaf" | "warning" | "alert"; text: string }> = {
   fresh: { icon: "leaf", text: "Firm, even colour" },
   deteriorating: { icon: "warning", text: "Soft spots, wrinkles" },
@@ -61,17 +72,8 @@ const STAGE_HINT: Record<Stage, { icon: "leaf" | "warning" | "alert"; text: stri
 
 type Phase = "empty" | "photo" | "analyzing" | "result";
 
-/**
- * Photo -> estimate -> vendor confirmation -> the move.
- *
- * The estimate is shown, never chosen. Nothing is sent until the vendor taps a
- * condition. The sample button runs the real model on a bundled photograph, so a
- * visitor can see the whole loop in two taps without hunting for a file.
- *
- * The success path opens the recommendation, not the stock list: the best move is
- * the product, and it should be the next thing the vendor sees.
- */
 export function ScanPage() {
+  const money = useMoney();
   const [phase, setPhase] = useState<Phase>("empty");
   const [preview, setPreview] = useState<string | null>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -83,7 +85,6 @@ export function ScanPage() {
   const [priceText, setPriceText] = useState("");
   const { value: parsedPrice, error: priceError } = readPrice(priceText);
   const [mold, setMold] = useState(false);
-  const [detailsOpen, setDetailsOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sampleBusy, setSampleBusy] = useState(false);
   const profile = useQuery({
@@ -199,16 +200,25 @@ export function ScanPage() {
     : parsedQty !== null
       ? `See the best move for ${parsedQty.toLocaleString("en-GB")} kg`
       : "See the best move";
+  const savedPrice = profile.data?.default_sale_price_rwf_per_kg;
+  const examplePrice = profile.data?.example_sale_price_rwf_per_kg;
+  const allSells = parsedPrice !== null && parsedQty !== null ? parsedPrice * parsedQty : null;
 
   return (
-    <section aria-labelledby="scan-heading" className="mx-auto flex w-full max-w-[62rem] flex-col gap-6">
-      <header className="flex flex-col gap-1.5">
-        <h1 id="scan-heading" className="text-[1.875rem] leading-[1.05] font-semibold text-ink sm:text-[2.125rem]">
-          Scan a batch
-        </h1>
-        <p className="max-w-[42ch] text-[0.9375rem] leading-relaxed text-ink-2">
-          One photo. Confirm what you see. Get the move that earns the most.
-        </p>
+    <section aria-labelledby="scan-heading" className="mx-auto flex w-full max-w-[74rem] flex-col gap-7">
+      <header className="flex flex-col gap-2 border-b border-ink pb-5">
+        <div className="min-w-0">
+          <p className="eyebrow text-tomato-ink">New entry · 01</p>
+          <h1
+            id="scan-heading"
+            className="mt-2 font-display text-[2.5rem] leading-[0.95] font-medium text-ink sm:text-[3.25rem]"
+          >
+            Scan a batch
+          </h1>
+          <p className="mt-2 max-w-[46ch] text-[0.9375rem] leading-relaxed text-ink-2">
+            One photo. You confirm what you see. The ledger prices every way to move it.
+          </p>
+        </div>
       </header>
 
       <input
@@ -221,68 +231,72 @@ export function ScanPage() {
         onChange={(event) => pick(event.target.files?.[0] ?? null)}
       />
 
-      <div className="grid items-start gap-5 md:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] md:gap-6">
-        {/* ── the photo and the estimate ───────────────────────────────────── */}
+      <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] lg:gap-10">
+        {/* ── the photograph and the estimate ───────────────────────────────── */}
         <div className="flex flex-col gap-4">
-          <div className="card overflow-hidden">
-            {preview ? (
-              <div className="relative">
-                <img src={preview} alt="The batch you photographed" className="h-[15rem] w-full object-cover sm:h-[20rem]" />
-                <button
-                  type="button"
-                  onClick={() => inputRef.current?.click()}
-                  className="absolute right-3 top-3 inline-flex min-h-11 items-center gap-1.5 rounded-full bg-ink/60 px-3.5 text-[0.8125rem] font-semibold text-white backdrop-blur-md transition-colors hover:bg-ink/80"
-                >
-                  <Icon name="camera" size={16} strokeWidth={2} />
-                  Replace
-                </button>
-              </div>
-            ) : (
-              <div className="flex min-h-[15rem] flex-col items-center justify-center gap-4 px-6 py-8 text-center sm:min-h-[20rem]">
-                <span className="flex h-16 w-16 items-center justify-center rounded-full bg-brand-tint text-brand">
-                  <Icon name="camera" size={29} strokeWidth={1.8} />
-                </span>
-                <div>
-                  <p className="text-[1.125rem] font-semibold text-ink">Photograph the tomatoes</p>
-                  <p className="mt-1 text-[0.875rem] text-ink-3">Fill the frame. Good light.</p>
-                </div>
-                <div className="mt-1 flex w-full max-w-[18rem] flex-col items-center gap-1.5">
-                  <Button
-                    variant="primary"
-                    size="lg"
-                    icon="camera"
+          <figure className="border border-ink bg-surface p-2">
+            <div className="relative overflow-hidden border border-rule bg-sunk/40">
+              {preview ? (
+                <>
+                  <img
+                    src={preview}
+                    alt="The batch you photographed"
+                    className="aspect-[4/3] w-full object-cover"
+                  />
+                  <button
+                    type="button"
                     onClick={() => inputRef.current?.click()}
-                    full
+                    className="absolute right-3 top-3 inline-flex min-h-11 items-center gap-1.5 border border-ink bg-surface/95 px-3 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-ink transition-colors hover:bg-paper"
                   >
-                    Take a photo
-                  </Button>
-                  <Button
-                    variant="quiet"
-                    size="md"
-                    loading={sampleBusy}
-                    onClick={() => void useSample()}
+                    <Icon name="camera" size={15} strokeWidth={2} />
+                    Replace
+                  </button>
+                </>
+              ) : (
+                <div className="flex aspect-[4/3] flex-col items-center justify-center gap-5 px-6 py-8 text-center">
+                  <span
+                    aria-hidden="true"
+                    className="flex h-16 w-16 items-center justify-center border border-ink text-ink"
                   >
-                    Try a sample
-                  </Button>
+                    <Icon name="camera" size={27} strokeWidth={1.6} />
+                  </span>
+                  <div>
+                    <p className="font-display text-[1.75rem] leading-none text-ink">Photograph the tomatoes</p>
+                    <p className="mt-2 text-[0.8125rem] text-ink-3">Fill the frame. Good light.</p>
+                  </div>
+                  <div className="flex w-full max-w-[17rem] flex-col gap-2">
+                    <Button variant="primary" size="lg" icon="camera" onClick={() => inputRef.current?.click()} full>
+                      Take a photo
+                    </Button>
+                    <Button variant="quiet" size="md" loading={sampleBusy} onClick={() => void useSample()}>
+                      {sampleBusy ? "Loading sample…" : "Try a sample"}
+                    </Button>
+                  </div>
                 </div>
-              </div>
-            )}
-          </div>
+              )}
+            </div>
+            <figcaption className="flex items-center justify-between gap-3 px-1 pt-2.5 text-[0.6875rem] font-semibold uppercase tracking-[0.1em] text-ink-3">
+              <span>{file ? file.name : "No photograph"}</span>
+              <span>{preview ? "Ready" : "Photo optional"}</span>
+            </figcaption>
+          </figure>
 
           {showResult ? (
-            <div className="card p-4" aria-label="Photo check result">
+            <div aria-label="Photo check result" className="border-l-2 border-brand bg-surface py-3.5 pl-4 pr-3">
               {analyzing ? (
                 <div role="status" className="flex flex-col gap-3 py-1">
-                  <p className="text-[0.9375rem] font-semibold text-ink">Checking your tomatoes…</p>
-                  <span className="block h-2 w-2/3 animate-pulse rounded-full bg-sunk" />
-                  <span className="block h-2 w-full animate-pulse rounded-full bg-sunk" />
+                  <p className="text-[0.8125rem] font-semibold uppercase tracking-[0.08em] text-ink-2">
+                    Checking your tomatoes…
+                  </p>
+                  <span className="block h-1.5 w-2/3 animate-pulse bg-sunk" />
+                  <span className="block h-1.5 w-full animate-pulse bg-sunk" />
                 </div>
               ) : estimate && estimate.top_stage !== null ? (
                 <div className="flex flex-col gap-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5">
                       <ConditionStamp stage={estimate.top_stage} />
-                      <span className="text-[0.8125rem] font-medium text-ink-3">
+                      <span className="text-[0.75rem] font-medium text-ink-3">
                         {Math.round(estimate.confidence * 100)}% sure
                       </span>
                     </div>
@@ -296,18 +310,16 @@ export function ScanPage() {
                   </p>
                 </div>
               ) : estimate ? (
-                <div className="flex flex-col gap-3">
-                  <div className="flex items-start gap-2.5" role="alert">
-                    <Icon name="warning" size={18} className="mt-[2px] shrink-0 text-amber-ink" />
-                    <div className="min-w-0">
-                      <p className="text-[0.9375rem] font-semibold text-ink">
-                        The photo check could not assess this batch confidently.
-                      </p>
-                      <p className="mt-1 text-[0.875rem] leading-relaxed text-ink-2">
-                        Look at the tomatoes yourself and choose below. The light, the angle, or a
-                        condition the model has not seen before can all do this.
-                      </p>
-                    </div>
+                <div className="flex items-start gap-2.5" role="alert">
+                  <Icon name="warning" size={17} className="mt-[2px] shrink-0 text-amber-ink" />
+                  <div className="min-w-0">
+                    <p className="font-display text-[1.25rem] leading-tight text-ink">
+                      The photo check could not assess this batch confidently.
+                    </p>
+                    <p className="mt-1 text-[0.875rem] leading-relaxed text-ink-2">
+                      Look at the tomatoes yourself and choose below. The light, the angle, or a
+                      condition the model has not seen before can all do this.
+                    </p>
                   </div>
                 </div>
               ) : (
@@ -323,114 +335,172 @@ export function ScanPage() {
           ) : null}
 
           {estimate?.needs_human_check || checkFailed || inconclusive ? (
-            <Button
-              variant="secondary"
-              icon="camera"
-              onClick={() => inputRef.current?.click()}
-              className="self-start"
-            >
+            <Button variant="secondary" size="md" icon="camera" onClick={() => inputRef.current?.click()} className="self-start">
               {inconclusive ? "Take a clearer photo" : "Retake photo"}
             </Button>
           ) : null}
         </div>
 
-        {/* ── the vendor's decision and the batch details ─────────────────── */}
-        <div className="flex flex-col gap-4">
-          <div className="card overflow-hidden">
-            <div role="group" aria-labelledby="condition-heading">
-              <div className="flex items-center justify-between gap-2 px-4 pt-4 pb-2">
-                <h2 id="condition-heading" className="text-[1.0625rem] font-semibold text-ink">
+        {/* ── the vendor's decision and the crate ───────────────────────────── */}
+        <div className="flex flex-col gap-6">
+          <section aria-labelledby="condition-heading" className="sheet" role="group">
+            <div className="flex items-start justify-between gap-3 px-4 pt-4 pb-2 sm:px-5">
+              <div>
+                <p className="eyebrow text-tomato-ink">02 · Condition</p>
+                <h2 id="condition-heading" className="mt-1.5 font-display text-[1.75rem] leading-none text-ink">
                   What do you see?
                 </h2>
-                {confirmed ? <ConditionStamp stage={confirmed} size="sm" /> : null}
               </div>
-              <p className="px-4 pb-2 text-[0.8125rem] text-ink-3">
-                {estimate ? "Your choice is what the engine uses." : "No photo? Choose the condition and add it by hand."}
-              </p>
+              {confirmed ? <ConditionStamp stage={confirmed} size="sm" /> : null}
+            </div>
+            <p className="px-4 pb-3 text-[0.8125rem] text-ink-3 sm:px-5">
+              {estimate ? "Your choice is what the engine uses." : "No photo? Choose the condition and add it by hand."}
+            </p>
 
-              <div className="divide-y divide-rule border-t border-rule">
-                {STAGES.map((stage) => {
-                  const active = confirmed === stage;
-                  const hint = STAGE_HINT[stage];
-                  return (
-                    <button
-                      key={stage}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => setConfirmed(stage)}
-                      className={`flex min-h-[3.5rem] w-full items-center gap-3 px-4 py-2.5 text-left transition-colors ${
-                        active ? "bg-brand-tint/70" : "hover:bg-sunk/70"
+            <div className="border-t border-rule">
+              {STAGES.map((stage) => {
+                const active = confirmed === stage;
+                const hint = STAGE_HINT[stage];
+                return (
+                  <button
+                    key={stage}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setConfirmed(stage)}
+                    className={`flex min-h-[4rem] w-full items-center gap-3 border-b border-rule px-4 py-3 text-left transition-colors last:border-b-0 sm:px-5 ${
+                      active ? "bg-brand-tint/80" : "hover:bg-sunk/50"
+                    }`}
+                  >
+                    <span
+                      className={`flex h-10 w-10 shrink-0 items-center justify-center border ${
+                        stage === "fresh"
+                          ? "border-brand/40 bg-brand-tint text-brand"
+                          : stage === "deteriorating"
+                            ? "border-amber/50 bg-amber-tint text-amber-ink"
+                            : "border-brick/40 bg-brick-tint text-brick-ink"
                       }`}
                     >
-                      <span
-                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
-                          stage === "fresh"
-                            ? "bg-brand-tint text-brand"
-                            : stage === "deteriorating"
-                              ? "bg-amber-tint text-amber-ink"
-                              : "bg-brick-tint text-brick-ink"
-                        }`}
-                      >
-                        <Icon name={hint.icon} size={18} strokeWidth={1.9} />
+                      <Icon name={hint.icon} size={19} strokeWidth={1.9} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-display text-[1.375rem] leading-none text-ink">
+                        {STAGE_LABEL[stage]}
                       </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-[0.9375rem] font-semibold text-ink">{STAGE_LABEL[stage]}</span>
-                        <span className="mt-0.5 block text-[0.75rem] text-ink-3">{hint.text}</span>
-                      </span>
-                      <span
-                        aria-hidden="true"
-                        className={`flex h-[1.375rem] w-[1.375rem] shrink-0 items-center justify-center rounded-full ${
-                          active ? "bg-brand text-white" : "border border-rule-strong bg-transparent"
-                        }`}
-                      >
-                        {active ? <Icon name="check" size={13} strokeWidth={2.6} /> : null}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {status ? (
-                <p role="status" className="flex items-start gap-2 px-4 py-3 text-[0.8125rem] leading-snug text-ink-2">
-                  <Icon name="check" size={15} strokeWidth={2.2} className="mt-[1px] shrink-0 text-brand" />
-                  <span>{status}</span>
-                </p>
-              ) : null}
+                      <span className="mt-1 block text-[0.75rem] text-ink-3">{hint.text}</span>
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className={`flex h-6 w-6 shrink-0 items-center justify-center border ${
+                        active ? "border-brand bg-brand text-paper" : "border-rule-strong bg-transparent"
+                      }`}
+                    >
+                      {active ? <Icon name="check" size={14} strokeWidth={2.6} /> : null}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
-          </div>
 
-          <button
-            type="button"
-            onClick={() => setDetailsOpen(true)}
-            className="card flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-sunk/40"
-          >
-            <span className="min-w-0">
-              <span className="block text-[0.875rem] font-semibold text-ink">Batch details</span>
-              <span className="mt-0.5 block truncate text-[0.75rem] text-ink-3">
-                {parsedQty !== null ? `${parsedQty.toLocaleString("en-GB")} kg` : "Weight needed"}
-                {" · "}
-                {parsedPrice !== null
-                  ? `${parsedPrice.toLocaleString("en-GB")} RWF/kg`
-                  : profile.data?.default_sale_price_rwf_per_kg
-                    ? "your saved price"
-                    : "example price"}
-                {mold ? " · mold" : ""}
-              </span>
-            </span>
-            <span className="shrink-0 text-[0.8125rem] font-semibold text-brand">Edit</span>
-          </button>
+            {status ? (
+              <p role="status" className="flex items-start gap-2 border-t border-rule bg-brand-tint/50 px-4 py-3 text-[0.8125rem] leading-snug text-ink-2 sm:px-5">
+                <Icon name="check" size={14} strokeWidth={2.2} className="mt-[2px] shrink-0 text-brand" />
+                <span>{status}</span>
+              </p>
+            ) : null}
+          </section>
+
+          <section aria-labelledby="crate-heading" className="sheet">
+            <div className="px-4 pt-4 pb-3 sm:px-5">
+              <p className="eyebrow text-tomato-ink">03 · The crate</p>
+              <h2 id="crate-heading" className="mt-1.5 font-display text-[1.75rem] leading-none text-ink">
+                Weight and price
+              </h2>
+            </div>
+
+            <div className="grid gap-x-6 gap-y-3 border-t border-rule px-4 pt-4 sm:px-5 xl:grid-cols-2">
+              <Field
+                label="Weight"
+                htmlFor="scan-qty"
+                suffix={<span className="font-sans text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-ink-3">kg</span>}
+                error={qtyError ?? undefined}
+                hint={`${MIN_QTY_KG}–${MAX_QTY_KG} kg`}
+              >
+                <Input
+                  id="scan-qty"
+                  type="number"
+                  inputMode="decimal"
+                  min={MIN_QTY_KG}
+                  max={MAX_QTY_KG}
+                  step="0.5"
+                  value={qtyText}
+                  onChange={(event) => setQtyText(event.target.value)}
+                  onBlur={() => {
+                    if (parsedQty === null && qtyText.trim() === "") setQtyText("20");
+                  }}
+                  aria-label="Quantity in kilograms"
+                  invalid={qtyError !== null}
+                  className="figure pr-9 text-[1.75rem]"
+                />
+              </Field>
+
+              <Field
+                label="Your price / kg"
+                htmlFor="scan-price"
+                suffix={<span className="font-sans text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-ink-3">RWF</span>}
+                error={priceError ?? undefined}
+                hint={
+                  parsedPrice !== null
+                    ? `If all sells: ${(parsedPrice * (parsedQty ?? 0)).toLocaleString("en-GB")} RWF`
+                    : savedPrice
+                      ? `Saved: ${savedPrice.toLocaleString("en-GB")} RWF/kg`
+                      : "Optional"
+                }
+              >
+                <Input
+                  id="scan-price"
+                  type="number"
+                  inputMode="decimal"
+                  min={1}
+                  max={MAX_PRICE}
+                  step="1"
+                  value={priceText}
+                  onChange={(event) => setPriceText(event.target.value)}
+                  placeholder={savedPrice ? String(savedPrice) : String(examplePrice ?? "")}
+                  aria-label="Selling price per kilogram"
+                  invalid={priceError !== null}
+                  className="figure pr-10 text-[1.75rem]"
+                />
+              </Field>
+            </div>
+
+            {allSells !== null ? (
+              <div className="mx-4 mt-2 flex items-baseline justify-between gap-3 border-t border-rule py-3 sm:mx-5">
+                <span className="eyebrow text-ink-3">If the whole crate sells</span>
+                <span className="figure tabular text-[1.5rem] leading-none text-brand">{money(allSells)}</span>
+              </div>
+            ) : (
+              <p className="mx-4 mt-2 border-t border-rule py-3 text-[0.75rem] leading-relaxed text-ink-3 sm:mx-5">
+                No price entered: the ledger values the crate at{" "}
+                {examplePrice ? `${examplePrice.toLocaleString("en-GB")} RWF/kg` : "its example price"}.
+              </p>
+            )}
+
+            <div className="mx-4 border-t border-rule py-1 sm:mx-5">
+              <Toggle checked={mold} onChange={setMold} label="Visible mold" hint="Changes which buyers will take it." />
+            </div>
+          </section>
 
           {error ? (
             <p
               role="alert"
-              className="flex items-start gap-2 rounded-[14px] bg-brick-tint px-3.5 py-3 text-[0.8125rem] font-medium text-brick-ink"
+              className="flex items-start gap-2 border-l-2 border-brick bg-brick-tint/70 px-3.5 py-3 text-[0.8125rem] font-medium text-brick-ink"
             >
               <Icon name="alert" size={15} className="mt-[2px] shrink-0" />
               {error}
             </p>
           ) : null}
 
-          <div className="fixed inset-x-0 bottom-[calc(3.625rem+env(safe-area-inset-bottom))] z-30 border-t border-rule/70 bg-paper/85 px-4 py-2.5 backdrop-blur-xl lg:static lg:inset-auto lg:z-auto lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
+          <div className="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-20 -mx-4 border-t border-rule bg-paper/95 px-4 py-2.5 lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0">
             <Button
               variant="primary"
               size="lg"
@@ -442,106 +512,25 @@ export function ScanPage() {
             >
               {ctaLabel}
             </Button>
+            <p className="mt-1.5 text-center text-[0.6875rem] uppercase tracking-[0.08em] text-ink-3">
+              Adds the crate to your stock, then opens its move
+            </p>
           </div>
 
-          <div className="flex flex-col gap-3 pb-16 lg:pb-0">
-            <p className="flex items-start justify-center gap-1.5 text-center text-[0.75rem] leading-relaxed text-ink-3">
+          <div className="flex flex-col gap-1 border-t border-rule pt-3">
+            <p className="flex items-start gap-1.5 text-[0.75rem] leading-relaxed text-ink-3">
               <Icon name="info" size={13} className="mt-[2px] shrink-0" />
               <span>The photo check is a visual estimate, not a food-safety assessment.</span>
             </p>
             <Link
               to="/method"
-              className="mx-auto inline-flex min-h-11 items-center text-[0.75rem] font-semibold text-brand underline decoration-brand/25 underline-offset-4 hover:decoration-brand"
+              className="inline-flex min-h-11 w-fit items-center text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-tomato-ink underline decoration-tomato/30 underline-offset-4"
             >
               How this works
             </Link>
           </div>
         </div>
       </div>
-
-      <Dialog
-        open={detailsOpen}
-        onClose={() => setDetailsOpen(false)}
-        title="Batch details"
-        ariaLabel="Batch details"
-        description="The weight and price the recommendation is valued at."
-        footer={
-          <Button variant="primary" size="lg" full onClick={() => setDetailsOpen(false)}>
-            Done
-          </Button>
-        }
-      >
-        <div className="flex flex-col gap-4 pb-1">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field
-              label="Weight"
-              htmlFor="scan-qty"
-              suffix={<Unit>kg</Unit>}
-              error={qtyError ?? undefined}
-              hint={`${MIN_QTY_KG}–${MAX_QTY_KG} kg`}
-            >
-              <Input
-                id="scan-qty"
-                type="number"
-                inputMode="decimal"
-                min={MIN_QTY_KG}
-                max={MAX_QTY_KG}
-                step="0.5"
-                value={qtyText}
-                onChange={(event) => setQtyText(event.target.value)}
-                onBlur={() => {
-                  if (parsedQty === null && qtyText.trim() === "") setQtyText("20");
-                }}
-                aria-label="Quantity in kilograms"
-                invalid={qtyError !== null}
-                className="figure pr-9"
-              />
-            </Field>
-
-            <Field
-              label="Your price / kg"
-              htmlFor="scan-price"
-              suffix={<Unit>RWF</Unit>}
-              error={priceError ?? undefined}
-              hint={
-                parsedPrice !== null
-                  ? `If all sells: ${(parsedPrice * (parsedQty ?? 0)).toLocaleString("en-GB")} RWF`
-                  : profile.data?.default_sale_price_rwf_per_kg
-                    ? `Saved: ${profile.data.default_sale_price_rwf_per_kg.toLocaleString("en-GB")} RWF/kg`
-                    : "Optional"
-              }
-            >
-              <Input
-                id="scan-price"
-                type="number"
-                inputMode="decimal"
-                min={1}
-                max={MAX_PRICE}
-                step="1"
-                value={priceText}
-                onChange={(event) => setPriceText(event.target.value)}
-                placeholder={
-                  profile.data?.default_sale_price_rwf_per_kg
-                    ? String(profile.data.default_sale_price_rwf_per_kg)
-                    : String(profile.data?.example_sale_price_rwf_per_kg ?? "")
-                }
-                aria-label="Selling price per kilogram"
-                invalid={priceError !== null}
-                className="figure pr-11"
-              />
-            </Field>
-          </div>
-
-          <div className="border-t border-rule pt-1">
-            <Toggle
-              checked={mold}
-              onChange={setMold}
-              label="Visible mold"
-              hint="Changes which buyers will take it."
-            />
-          </div>
-        </div>
-      </Dialog>
 
       {file ? <span className="sr-only">Selected photo: {file.name}</span> : null}
     </section>
@@ -553,14 +542,14 @@ function ConfidenceMeter({ value }: { value: number }) {
   const pct = Math.round(value * 100);
   return (
     <div
-      className="h-1.5 w-full overflow-hidden rounded-full bg-sunk"
+      className="h-1.5 w-full border border-rule-strong bg-surface p-px"
       role="progressbar"
       aria-valuenow={pct}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-label="How sure the AI is"
     >
-      <div className="h-full rounded-full bg-brand transition-[width]" style={{ width: `${pct}%` }} />
+      <div className="h-full bg-brand transition-[width]" style={{ width: `${pct}%` }} />
     </div>
   );
 }

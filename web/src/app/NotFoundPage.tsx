@@ -17,7 +17,7 @@ export function NotFoundPage() {
         action={
           <Link
             to="/scan"
-            className="inline-flex min-h-11 items-center gap-2 rounded-sm border border-brand bg-brand px-5 text-[0.9375rem] font-medium text-on-brand transition-colors hover:bg-brand-bright"
+            className="inline-flex min-h-14 items-center gap-2 border border-brand bg-brand px-5 text-[0.8125rem] font-semibold uppercase tracking-[0.06em] text-on-brand transition-colors hover:bg-brand-bright"
           >
             <Icon name="scan" size={18} />
             Go to Scan

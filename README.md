@@ -58,7 +58,8 @@ py -3.11 -m venv .venv
 
 # 2. Serve the API (needs ml/artifacts/model.onnx, which is committed)
 #    No token or account is needed. The web app opens the starter stall on its
-#    first request; the sample inventory is already in the database.
+#    first request. The stall starts empty: the samples load only if you ask
+#    for them from Stock.
 cd api
 SALVAGE_DATA_DIR=../data .venv/Scripts/python.exe -m uvicorn app.main:app --port 8000
 
@@ -73,12 +74,16 @@ recorded decisions survive a restart. `SALVAGE_DB_PATH=:memory:` gives a
 throwaway database instead (that is what the tests use).
 
 The first request from the web app is `POST /stall/session`. It returns a token
-for the starter stall, which owns the sample inventory. No name or password is
-involved, and the endpoint takes no caller input, so it cannot be pointed at
-another stall. On a public deployment every visitor shares that starter stall:
-the sample stock is public and so are the actions recorded against it. The
-account API still exists for a deployment that needs private stalls; it is
-documented below and is not the app's front door.
+for the starter stall. No name or password is involved, and the endpoint takes no
+caller input, so it cannot be pointed at another stall. The stall opens **empty**:
+a visitor sees only produce they added. The three sample batches are loaded only
+when the empty Stock screen offers **Or load 3 sample batches**, which calls
+`POST /stall/sample`; they can be removed one at a time like any other batch. On a
+public deployment every visitor shares that starter stall, so stock loaded there
+is public, and so are the actions recorded against it. `SALVAGE_SEED_STOCK=1`
+loads the samples at startup for a local run. The account API still exists for a
+deployment that needs private stalls; it is documented below and is not the app's
+front door.
 
 `api/requirements.txt` is the single runtime dependency list: the `Dockerfile`,
 this step and the clean-environment test all read it, so a package the API
@@ -92,8 +97,8 @@ simulation figures render even when the API is asleep.
 ```bash
 cd engine && ../.venv/Scripts/python.exe -m pytest      # 149 tests
 cd sim    && ../.venv/Scripts/python.exe -m pytest      #  46 tests
-cd api    && ../.venv/Scripts/python.exe -m pytest      # 479 tests
-cd web    && npm run test                                # 142 tests
+cd api    && ../.venv/Scripts/python.exe -m pytest      # 485 tests
+cd web    && npm run test                                # 143 tests
 ```
 
 The API suite needs `httpx` for Starlette's `TestClient`. It is a test-only
@@ -102,13 +107,16 @@ does not install it; the local `.venv` above has it.
 
 ## Screens
 
-Three tabs: **Scan**, **Stock**, **Impact**. There is no sign-in screen: the app
-opens the starter stall and lands on Scan. Scan takes a photo (or a bundled
-sample) and runs the real model; the vendor confirms the condition. Stock is one
-grouped list, a row per batch, sorted by the money at risk from waiting, with the
-best move and what it is worth. Impact is the stall's own record and nothing else:
-expected recovery, actions recorded, waiting value protected, and the actions
-behind them.
+Three tabs: **Scan**, **Stock**, **Impact**. There is no sign-in screen and no
+settings screen: the app opens the starter stall and lands on Scan. Scan takes a
+photo (or a bundled sample), runs the real model, and keeps the vendor's
+confirmation, the weight and the selling price on the same screen — no dialog to
+open for two numbers. Stock is one grouped list, a row per batch, sorted by the
+money at risk from waiting, with the best move and what it is worth; it is empty
+until the vendor adds something. Impact is the stall's own record and nothing
+else: expected recovery, actions recorded, waiting value protected, and the
+actions behind them. Every amount is in Rwandan francs; there is no display
+currency to choose.
 
 The simulation is not on Impact. It lives on **How SALVAGE works** (`/method`),
 linked from Scan and Impact, together with the model's measured accuracy and the

@@ -12,7 +12,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import __version__, auth, currency, db, repository
+from . import __version__, auth, currency, db, starter
 from .config import load_config
 from .errors import (
     http_exception_handler,
@@ -22,7 +22,6 @@ from .errors import (
 from .inference import PhotoClassifier
 from .ratelimit import BodySizeLimit
 from .routes import account, batches, config, demo, health, impact, model_card, scan, simulate, vendors
-from .seed_loader import load_seed
 
 DEFAULT_CORS_ORIGINS = ("http://localhost:5173", "http://127.0.0.1:5173")
 
@@ -80,31 +79,15 @@ def create_app(*, database: Path | None = None) -> FastAPI:
     app.state.demo_token = demo_token
     app.state.demo_vendor_id = auth.DEMO_VENDOR_ID
 
-    # The sample stock exists once, for the starter stall, and is never duplicated.
-    seed_entries = [
-        {
-            "batch_id": entry["batch_id"],
-            "qty_kg": entry["qty_kg"],
-            "mold_flag": entry["mold_flag"],
-            "source": entry.get("source", "ai_scan"),
-            "stage_probs": entry.get("stage_probs"),
-            "confirmed_stage": entry.get("confirmed_stage"),
-        }
-        for entry in load_seed().get("batches", [])
-    ]
-    scanning = app.state.config.assumptions.scan
-    if seed_entries:
-        repository.seed_demo_batches(
-            startup,
-            auth.DEMO_VENDOR_ID,
-            seed_entries,
-            human_check_below=scanning.human_check_below_confidence,
-            min_margin=scanning.min_margin,
-            now=datetime.now(UTC),
-        )
+    # The stall starts empty. Sample stock is loaded only when a local run
+    # explicitly sets SALVAGE_SEED_STOCK=1; the app's "Try a sample" runs the
+    # model on a bundled photograph instead of seeding the ledger.
+    if _flags(os.environ.get("SALVAGE_SEED_STOCK")):
+        starter.seed_starter_stock(startup, app.state.config, now=datetime.now(UTC))
 
     artifacts = Path(__file__).resolve().parents[2] / "ml" / "artifacts"
     app.state.inference = PhotoClassifier.load(artifacts)
+    scanning = app.state.config.assumptions.scan
     app.state.human_check_below = scanning.human_check_below_confidence
     app.state.scan_min_margin = scanning.min_margin
     app.add_middleware(

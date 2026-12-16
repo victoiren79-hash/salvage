@@ -26,7 +26,7 @@ import os
 
 from fastapi import APIRouter, Depends, Header, Request
 
-from .. import auth, db
+from .. import auth, db, starter
 from ..errors import api_error
 from ..schemas import DemoResetOut, VendorSessionOut
 from ..store import Store
@@ -70,11 +70,15 @@ def starter_stall_enabled() -> bool:
 def open_stall(request: Request) -> VendorSessionOut:
     """Open the starter stall.
 
-    This returns the token the server already minted for the starter vendor at
-    startup. It can only ever resolve to that one vendor: no caller input is
-    involved, so it cannot be pointed at someone else's records. A deployment
-    with real accounts sets `SALVAGE_STARTER_STALL=0`; the account system itself
-    is unchanged.
+    The server mints a token for the starter vendor at startup and this endpoint
+    hands it out. It can only ever resolve to that one vendor: no caller input is
+    involved, so it cannot be pointed at someone else's records.
+
+    If that startup token has been rotated out from under this process (a second
+    process starting against the same file, for example), this mints a normal
+    session for the same vendor instead of leaving every visitor at a 503. The
+    result is still the starter stall, never a caller-chosen account. A deployment
+    with real accounts sets `SALVAGE_STARTER_STALL=0`.
     """
     if not starter_stall_enabled():
         api_error(
@@ -84,12 +88,46 @@ def open_stall(request: Request) -> VendorSessionOut:
         )
     connection = db.open_for_request(request.app.state.db_path, uri=request.app.state.db_uri)
     try:
-        vendor = auth.vendor_for_token(connection, request.app.state.demo_token)
+        token = request.app.state.demo_token
+        vendor = auth.vendor_for_token(connection, token)
+        if vendor is None:
+            token = auth.open_session(connection, auth.DEMO_VENDOR_ID)
+            vendor = auth.vendor_for_token(connection, token)
     finally:
         connection.close()
     if vendor is None:
         api_error(503, "starter_unavailable", "The stall is not available right now. Try again.")
-    return VendorSessionOut(vendor_id=vendor.vendor_id, name=vendor.name, token=request.app.state.demo_token)
+    return VendorSessionOut(vendor_id=vendor.vendor_id, name=vendor.name, token=token)
+
+
+@router.post(
+    "/stall/sample",
+    response_model=DemoResetOut,
+    operation_id="load_sample_stock",
+    summary="Load the sample batches into the starter stall, at the visitor's request.",
+    responses={
+        403: {"description": "Only the starter stall can load the samples."},
+    },
+)
+def load_sample_stock(
+    request: Request,
+    vendor: auth.Vendor = Depends(auth.current_vendor),
+) -> DemoResetOut:
+    """Put the three sample batches into the stall.
+
+    The app opens empty, so a first-time visitor sees only their own work. This is
+    the explicit "show me how it works" action on that empty screen. It is
+    idempotent, and it refuses any stall other than the starter one, so a real
+    account cannot fill its ledger with sample produce by accident.
+    """
+    if vendor.vendor_id != auth.DEMO_VENDOR_ID:
+        api_error(403, "sample_stock_unavailable", "Sample stock belongs to the starter stall only.")
+    connection = db.open_for_request(request.app.state.db_path, uri=request.app.state.db_uri)
+    try:
+        created = starter.seed_starter_stock(connection, request.app.state.config)
+    finally:
+        connection.close()
+    return DemoResetOut(batches=created)
 
 
 def require_demo_token(x_demo_token: str | None = Header(default=None)) -> None:

@@ -18,8 +18,9 @@ third. The decision is the hard part, and it is where we put the engineering.
 A mobile-first web app with three navigation tabs — **Scan**, **Stock** and
 **Impact** — plus a recommendation screen opened from a batch in Stock, and a
 **How SALVAGE works** page for the technical reader. There is no sign-up: the app
-opens a working stall with sample stock on the first request, so a judge can go
-from the link to a real recommendation in two taps.
+opens a working stall on the first request. The stall starts empty, and a judge
+who wants the three example batches loads them from Stock in one tap; scanning
+the bundled photo is the other path to a real recommendation in two taps.
 
 1. **Scan** — photograph a batch (or tap **Try a sample**, which runs the real
    model on a bundled photograph) and get the photo check's **estimate**, a

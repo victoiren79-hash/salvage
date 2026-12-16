@@ -34,6 +34,9 @@ def _isolated_settings(monkeypatch):
     """
     monkeypatch.setenv("SALVAGE_DB_PATH", ":memory:")
     monkeypatch.setenv("SALVAGE_DEMO_RESET_TOKEN", DEMO_TOKEN)
+    # The app opens empty in real use; most tests here predate that and assert on
+    # the sample inventory, so they ask for it the same way a local run can.
+    monkeypatch.setenv("SALVAGE_SEED_STOCK", "1")
     monkeypatch.delenv("SALVAGE_ALLOW_ANONYMOUS", raising=False)
     monkeypatch.delenv("SALVAGE_RATE_LIMIT", raising=False)
     monkeypatch.delenv("SALVAGE_REGISTER_LIMIT", raising=False)

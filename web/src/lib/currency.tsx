@@ -1,29 +1,18 @@
 /**
- * The vendor's display currency, available to every screen.
+ * Money, formatted one way.
  *
- * **RWF is the unit of record; USD is a conversion.** Every amount the API sends is
- * stored in Rwandan francs (`*_rwf` fields and `money.rwf`). Choosing USD changes
- * how those figures are shown, not what is stored.
+ * **RWF is the unit of record and the only currency the app shows.** There is no
+ * currency switch: a vendor in Kigali reads francs, and a second display currency
+ * would be a setting that changes nothing about the produce. The server still
+ * supports USD conversion at its dated, published rate, and `formatRwf` can render
+ * it; that path exists for the API and its tests, not for a screen.
  *
- * The rate is the one the server sent with the vendor's settings -- a dated,
- * published rate (`config/currency.json`), not something this module picks. It is
- * held in React state seeded from `GET /currency`, so:
- *
- * - the choice survives a refresh because it is stored on the account, not in this
- *   browser, and is re-read on load;
- * - every screen formats through the same `format` function, so two screens cannot
- *   disagree about a figure;
- * - a recorded action is shown at the rate it was recorded under, which is why
- *   `format` accepts an explicit rate: history does not move when the rate file does.
- *
- * Formatting an amount never mutates it, and the RWF value is always available, so
- * a screen that needs the unit of record (an audit view, an assumption sheet) can
- * ask for it.
+ * Every figure goes through `formatRwf`, so two screens cannot disagree about an
+ * amount. A recorded action can pass the rate it was recorded under, so history
+ * does not move when the rate file does.
  */
 
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { apiGet } from "../api/client";
 import type { Currency, CurrencySettings } from "../api/types";
 
 /** The rate a conversion uses. `rwfPerUsd` is RWF for one US dollar. */
@@ -35,8 +24,6 @@ type CurrencyState = {
   rate: Rate | null;
   /** True until the vendor's currency is known; screens should not flash dollars. */
   loading: boolean;
-  /** Re-read the settings, after the vendor changes currency. */
-  reload: () => void;
   /** Format an RWF amount in the vendor's currency. */
   format: (rfw: number | null | undefined, options?: FormatOptions) => string;
 };
@@ -61,7 +48,6 @@ const CurrencyContext = createContext<CurrencyState>({
   currency: DEFAULT_CURRENCY,
   rate: null,
   loading: true,
-  reload: () => {},
   format: (value) => formatRwf(value, "RWF", null),
 });
 
@@ -127,29 +113,14 @@ export function CurrencyProvider({
   );
 
   const value = useMemo<CurrencyState>(
-    () => ({ currency, rate, loading: settings === undefined, reload: () => {}, format }),
+    () => ({ currency, rate, loading: settings === undefined, format }),
     [currency, rate, settings, format],
   );
 
   return <CurrencyContext.Provider value={value}>{children}</CurrencyContext.Provider>;
 }
 
-/** The settings hook: one request, cached, shared by every screen in the shell. */
-export function useCurrencySettings(enabled = true) {
-  return useQuery({
-    queryKey: ["currency"],
-    queryFn: () => apiGet<CurrencySettings>("/currency"),
-    enabled,
-    staleTime: 5 * 60_000,
-    retry: 0,
-  });
-}
-
-export function useCurrency(): CurrencyState {
-  return useContext(CurrencyContext);
-}
-
-/** The formatting function alone, which is what most call sites need. */
+/** The formatting function alone, which is what every call site needs. */
 export function useMoney(): CurrencyState["format"] {
   return useContext(CurrencyContext).format;
 }

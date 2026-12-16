@@ -23,10 +23,10 @@ export function ImpactPage() {
 
   if (session.isPending) {
     return (
-      <section aria-labelledby="impact-heading" className="mx-auto flex w-full max-w-[42rem] flex-col gap-5">
+      <section aria-labelledby="impact-heading" className="mx-auto flex w-full max-w-[56rem] flex-col gap-6">
         <ImpactHeader />
         <Loading label="Loading your record">
-          <div className="flex flex-col gap-2.5">
+          <div className="flex flex-col gap-2.5 border-y border-rule py-8">
             <SkeletonLine width="35%" />
             <SkeletonLine width="85%" />
             <SkeletonLine width="70%" />
@@ -38,7 +38,7 @@ export function ImpactPage() {
 
   if (session.isError) {
     return (
-      <section aria-labelledby="impact-heading" className="mx-auto flex w-full max-w-[42rem] flex-col gap-5">
+      <section aria-labelledby="impact-heading" className="mx-auto flex w-full max-w-[56rem] flex-col gap-6">
         <ImpactHeader />
         <ErrorState
           title="Your record did not load"
@@ -50,7 +50,7 @@ export function ImpactPage() {
   }
 
   return (
-    <section aria-labelledby="impact-heading" className="mx-auto flex w-full max-w-[42rem] flex-col gap-5">
+    <section aria-labelledby="impact-heading" className="mx-auto flex w-full max-w-[56rem] flex-col gap-6">
       <ImpactHeader />
       <SessionRecord session={session.data} money={money} />
     </section>
@@ -59,8 +59,9 @@ export function ImpactPage() {
 
 function ImpactHeader() {
   return (
-    <header className="flex flex-col gap-1.5">
-      <h1 id="impact-heading" className="text-[1.875rem] leading-[1.05] font-semibold text-ink sm:text-[2.125rem]">
+    <header className="flex flex-col gap-3 border-b-2 border-ink pb-5">
+      <p className="eyebrow text-tomato-ink">The record</p>
+      <h1 id="impact-heading" className="font-display text-[2.5rem] leading-[0.95] font-medium text-ink sm:text-[3.25rem]">
         Impact
       </h1>
       <p className="max-w-[48ch] text-[0.9375rem] leading-relaxed text-ink-2">
@@ -82,23 +83,26 @@ function SessionRecord({
 
   if (entries.length === 0) {
     return (
-      <section aria-labelledby="session-heading" className="flex flex-col gap-4">
+      <section aria-labelledby="session-heading" className="flex flex-col gap-5">
         <h2 id="session-heading" className="sr-only">
           This session
         </h2>
-        <div className="card flex flex-col items-center gap-3 px-6 py-12 text-center">
-          <span className="flex h-14 w-14 items-center justify-center rounded-full bg-brand-tint text-brand">
-            <Icon name="ledger" size={25} strokeWidth={1.9} />
+        <div className="flex flex-col items-start gap-4 border-y border-rule py-12">
+          <span
+            aria-hidden="true"
+            className="flex h-14 w-14 items-center justify-center border border-ink text-ink"
+          >
+            <Icon name="ledger" size={24} strokeWidth={1.7} />
           </span>
-          <p className="max-w-[36ch] text-[0.9375rem] leading-relaxed text-ink-2">
-            <span className="font-semibold text-ink">You haven't recorded any recovery actions yet.</span>{" "}
+          <p className="max-w-[42ch] text-[1.125rem] leading-relaxed text-ink-2">
+            <span className="font-display text-[1.5rem] text-ink">You haven't recorded any recovery actions yet.</span>{" "}
             Once you start managing your produce, we'll show how much value you've recovered.
           </p>
           <Link
             to="/scan"
-            className="mt-1 inline-flex min-h-12 items-center gap-2 rounded-[14px] bg-brand px-5 text-[0.9375rem] font-semibold text-white transition-colors hover:bg-brand-bright"
+            className="inline-flex min-h-14 items-center gap-2 border border-brand bg-brand px-6 text-[0.8125rem] font-semibold uppercase tracking-[0.06em] text-on-brand transition-colors hover:bg-brand-bright"
           >
-            <Icon name="camera" size={18} strokeWidth={2} />
+            <Icon name="camera" size={17} strokeWidth={2} />
             Scan a batch
           </Link>
         </div>
@@ -110,24 +114,24 @@ function SessionRecord({
   const waiting = totals.estimated_value_lost_waiting_rwf;
 
   return (
-    <section aria-labelledby="session-heading" className="flex flex-col gap-4">
+    <section aria-labelledby="session-heading" className="flex flex-col gap-7">
       <h2 id="session-heading" className="sr-only">
         This session
       </h2>
 
-      <div className="card p-5">
-        <p className="text-[0.75rem] font-semibold text-ink-3">Expected recovery</p>
-        <div className="mt-1">
+      <div className="sheet px-5 py-5 sm:px-6">
+        <p className="eyebrow text-ink-3">Expected recovery</p>
+        <div className="mt-2">
           <Figure size="xl" tone="ink">
             {money(totals.expected_recovered_rwf)}
           </Figure>
         </div>
-        <p className="mt-1 text-[0.8125rem] text-ink-3">The engine's estimate</p>
+        <p className="mt-1.5 text-[0.75rem] uppercase tracking-[0.08em] text-ink-3">The engine's estimate</p>
 
-        <dl className="mt-4 grid grid-cols-2 gap-4 border-t border-rule pt-4">
+        <dl className="mt-5 grid grid-cols-2 gap-6 border-t border-rule pt-4">
           <div>
-            <dt className="text-[0.6875rem] font-medium text-ink-3">Actions recorded</dt>
-            <dd className="mt-1 flex items-baseline gap-1.5">
+            <dt className="eyebrow text-ink-3">Actions recorded</dt>
+            <dd className="mt-1.5 flex items-baseline gap-2">
               <Figure size="md" tone="ink">
                 {String(totals.batches_handled)}
               </Figure>
@@ -135,8 +139,8 @@ function SessionRecord({
             </dd>
           </div>
           <div>
-            <dt className="text-[0.6875rem] font-medium text-ink-3">Waiting value protected</dt>
-            <dd className="mt-1">
+            <dt className="eyebrow text-ink-3">Waiting value protected</dt>
+            <dd className="mt-1.5">
               {typeof waiting === "number" ? (
                 <Figure size="md" tone="brand">
                   {money(waiting)}
@@ -154,18 +158,18 @@ function SessionRecord({
         </dl>
       </div>
 
-      <section aria-labelledby="actions-heading" className="flex flex-col gap-2">
-        <div className="flex items-baseline justify-between gap-3 px-1">
-          <h2 id="actions-heading" className="eyebrow text-ink-3">
+      <section aria-labelledby="actions-heading" className="flex flex-col">
+        <div className="flex items-baseline justify-between gap-3 border-b-2 border-ink pb-2">
+          <h2 id="actions-heading" className="eyebrow text-ink">
             Recorded actions
           </h2>
-          <span className="text-[0.75rem] font-medium text-ink-3">Your own records</span>
+          <span className="text-[0.6875rem] font-medium uppercase tracking-[0.08em] text-ink-3">Your own records</span>
         </div>
-        <ul className="card divide-y divide-rule overflow-hidden">
+        <ul className="border-b border-rule">
           {entries.map((entry) => (
             <li
               key={`${entry.batch_id}-${entry.handled_at}`}
-              className="flex items-center justify-between gap-3 px-4 py-3.5"
+              className="flex items-center justify-between gap-4 border-t border-rule py-3.5 first:border-t-0"
             >
               <div className="min-w-0">
                 <p className="text-[0.9375rem] font-semibold text-ink">
@@ -179,7 +183,7 @@ function SessionRecord({
                   {entry.what_if ? <span className="font-semibold text-amber-ink">· changed assumptions</span> : null}
                 </p>
               </div>
-              <span className="shrink-0 text-[0.9375rem] font-semibold tabular text-brand">
+              <span className="figure tabular shrink-0 text-[1.25rem] font-medium text-brand">
                 {money(entry.net_value, { rate: entry.exchange_rate })}
               </span>
             </li>
@@ -187,7 +191,7 @@ function SessionRecord({
         </ul>
       </section>
 
-      <p className="px-1 text-[0.75rem] leading-relaxed text-ink-3">
+      <p className="max-w-[64ch] border-l-2 border-rule-strong pl-3 text-[0.75rem] leading-relaxed text-ink-3">
         These are the engine's estimates for actions you recorded. The app does not check that an
         action was carried out and records no sale, so they are not verified revenue.
       </p>
@@ -201,7 +205,7 @@ function MethodLink() {
   return (
     <Link
       to="/method"
-      className="inline-flex min-h-11 w-fit items-center gap-1.5 text-[0.8125rem] font-semibold text-brand transition-colors hover:text-brand-bright"
+      className="inline-flex min-h-11 w-fit items-center gap-1.5 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-tomato-ink transition-colors hover:text-tomato-deep"
     >
       <Icon name="info" size={15} strokeWidth={2} />
       How these numbers are calculated

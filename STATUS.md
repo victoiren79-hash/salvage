@@ -3,16 +3,43 @@
 ## Current state (2026-12-16)
 
 Release shape, not a demo. The app opens straight into a working stall; there is
-no sign-up and no user-facing "demo" language. The current suite is **149 engine,
-46 simulation, 479 API and 142 web** tests, with mypy, TypeScript and the
+no sign-up, no settings dialog, and no user-facing "demo" language. The stall
+starts **empty** — a first-time visitor sees only produce they add — with the
+three sample batches available on request from Stock. The current suite is **149
+engine, 46 simulation, 485 API and 143 web** tests, with mypy, TypeScript and the
 production build clean.
 
 The dated entries below are historical. `README.md` is the current description
 wherever they differ.
 
-Last updated: 2026-12-16 (product-shape change: no sign-up, a rebuilt shell and
-screens, a compact Impact page, and a technical `/method` page that owns the
-simulation).
+Last updated: 2026-12-16 (empty first run and optional samples; the ledger
+redesign; settings, currency and the batch-details dialog removed).
+
+## 2026-12-16 — the stall opens empty and asks before it shows samples
+
+- **Empty first run.** Startup no longer seeds the starter stall. A visitor who
+  has done nothing sees an empty Stock screen, not three batches they never
+  added. `SALVAGE_SEED_STOCK=1` loads the samples at startup only for a local
+  run; the API suite sets it so its existing seeded-stock tests still describe
+  the same rows.
+- **Samples on request.** The empty Stock screen offers **Or load 3 sample
+  batches**, which calls the new authenticated `POST /stall/sample`. It is
+  idempotent and refuses any stall except the starter one, so a real account
+  cannot fill its ledger with sample produce. The three rows can be removed one
+  at a time like any other batch.
+- **No settings, no currency switch.** The settings dialog and the account
+  dialog are gone from the shell. RWF is the unit of record and the only
+  currency the app shows; the server-side conversion and its tests remain, but
+  no screen offers a choice.
+- **Weight and price on Scan.** The batch-details dialog is gone. Condition,
+  weight, price and the mold flag are on the Scan screen itself, with the CTA
+  beneath them. The success path still lands directly on the recommendation.
+- **Ledger redesign.** Warm paper, two self-hosted typefaces, hairline rules and
+  a single green action replace the earlier card-and-shadow layout. The photo is
+  the recognition aid in Stock and the batch header; the best move and its value
+  are the largest type on the decision screen. Tests were rewritten to the new
+  labels and structure, including a new Stock test that proves the samples are
+  not shown until the button is pressed.
 
 ## 2026-12-16 — no sign-up, rebuilt UI, simulation moved to /method
 

@@ -1,9 +1,9 @@
 /**
  * Typography and surface primitives.
  *
- * One type scale for the whole product: the platform's own sans, tight headings,
- * tabular figures. A page title is 28–34px, a section label is 11px uppercase, and
- * money is the largest thing on the screen that earns it.
+ * Two voices: Newsreader for display and every figure, Archivo for interface
+ * text. A page title is 36–56px, a section label is 10px uppercase, and money
+ * is the largest thing on the screen that earns it.
  */
 
 import type { ReactNode } from "react";
@@ -22,10 +22,10 @@ export function PageTitle({
   return (
     <header className="flex flex-col gap-2 md:flex-row md:items-end md:justify-between md:gap-6">
       <div className="min-w-0">
-        <h1 id={id} className="font-display text-[1.75rem] leading-[1.08] font-semibold text-ink md:text-[2.125rem]">
+        <h1 id={id} className="font-display text-[2.25rem] leading-[0.98] font-medium text-ink md:text-[3rem]">
           {children}
         </h1>
-        {lead ? <p className="mt-1.5 max-w-[48ch] text-[0.9375rem] leading-relaxed text-ink-2">{lead}</p> : null}
+        {lead ? <p className="mt-2 max-w-[52ch] text-[0.9375rem] leading-relaxed text-ink-2">{lead}</p> : null}
       </div>
       {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
     </header>
@@ -44,11 +44,11 @@ export function SectionHead({
   className?: string;
 }) {
   return (
-    <div className={`flex items-baseline justify-between gap-4 pb-1 ${className}`}>
-      <h2 id={id} className="eyebrow text-ink-3">
+    <div className={`flex items-baseline justify-between gap-4 border-b border-ink pb-1.5 ${className}`}>
+      <h2 id={id} className="eyebrow text-ink">
         {children}
       </h2>
-      {aside ? <div className="shrink-0 text-[0.75rem] font-medium text-ink-3">{aside}</div> : null}
+      {aside ? <div className="shrink-0 text-[0.6875rem] font-medium text-ink-3">{aside}</div> : null}
     </div>
   );
 }
@@ -74,11 +74,11 @@ export function Figure({
   className?: string;
 }) {
   const sizes = {
-    sm: "text-[0.9375rem]",
-    base: "text-[1.0625rem]",
-    md: "text-[1.5rem]",
-    lg: "text-[2rem]",
-    xl: "text-[2.625rem] md:text-[3rem]",
+    sm: "text-[1rem]",
+    base: "text-[1.25rem]",
+    md: "text-[1.75rem]",
+    lg: "text-[2.25rem]",
+    xl: "text-[3rem] md:text-[3.75rem]",
   } as const;
   const tones = {
     ink: "text-ink",
@@ -97,7 +97,7 @@ export function Figure({
 /** A small unit that follows a figure: "kg", "/kg", "RWF". */
 export function Unit({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
-    <span className={`font-sans text-[0.75rem] font-medium tracking-[0.01em] text-ink-3 ${className}`}>
+    <span className={`font-sans text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-ink-3 ${className}`}>
       {children}
     </span>
   );
@@ -124,7 +124,7 @@ export function Panel({
     brand: "bg-brand border-brand text-on-brand",
     plain: "bg-transparent border-transparent",
   } as const;
-  return <Tag className={`rounded-[20px] border ${tones[tone]} ${className}`}>{children}</Tag>;
+  return <Tag className={`rounded-[4px] border ${tones[tone]} ${className}`}>{children}</Tag>;
 }
 
 /** A calm inline note. The tone changes the surface, never the body colour. */
@@ -139,12 +139,14 @@ export function Note({
 }) {
   const tones = {
     neutral: "bg-sunk text-ink-2",
-    caution: "bg-amber-tint/70 text-ink-2",
-    serious: "bg-brick-tint/60 text-ink-2",
-    brand: "bg-brand-tint/70 text-ink-2",
+    caution: "bg-amber-tint/80 text-ink-2",
+    serious: "bg-brick-tint/70 text-ink-2",
+    brand: "bg-brand-tint/80 text-ink-2",
   } as const;
   return (
-    <div className={`rounded-[12px] px-3.5 py-3 text-[0.8125rem] leading-relaxed ${tones[tone]} ${className}`}>
+    <div className={`border-l-2 px-3.5 py-3 text-[0.8125rem] leading-relaxed ${
+      tone === "neutral" ? "border-rule-strong" : tone === "caution" ? "border-amber" : tone === "serious" ? "border-brick" : "border-brand"
+    } ${tones[tone]} ${className}`}>
       {children}
     </div>
   );

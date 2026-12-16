@@ -6,15 +6,16 @@ changed, update the script rather than the app.
 
 ## Before you press record
 
-1. Start the API on a **fresh database**, so Stock holds the three seeded batches
-   and an empty ledger:
+1. Start the API on a **fresh database**, so the stall starts empty and the
+   ledger has no actions:
 
    ```bash
    SALVAGE_DB_PATH=../data/walkthrough.db .venv/Scripts/python.exe -m uvicorn app.main:app --port 8000
    ```
 
 2. Open `http://localhost:5173/stock` at **390 × 844**. There is no sign-in; the
-   app opens the starter stall by itself.
+   app opens the starter stall by itself. The stall is empty: tap **Or load 3
+   sample batches** once, then use those rows for the recording.
 3. No photo file is needed: the Scan screen has **Try a sample**, which fetches a
    bundled tomato photograph and runs the real ONNX model on it.
 4. Check the API is awake: the "Waking up the server" note must be gone.

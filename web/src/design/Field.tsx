@@ -1,10 +1,10 @@
 /**
  * Form primitives.
  *
- * Native fields: a quiet filled surface, a clear label, and the message slot that
- * always exists so validation never moves the form under the user's finger. The
- * message is wired to the control three ways: `aria-describedby`, `aria-invalid`
- * and `role="alert"`.
+ * Ledger fields: a label in small caps, a number written on a ruled line, and a
+ * message slot that always exists so validation never moves the form under the
+ * vendor's finger. The message is wired to the control three ways:
+ * `aria-describedby`, `aria-invalid` and `role="alert"`.
  */
 
 import {
@@ -16,6 +16,7 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
+import { Icon } from "./Icon";
 
 export function Field({
   label,
@@ -46,38 +47,22 @@ export function Field({
     : children;
 
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-1">
       <label htmlFor={htmlFor} className="flex flex-col gap-1.5">
-        <span className="pl-0.5 text-[0.8125rem] font-medium text-ink-2">{label}</span>
+        <span className="eyebrow text-ink-3">{label}</span>
         <span className="relative flex items-center">
           {control}
           {suffix ? (
-            <span className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-4">
+            <span className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-0.5 pb-0.5">
               {suffix}
             </span>
           ) : null}
         </span>
       </label>
-      <div id={messageId} className="min-h-[1.0625rem] pl-0.5">
+      <div id={messageId} className="min-h-[1.0625rem]">
         {hasError ? (
-          <p
-            role="alert"
-            className="flex items-start gap-1.5 text-[0.75rem] leading-snug font-medium text-brick-ink"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              width="13"
-              height="13"
-              className="mt-[2px] shrink-0"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              aria-hidden="true"
-            >
-              <circle cx="12" cy="12" r="9" />
-              <path d="M12 7.5v5.5" />
-            </svg>
+          <p role="alert" className="flex items-start gap-1.5 text-[0.75rem] leading-snug font-medium text-brick-ink">
+            <Icon name="alert" size={13} strokeWidth={2.2} className="mt-[2px] shrink-0" />
             {error}
           </p>
         ) : hint ? (
@@ -98,11 +83,11 @@ export function Input({
     <input
       ref={ref}
       className={
-        "min-h-[3.25rem] w-full rounded-[14px] border bg-sunk px-4 font-sans text-[1.0625rem] font-medium text-ink " +
-        "transition-[border-color,background-color,box-shadow] placeholder:font-normal placeholder:text-ink-3/70 " +
-        "hover:bg-[#eaece6] focus:border-rule-strong focus:bg-surface focus:outline-none focus:ring-4 focus:ring-brand/10 " +
-        "disabled:opacity-50 " +
-        (invalid ? "border-brick/40 bg-brick-tint/50" : "border-transparent ") +
+        "min-h-[3.25rem] w-full rounded-none border-0 border-b bg-transparent px-0.5 pb-1 font-sans text-[1.125rem] font-medium text-ink " +
+        "transition-[border-color,background-color] placeholder:font-normal placeholder:text-ink-3/60 " +
+        "focus:outline-none focus:ring-0 disabled:opacity-50 " +
+        (invalid ? "border-brick bg-brick-tint/30" : "border-rule-strong focus:border-tomato") +
+        " " +
         className
       }
       {...rest}
@@ -136,39 +121,24 @@ export function Choice({
       onClick={onClick}
       disabled={disabled}
       className={
-        "inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 text-[0.875rem] " +
-        "font-semibold transition-[background-color,color,box-shadow] duration-150 " +
+        "inline-flex min-h-11 items-center gap-1.5 rounded-[3px] border px-3.5 text-[0.75rem] " +
+        "font-semibold uppercase tracking-[0.06em] transition-[background-color,color,border-color] duration-150 " +
         "disabled:cursor-not-allowed disabled:opacity-40 " +
         (pressed
-          ? "bg-ink text-white shadow-[0_1px_2px_rgba(23,26,23,0.18)] "
-          : "bg-sunk text-ink-2 hover:bg-[#e7e9e2] hover:text-ink ") +
+          ? "border-ink bg-ink text-paper "
+          : "border-rule-strong bg-transparent text-ink-2 hover:border-ink hover:text-ink ") +
         className
       }
     >
       {icon}
       {children}
-      {pressed ? (
-        <svg
-          viewBox="0 0 24 24"
-          width="14"
-          height="14"
-          className="ml-0.5 shrink-0"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.75"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M4.5 12.5 9.5 17.5 19.5 7" />
-        </svg>
-      ) : null}
+      {pressed ? <Icon name="check" size={13} strokeWidth={2.6} className="ml-0.5 shrink-0" /> : null}
     </button>
   );
 }
 
 /**
- * A toggle row: label on the left, a drawn switch on the right, the whole row
+ * A checkbox row: label on the left, a drawn square on the right, the whole row
  * clickable. The native checkbox is present and focusable but visually replaced,
  * so the platform's semantics and the design agree.
  */
@@ -184,28 +154,13 @@ export function Toggle({
   hint?: ReactNode;
 }) {
   return (
-    <label
-      className={`flex min-h-12 cursor-pointer items-center justify-between gap-4 rounded-[14px] px-1 py-2 transition-colors`}
-    >
+    <label className="flex min-h-12 cursor-pointer items-center justify-between gap-4 py-2">
       <span className="min-w-0">
-        <span className="block text-[0.9375rem] font-medium text-ink">{label}</span>
-        {hint ? (
-          <span className="mt-0.5 block text-[0.75rem] leading-snug text-ink-3">{hint}</span>
-        ) : null}
+        <span className="block text-[0.875rem] font-semibold text-ink">{label}</span>
+        {hint ? <span className="mt-0.5 block text-[0.75rem] leading-snug text-ink-3">{hint}</span> : null}
       </span>
-      <span className="relative inline-flex h-[1.9rem] w-[3.15rem] shrink-0 items-center">
-        <span
-          aria-hidden="true"
-          className={`absolute inset-0 rounded-full transition-colors duration-200 ${
-            checked ? "bg-brand" : "bg-[#d9dcd4]"
-          }`}
-        />
-        <span
-          aria-hidden="true"
-          className={`absolute top-1/2 h-[1.55rem] w-[1.55rem] -translate-y-1/2 rounded-full bg-white shadow-[0_2px_4px_rgba(23,26,23,0.18)] transition-[left] duration-200 ${
-            checked ? "left-[1.5rem]" : "left-[0.175rem]"
-          }`}
-        />
+      <span className="relative inline-flex h-6 w-6 shrink-0 items-center justify-center border border-rule-strong bg-surface">
+        {checked ? <Icon name="check" size={15} strokeWidth={2.6} className="text-brand" /> : null}
         <input
           type="checkbox"
           checked={checked}

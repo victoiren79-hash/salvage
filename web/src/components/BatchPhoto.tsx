@@ -20,6 +20,7 @@
  * - `card` in the stock list: a recognisable square.
  * - `preview` on older layouts: a larger square.
  * - `hero` on the batch page: the crate across the top of the screen.
+ * - `plate` on the decision page: the full-width photograph the decision is about.
  *
  * With no photo it renders nothing at all: an empty frame would suggest the app
  * lost one.
@@ -28,15 +29,17 @@
 import { useEffect, useState } from "react";
 import { fetchPhotoUrl } from "../api/client";
 
-type Size = "thumb" | "preview" | "card" | "hero";
+type Size = "thumb" | "preview" | "card" | "hero" | "plate";
 
 const SIZE_CLASS: Record<Size, string> = {
   thumb: "h-12 w-12 sm:h-16 sm:w-16",
-  card: "h-16 w-16 sm:h-20 sm:w-20",
-  preview: "h-24 w-24 sm:h-32 sm:w-32",
-  // The batch page shows the crate across the top of its header card. No border
-  // or radius, because the card supplies both.
-  hero: "h-52 w-full rounded-none border-0 object-cover sm:h-64",
+  card: "h-14 w-14 sm:h-16 sm:w-16",
+  preview: "h-32 w-32 sm:h-36 sm:w-36",
+  // The batch page shows the crate as a photographic plate beside the heading.
+  hero: "h-52 w-full object-cover sm:h-64",
+  // The decision page leads with the crate: edge to edge on a phone, a wide
+  // plate on desktop, cropped rather than letterboxed.
+  plate: "aspect-[4/3] max-h-[22rem] w-full object-cover sm:aspect-[16/9] sm:max-h-[18rem]",
 };
 
 export function BatchPhoto({
@@ -89,7 +92,7 @@ export function BatchPhoto({
     return (
       <span
         aria-hidden="true"
-        className={`${SIZE_CLASS[size]} shrink-0 animate-pulse rounded-[12px] bg-sunk ${className}`}
+        className={`${SIZE_CLASS[size]} shrink-0 animate-pulse bg-sunk ${className}`}
       />
     );
   }
@@ -97,7 +100,7 @@ export function BatchPhoto({
     <img
       src={url}
       alt={alt}
-      className={`${SIZE_CLASS[size]} shrink-0 rounded-[12px] object-cover ${className}`}
+      className={`${SIZE_CLASS[size]} shrink-0 object-cover ${className}`}
     />
   );
 }

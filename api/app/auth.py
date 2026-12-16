@@ -443,7 +443,8 @@ def ensure_demo_vendor(connection: sqlite3.Connection) -> str:
         connection.execute(
             """
             INSERT INTO vendors (vendor_id, name, token_hash, created_at) VALUES (?, ?, ?, ?)
-            ON CONFLICT(vendor_id) DO UPDATE SET token_hash = excluded.token_hash
+            ON CONFLICT(vendor_id) DO UPDATE
+              SET token_hash = excluded.token_hash, name = excluded.name
             """,
             (DEMO_VENDOR_ID, "Mukamana stall", hash_token(token), now),
         )

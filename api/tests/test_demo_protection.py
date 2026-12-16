@@ -37,6 +37,53 @@ def signed(app) -> TestClient:
     return client
 
 
+class TestTheStallStartsEmpty:
+    """A first-time visitor sees their own work, not stock they never added."""
+
+    def test_without_salvage_seed_stock_the_stall_has_no_stock(self, monkeypatch):
+        monkeypatch.delenv("SALVAGE_SEED_STOCK", raising=False)
+        app = create_app()
+        client = TestClient(app)
+        token = client.post("/stall/session").json()["token"]
+        client.headers.update({"Authorization": f"Bearer {token}"})
+        stock = client.get("/batches").json()
+        assert stock["batches"] == []
+        assert stock["money_at_risk_tomorrow_rwf"] == 0
+
+    def test_the_sample_stock_is_loaded_only_when_asked_for(self, monkeypatch):
+        monkeypatch.delenv("SALVAGE_SEED_STOCK", raising=False)
+        app = create_app()
+        client = TestClient(app)
+        token = client.post("/stall/session").json()["token"]
+        client.headers.update({"Authorization": f"Bearer {token}"})
+
+        response = client.post("/stall/sample")
+        assert response.status_code == 200
+        assert response.json() == {"batches": 3}
+
+        listed = client.get("/batches").json()["batches"]
+        assert len(listed) == 3
+        assert all(batch["is_demo"] for batch in listed)
+
+    def test_loading_the_samples_twice_creates_nothing_new(self, client):
+        assert client.post("/stall/sample").json() == {"batches": 0}
+        assert len(client.get("/batches").json()["batches"]) == 3
+
+    def test_removed_samples_come_back_when_loaded_again(self, client):
+        for batch_id in ("b_001", "b_002", "b_003"):
+            assert client.delete(f"/batches/{batch_id}").status_code == 204
+        assert client.get("/batches").json()["batches"] == []
+
+        assert client.post("/stall/sample").json() == {"batches": 3}
+        assert len(client.get("/batches").json()["batches"]) == 3
+
+    def test_a_real_vendor_cannot_load_the_samples(self, fresh_vendor):
+        response = fresh_vendor.post("/stall/sample")
+        assert response.status_code == 403
+        assert code(response) == "sample_stock_unavailable"
+        assert fresh_vendor.get("/batches").json()["batches"] == []
+
+
 class TestTheStallOpensWithoutAnAccount:
     """A visitor opens the app and starts working; no sign-up stands in the way."""
 
@@ -69,6 +116,18 @@ class TestTheStallOpensWithoutAnAccount:
         response = client.post("/stall/session")
         assert response.status_code == 403
         assert code(response) == "starter_stall_disabled"
+
+    def test_a_rotated_startup_token_still_opens_the_stall(self):
+        """A second process can refresh the stored hash; the door must not lock."""
+        app = create_app()
+        app.state.demo_token = "a-token-this-process-no-longer-owns"
+        client = TestClient(app)
+        response = client.post("/stall/session")
+        assert response.status_code == 200
+
+        client.headers.update({"Authorization": f"Bearer {response.json()['token']}"})
+        assert client.get("/batches").status_code == 200
+        assert client.get("/vendors/me").json()["vendor_id"] == app.state.demo_vendor_id
 
 
 class TestTheResetIsDisabledByDefault:

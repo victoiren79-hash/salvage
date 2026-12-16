@@ -44,15 +44,16 @@ path where a row is selected, updated or deleted without it.
 ## How the browser gets a token
 
 The web app has no sign-in form. On first load it calls `POST /stall/session`,
-which takes no caller input and returns a token for the one **starter stall** that
-owns the sample inventory. That token is a normal bearer token from then on: it
-resolves to one `vendor_id`, and every query is scoped to it.
+which takes no caller input and returns a token for the one **starter stall**.
+That token is a normal bearer token from then on: it resolves to one `vendor_id`,
+and every query is scoped to it. The stall starts empty; the three sample batches
+are created only when the empty Stock screen calls `POST /stall/sample`.
 
 The starter stall is deliberately shared by every visitor on a public deployment.
-It contains sample batches and whatever actions a visitor records; it is not the
-home of anyone's private data. A deployment that needs private stalls sets
-`SALVAGE_STARTER_STALL=0` and uses the account API, which gives each registered
-stall its own rows and its own sessions.
+It contains only what a visitor loads or adds, and whatever actions they record;
+it is not the home of anyone's private data. A deployment that needs private
+stalls sets `SALVAGE_STARTER_STALL=0` and uses the account API, which gives each
+registered stall its own rows and its own sessions.
 
 The starter token is minted by the server at startup. Its hash is rotated on every
 restart, so a browser holding yesterday's token gets a 401, the app clears its
@@ -113,6 +114,6 @@ explain.
 - **No rate limit at the edge.** The throttles are in-process token buckets, so two
   workers have two budgets. A public deployment should also limit at the proxy;
   `docs/deploy.md` says so.
-- **The sample inventory is owned by the starter stall.** A registered account starts
-  empty, and the seeded batches are not reachable from a real account. On a public
-  deployment those sample batches are shared with every visitor.
+- **The sample batches belong to the starter stall.** A registered account starts
+  empty, and the samples are not reachable from a real account. On a public
+  deployment those batches are shared with every visitor who loads them.

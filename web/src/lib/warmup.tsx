@@ -70,7 +70,7 @@ export function WarmupNotice({ state }: { state: Warmup }) {
     <p
       role="status"
       aria-live="polite"
-      className="rounded-control bg-card px-3 py-2 text-center text-xs text-ink-muted"
+      className="mb-4 border-l-2 border-amber bg-amber-tint/70 px-3.5 py-2.5 text-[0.8125rem] leading-relaxed text-ink-2"
     >
       {state === "waking"
         ? "Waking up the server… this can take a few seconds on the free tier."
