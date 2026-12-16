@@ -1,8 +1,8 @@
 # Deploying Salvage
 
 Two pieces: the **API** (FastAPI + ONNX, needs a Python container) and the
-**web app** (static Vite build). The Impact screen reads committed JSON, so it
-works even if the API is asleep or broken.
+**web app** (static Vite build). The **How SALVAGE works** page reads committed
+JSON, so it works even if the API is asleep or broken.
 
 ## 1. API on Render (free)
 
@@ -19,8 +19,8 @@ works even if the API is asleep or broken.
    disk at `SALVAGE_DATA_DIR` if records must survive.
 
 **Cold starts are real.** The app calls `/health` on load and shows a
-"Waking up the server…" note while it retries; the Impact tab never depends on
-the API.
+"Waking up the server…" note while it retries; opening the stall retries too.
+The **How SALVAGE works** page never depends on the API.
 
 ## 2. Web app on Vercel (free)
 
@@ -35,8 +35,11 @@ the API.
 ## 3. Verify from a phone
 
 - Open the Vercel URL on mobile data (not Wi-Fi) from a cold start.
-- Scan a photo, check Stock, open a recommendation, tap **Do this**, check Impact.
-- The Impact tab must render even before the API has woken up.
+- The app must land on **Scan** with no sign-in form. Tap **Try a sample**; the
+  real model runs on the bundled photo.
+- Confirm a condition, add the batch, open its recommendation, tap **Do this**,
+  then check Impact.
+- Open **How SALVAGE works** before the API has woken up: its figures must render.
 
 ## Environment variables
 
@@ -46,14 +49,42 @@ the API.
 | Vercel | `VITE_API_URL` | API base URL baked into the web build. |
 | Render | `PORT` | Set by the host; the container binds to it. |
 | Render | `SALVAGE_DATA_DIR` | Directory holding the SQLite file. Defaults to `/app/data`; attach a disk there for durability across restarts. |
-| Render | `SALVAGE_DEMO_RESET_TOKEN` | Optional. Enables `POST /demo/reset`, which then requires the same value in an `X-Demo-Token` header. **Leave it unset on a public deployment**: the endpoint is disabled (503) and cannot wipe the demo. |
-| Render | `SALVAGE_ALLOW_ANONYMOUS` | Optional, **for local demos only**. When `1`, a request with no token resolves to the demo vendor that owns the sample inventory. Leave unset on a public deployment: it reopens the exact gap auth closed. |
+| Render | `SALVAGE_DEMO_RESET_TOKEN` | Optional. Enables `POST /demo/reset`, which then requires the same value in an `X-Demo-Token` header. **Leave it unset on a public deployment**: the endpoint is disabled (503) and cannot clear the starter stock. |
+| Render | `SALVAGE_ALLOW_ANONYMOUS` | Legacy, **not needed by the web app**. When `1`, a request with no token resolves to the starter stall. Leave unset: the app opens the stall with an explicit token, and an anonymous path only widens access. |
+| Render | `SALVAGE_STARTER_STALL` | Optional. Defaults to open. Set `0` on a deployment that wants the account API instead of the public starter stall; `POST /stall/session` then answers 403. |
 | Render | `SALVAGE_DB_PATH` | Optional. Overrides the database **file**; `:memory:` gives a throwaway database (used by tests). |
 
-## Vendor accounts and sessions
+## The front door: no account
 
-No email is required and there is no password reset. A stall is registered with a
-name and a password of at least 8 characters:
+The web app's first API call is `POST /stall/session`. It takes no body and no
+caller input, and returns a token for the one **starter stall** that owns the
+sample inventory:
+
+```json
+{"vendor_id": "v_demo", "name": "Mukamana stall", "token": "slv_..."}
+```
+
+The token is stored in the browser's `localStorage` under
+`salvage.vendor.token`, and every later call sends it as a Bearer token. The
+server holds only its SHA-256 hash, and the hash is rotated on every API restart,
+so an old token stops working and the app opens a new stall automatically.
+
+Two consequences to state plainly:
+
+- **The starter stall is shared.** On a public deployment every visitor's sample
+  stock and recorded actions are the same rows. That is acceptable for sample
+  data, and it is why the account API below still exists: a deployment with real
+  vendors sets `SALVAGE_STARTER_STALL=0` and gives them private stalls.
+- **No password can be lost, because there is none.** The starter token is issued
+  by the server at startup and never displayed to the vendor.
+
+The app does not render a sign-in or sign-out control.
+
+## The account API (optional)
+
+A deployment that prefers private stalls can turn the open door off and register
+stalls through the API. No email is required and there is no password reset. A
+stall is registered with a name and a password of at least 8 characters:
 
 ```bash
 curl -X POST https://salvage-api.onrender.com/vendors \
@@ -72,9 +103,11 @@ The token is shown **once**, stored server-side only as a SHA-256 hash, and sent
 as `Authorization: Bearer <token>` on every `/batches` and `/impact` call. The web
 app saves it in this browser's `localStorage`.
 
-**Sign out revokes the session.** The app calls `DELETE /vendors/session`, which
-marks that session revoked; a copy of the token taken from the device stops
-working. Changing the password revokes every other live session for that stall.
+**The account client can revoke a session.** `DELETE /vendors/session` marks that
+session revoked; a copy of the token taken from the device stops working.
+Changing the password revokes every other live session for that stall. The
+starter stall has no sign-out, because it has no account to leave: the app simply
+keeps its token until the server rotates it.
 
 Three limitations, stated plainly rather than papered over:
 
@@ -93,7 +126,7 @@ Three limitations, stated plainly rather than papered over:
    CSRF handling, which this split-origin deploy does not have. No secret is ever
    in the frontend bundle.
 
-## The demo reset is off unless you turn it on
+## The starter-stock reset is off unless you turn it on
 
 `POST /demo/reset` reloads the seeded batches and clears the session ledger. It is
 destructive, so it is gated:
@@ -101,7 +134,7 @@ destructive, so it is gated:
 - unset `SALVAGE_DEMO_RESET_TOKEN` → the endpoint answers 503 `demo_reset_disabled`;
 - set it → the request must carry `X-Demo-Token: <the same value>`, or it is 403.
 
-For a local demo, export any value you like. For a public deployment, leave it
+For local work, export any value you like. For a public deployment, leave it
 unset: a vendor who wants the sample inventory gone removes those batches one at
 a time from Stock, which is a normal, non-destructive operation.
 

@@ -16,29 +16,35 @@ third. The decision is the hard part, and it is where we put the engineering.
 ## What we built
 
 A mobile-first web app with three navigation tabs — **Scan**, **Stock** and
-**Impact** — plus a recommendation screen that is a separate route, opened from a
-batch in Stock:
+**Impact** — plus a recommendation screen opened from a batch in Stock, and a
+**How SALVAGE works** page for the technical reader. There is no sign-up: the app
+opens a working stall with sample stock on the first request, so a judge can go
+from the link to a real recommendation in two taps.
 
-1. **Scan** — photograph a batch and get the photo check's **estimate** (three
-   probabilities), a confidence bar and a one-line observation. Nothing is added
-   until the vendor confirms a condition; the estimate and the confirmation are
-   kept side by side. Low confidence says *The AI is not sure* instead of
-   guessing.
-2. **Stock** — every batch, sorted by **money at risk from waiting one day**,
-   with its best move and expected RWF. The header is the total at risk tomorrow.
-3. **Impact** — the simulation behind the numbers, always tagged *Simulated*
-   and introduced as a benchmark of an earlier design, not a result of the
-   app: sell-and-bin against that design, what the engine was told in each
-   arm, a sensitivity table, a misspecification test and a 14-day timeline;
-   then the actions recorded in the session, each with the engine's estimate.
+1. **Scan** — photograph a batch (or tap **Try a sample**, which runs the real
+   model on a bundled photograph) and get the photo check's **estimate**, a
+   confidence bar and a one-line observation. Nothing is added until the vendor
+   confirms a condition; the estimate and the confirmation are kept side by side.
+   Low confidence says *The AI is not sure* instead of guessing.
+2. **Stock** — one card per batch, sorted by **money at risk from waiting one
+   day**, with its photograph, best move, expected RWF and the cost of waiting.
+   The header is the total at risk tomorrow.
+3. **Impact** — the stall's own record and nothing else: expected recovery,
+   actions recorded, waiting value protected, and the actions behind them. One
+   line says these are engine estimates, not verified revenue.
 
-The **Recommendation** screen is not a tab: it is the route `/batch/:batchId`,
-opened by tapping one batch in Stock. It is the hero screen: the recommended
-move and its expected value as the largest number, a plain explanation, a
-**cost-of-waiting** strip, the alternative options (with *why not?* on the gated
-ones), the **break-even** sentence, what-if sliders, and the assumptions used.
-One tap marks it handled, which records the action in the session ledger that
-Impact shows.
+**How SALVAGE works** (`/method`) is where the simulation lives: the model's
+measured accuracy, the decision rule, and the benchmark of an earlier design
+(sell-and-bin against that design, sensitivity, misspecification). It is linked
+from Scan and Impact, never in the vendor's way. It says first that the
+simulation describes an earlier design, not the app's current workflow.
+
+The **Recommendation** screen is the route `/batch/:batchId`, opened from a batch
+in Stock. It is the hero screen: the recommended move and its expected value as
+the largest number, a plain explanation, a **cost-of-waiting** strip, the
+alternative options (with *why not?* on the gated ones), the **break-even**
+sentence, what-if sliders, and the assumptions used. One tap marks it handled,
+which records the action in the session ledger that Impact shows.
 
 ## The decision engine (the core)
 
@@ -176,7 +182,9 @@ assumption instead of hiding it.
 
 - The Scan screen says the photo check is a visual estimate, not a food-safety
   assessment.
-- Every aggregate is tagged *Simulated*, and prices and buyers are example data.
+- Every simulated aggregate is on **How SALVAGE works**, tagged *Simulated*, and
+  prices and buyers are example data. Impact reports only recorded actions and
+  calls their value an estimate, not verified revenue.
 - Low confidence says *The AI is not sure*.
 - No batch enters stock on the photo check's estimate alone. The vendor confirms
   the condition, and the API refuses a batch that arrives any other way.

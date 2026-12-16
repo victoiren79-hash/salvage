@@ -2,17 +2,47 @@
 
 ## Current state (2026-12-16)
 
-Final acceptance pass. The counts and account notes inside the dated entries below
-are historical; the current suite is **149 engine, 476 API, 181 web** tests, with
-mypy, TypeScript and the production build clean. Accounts are no longer a
-non-goal: a stall registers a name and password, signs in, and signs out by
-revoking a server-side session. `README.md` is the current description wherever a
-dated entry below differs from it.
+Release shape, not a demo. The app opens straight into a working stall; there is
+no sign-up and no user-facing "demo" language. The current suite is **149 engine,
+46 simulation, 479 API and 147 web** tests, with mypy, TypeScript and the
+production build clean.
 
-Last updated: 2026-12-13 (post-audit functional remediation: nine defects fixed in
-seven commits, each with a regression test that fails against the old code).
-This file records what is done, what is blocked, and what is next, plus the
-decisions worth knowing.
+The dated entries below are historical. `README.md` is the current description
+wherever they differ.
+
+Last updated: 2026-12-16 (product-shape change: no sign-up, a rebuilt shell and
+screens, a compact Impact page, and a technical `/method` page that owns the
+simulation).
+
+## 2026-12-16 — no sign-up, rebuilt UI, simulation moved to /method
+
+- **The front door.** `POST /stall/session` returns a token for the starter stall
+  that owns the sample inventory. It takes no caller input, so it cannot reach
+  another stall. `SALVAGE_STARTER_STALL=0` closes it for deployments that use the
+  optional account API. The SignIn page and its tests are gone.
+- **The shell.** One navigation landmark: a bottom tab bar and top bar on phones,
+  a left rail on desktop. The old signed-in banner, sign-out button and split
+  layouts are gone. The wordmark and settings dialog are the only chrome.
+- **Scan.** A photo card with **Try a sample** (a real ONNX run on a bundled
+  photograph), the estimate and confidence bar, three large condition cards, and
+  the batch details. The vendor still confirms every condition; the estimate is
+  still never a choice.
+- **Stock.** A card per batch rather than a six-column table: photograph, condition,
+  provenance, best move, price, value and waiting cost, with the same actions.
+- **Recommendation.** One decision card: best move and money, the next step, the
+  waiting strip, the alternatives, and the engine's working folded away.
+- **Impact.** Three figures and the actions behind them, plus one line saying
+  they are estimates, not verified revenue. No simulation and no wall of caveats.
+- **How SALVAGE works** (`/method`). The model's measured 45% accuracy, the
+  decision rule, and the simulation's committed headline (+22.5% income, 61.2%
+  less binned), explicitly labelled a benchmark of the earlier design.
+- **Tests rewritten to the shipped screens**, including new coverage for
+  `/method`, the no-sign-up bootstrap, stall retry, and token-expiry recovery.
+  The removed sign-in and simulation-on-Impact tests describe screens that no
+  longer exist; their honesty properties moved to the new tests.
+- **Docs.** README, deploy notes, data-ownership and writeup describe the new
+  front door and page split. The video script is now `docs/walkthrough.md`.
+
 
 ## Done
 
@@ -68,7 +98,7 @@ decisions worth knowing.
 - **Polish and deploy prep.** All six routes audited in the running app at
   390×844: no tap target under 44px, no horizontal overflow. Dockerfile,
   render.yaml, vercel.json, CORS env, /health warm-up ping and `docs/deploy.md`.
-- **Demo script** with every number checked against the live app.
+- **Walkthrough script** with every number checked against the live app.
 - **Post-audit reliability fixes** (2026-12-13). An independent audit reproduced
   nine defects; each is fixed with a regression test that fails against the code
   as it was:
@@ -254,8 +284,8 @@ decisions worth knowing.
   machine; a *degraded-conditions* proxy is done instead
   (`ml/stress_test.py`, results in `docs/eval-report.md`) and is labelled as a
   proxy, not a substitute. This needs 15-30 photos taken at a market.
-- **Demo video** is not recorded. The script is ready and rehearsable
-  (`docs/demo-script.md`, all numbers verified against the live app).
+- **Walkthrough video** is not recorded. The script is ready and rehearsable
+  (`docs/walkthrough.md`, all numbers verified against the live app).
 - No marketplace, multi-produce, Kinyarwanda/French, or offline mode
   (deliberate non-goals from the plan).
 
@@ -265,7 +295,7 @@ decisions worth knowing.
    the `/health` warm-up call on app load.
 2. Take 15–30 real market photos, run them through the model, record the results
    in `docs/eval-report.md` as an honest sanity check.
-3. Record the 2–3 minute demo video from a rehearsed run.
+3. Record the 2–3 minute walkthrough video from a rehearsed run.
 4. Decide the two things the corrected simulation points at: make the simulated
    buyers inspect produce and pay by quality, and align the engine's retail
    window (`retail.horizon_days`, now 3) with how long a vendor actually sells.

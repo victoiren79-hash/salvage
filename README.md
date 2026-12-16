@@ -9,12 +9,13 @@ full price, discount, sell to a processor or feed buyer, or compost. The number 
 puts on each option is an expected value under stated assumptions, not a guess,
 and every screen shows what waiting another day would cost in RWF.
 
-> **Honesty first.** This is a hackathon prototype. Every aggregate saving comes
-> from a **seeded simulation** and is labelled *Simulated* in the app. Prices and
-> buyers are **example data**. The photo check is a **visual estimate**, not a
-> food-safety assessment, and it never decides alone: the vendor confirms every
-> batch's condition before it enters stock. The model is honest about when it is
-> unsure.
+> **Honesty first.** This is a hackathon prototype. The aggregate savings on the
+> **How SALVAGE works** page come from a **seeded simulation** and are labelled
+> *Simulated*. Prices and buyers are **example data**. The photo check is a
+> **visual estimate**, not a food-safety assessment, and it never decides alone:
+> the vendor confirms every batch's condition before it enters stock. The model
+> is honest about when it is unsure. The app opens straight into a working stall;
+> there is no sign-up.
 
 ## Why the decision matters more than the label
 
@@ -38,7 +39,7 @@ computes, for each batch:
 ```
 config/            assumptions, example buyers, prices  (single source of truth)
 engine/            pure-Python decision engine (no I/O, no web, no ML imports)
-sim/               the seeded vendor simulation behind the Impact screen
+sim/               the seeded vendor simulation behind the How SALVAGE works page
 ml/                dataset prep, training, evaluation, ONNX export + artifacts
 api/               FastAPI service (ONNX inference at /scan) and openapi.json
 web/               React + TypeScript + Vite + Tailwind mobile web app
@@ -56,11 +57,8 @@ py -3.11 -m venv .venv
 .venv/Scripts/python.exe -m pip install -r ./api/requirements.txt
 
 # 2. Serve the API (needs ml/artifacts/model.onnx, which is committed)
-#    The API needs a vendor token: open the web app and create a stall, or register
-#    one directly with a name and a password of at least 8 characters:
-#    `curl -X POST localhost:8000/vendors -H 'Content-Type: application/json' -d '{"name":"My stall","password":"choose-one"}'`.
-#    For a throwaway local demo you can instead set SALVAGE_ALLOW_ANONYMOUS=1,
-#    which resolves an anonymous caller to the sample inventory's vendor.
+#    No token or account is needed. The web app opens the starter stall on its
+#    first request; the sample inventory is already in the database.
 cd api
 SALVAGE_DATA_DIR=../data .venv/Scripts/python.exe -m uvicorn app.main:app --port 8000
 
@@ -74,20 +72,28 @@ The SQLite file is created under `SALVAGE_DATA_DIR` on first start, so stock and
 recorded decisions survive a restart. `SALVAGE_DB_PATH=:memory:` gives a
 throwaway database instead (that is what the tests use).
 
+The first request from the web app is `POST /stall/session`. It returns a token
+for the starter stall, which owns the sample inventory. No name or password is
+involved, and the endpoint takes no caller input, so it cannot be pointed at
+another stall. On a public deployment every visitor shares that starter stall:
+the sample stock is public and so are the actions recorded against it. The
+account API still exists for a deployment that needs private stalls; it is
+documented below and is not the app's front door.
+
 `api/requirements.txt` is the single runtime dependency list: the `Dockerfile`,
 this step and the clean-environment test all read it, so a package the API
 imports cannot be installed locally but missing in the image.
 
-The Impact screen reads `web/public/sim/*.json`, so it renders even when the API
-is asleep.
+The **How SALVAGE works** page (`/method`) reads `web/public/sim/*.json`, so the
+simulation figures render even when the API is asleep.
 
 ## Tests
 
 ```bash
 cd engine && ../.venv/Scripts/python.exe -m pytest      # 149 tests
 cd sim    && ../.venv/Scripts/python.exe -m pytest      #  46 tests
-cd api    && ../.venv/Scripts/python.exe -m pytest      # 476 tests
-cd web    && npm run test                                # 181 tests
+cd api    && ../.venv/Scripts/python.exe -m pytest      # 479 tests
+cd web    && npm run test                                # 147 tests
 ```
 
 The API suite needs `httpx` for Starlette's `TestClient`. It is a test-only
@@ -96,20 +102,25 @@ does not install it; the local `.venv` above has it.
 
 ## Screens
 
-Three tabs, not the four the build plan sketched: **Scan**, **Stock**, **Impact**.
+Three tabs: **Scan**, **Stock**, **Impact**. There is no sign-in screen: the app
+opens the starter stall and lands on Scan. Scan takes a photo (or a bundled
+sample) and runs the real model; the vendor confirms the condition. Stock is a
+card per batch, sorted by the money at risk from waiting, with the best move and
+what it is worth. Impact is the stall's own record and nothing else: expected
+recovery, actions recorded, waiting value protected, and the actions behind them.
 
-The plan had a separate **Replay** tab for the simulation behind the numbers. It
-was folded into Impact instead of built twice, because the two pages would have
-carried the same figures: Impact already shows the per-day timeline, the range
-across runs, and a sensitivity table that sweeps shelf life, discount sell-through
-and the processor's price. A fourth tab would have duplicated all of it.
+The simulation is not on Impact. It lives on **How SALVAGE works** (`/method`),
+linked from Scan and Impact, together with the model's measured accuracy and the
+engine's decision rule. A vendor never has to scroll past a benchmark to see
+their own numbers, and a judge who wants the working can ask for it. The page
+states first that the simulation benchmarks an **earlier design**, in which the
+engine acted on the photo check's probabilities directly; the app's
+vendor-confirmed workflow has not been simulated.
 
-One difference is worth stating plainly: the Replay plan had a live **Run 1,000
-simulations** button. Impact's sensitivity table is a **precomputed** sweep,
-committed with the results, not a live re-run. The API can run a reduced
+There is no live **Run 1,000 simulations** button. The figures are a
+**precomputed** sweep, committed with the results. The API can run a reduced
 simulation on demand (`POST /simulate`, about twenty seconds at its default
-size), but the screen does not call it, so nobody waits that long in a demo.
-Nothing on Impact claims to be interactive beyond the run it shows.
+size), but no screen calls it.
 
 ## Reproduce the numbers
 
@@ -124,7 +135,7 @@ Nothing on Impact claims to be interactive beyond the run it shows.
 # About six minutes, because every open batch is decided again each day.
 .venv/Scripts/python.exe -m sim.run_all              # writes sim/out/*.json
 
-# the Impact screen reads its own copy of those files
+# the How SALVAGE works page reads its own copy of those files
 cp sim/out/*.json web/public/sim/
 ```
 
@@ -140,7 +151,7 @@ the **earlier design**, in which the engine used the photo check's
 probabilities directly and no vendor took part. The app now gives the engine
 the condition the vendor confirms, and no run simulates that, because how often
 a vendor confirms correctly has never been measured. The results are kept as a
-benchmark of the earlier design, and the Impact screen says so first.
+benchmark of the earlier design, and the How SALVAGE works page says so first.
 
 | | Baseline: sell and bin | Rule of thumb: discount when soft | **Earlier design** |
 |---|---|---|---|
@@ -162,7 +173,8 @@ so the RWF figures are for a fortnight, not a week.
   processor pays 25% less than assumed, the earlier design earns **6.1% less**
   than selling and binning. If produce spoils 40% faster in the simulated world
   than in the assumptions (+23.6%) or 40% slower (+4.1%), the gain shrinks but
-  holds. See the sensitivity table on the Impact screen.
+  holds. See the sensitivity table in `sim/out/` and the headline on the
+  **How SALVAGE works** page.
 - In the earlier design the photo check is worth **about nothing** per vendor-run
   over assuming every batch is deteriorating (60 vendor-runs: **−343 RWF**,
   within noise). Told the **true** condition of every batch the engine earns
@@ -213,13 +225,12 @@ The arms share stock but not random draws, and the sensitivity, misspecification
 and value-of-model figures come from 60 vendor-runs, so each of those carries a
 standard error of roughly 2 percentage points.
 
-The Impact screen says first that every simulated figure is a benchmark of the
-earlier design and not a result of the app, and that the only figures from the
-app are the actions recorded in the session. It then labels each figure for
-what it is: simulated income (stall sales plus bulk sales) and simulated binned
-kilograms, the engine's estimated value of the actions recorded in a demo
-session, and, stated explicitly, that the prototype has no recorded vendor
-revenue and no measured waste.
+The **How SALVAGE works** page says first that every simulated figure is a
+benchmark of the earlier design and not a result of the app. **Impact** is the
+only page with figures from the app itself: the actions recorded in this session
+and the engine's estimate of their value. The prototype has no recorded vendor
+revenue and no measured waste, and Impact says so in one line rather than a page
+of caveats.
 
 ## The vendor confirms every condition
 
@@ -289,6 +300,10 @@ The dataset is not vendored here; download it from
 <https://data.mendeley.com/datasets/42m5tb7yv9/1>. `ml/prepare_data.py` verifies
 the archive's SHA-256 before extracting anything.
 
+`web/public/sample/tomatoes.jpg` is one photograph from this dataset, included
+under the same CC BY 4.0 licence so **Try a sample** can run the real model
+without asking a visitor for a file.
+
 ## Limitations (stated, not hidden)
 
 - The model is trained on a small **longitudinal** dataset: the same tomatoes
@@ -310,17 +325,22 @@ the archive's SHA-256 before extracting anything.
   inspecting produce, and the engine's 3-day retail window is shorter than the
   fortnight the simulated vendor sells over. See
   [What the simulation does not show](#what-the-simulation-does-not-show).
-- **Accounts are minimal, and their limits are real.** A vendor registers a stall
-  name and a password (PBKDF2-HMAC-SHA256, 600 000 iterations), signs in from any
-  device, and gets a session token; stock is scoped to that vendor, so one stall
-  cannot read another's batches, photos, recommendations or actions. Signing out
-  revokes the session server-side, and changing the password revokes every other
-  session. What remains limited: there is **no password reset** (there is no email
-  or phone channel to prove a stall is yours, so a forgotten password means a new
-  stall and the old records stay on the old one), no multi-device session manager,
-  and the token lives in `localStorage`, so an XSS bug on the app's origin could
-  read it. An httpOnly cookie would be safer and needs a same-origin deploy plus
-  CSRF handling. Details in `docs/deploy.md`.
+- **The front door is a shared starter stall.** There is no sign-up, by design:
+  a judge opens the app and uses it. `POST /stall/session` returns a token for
+  the one starter stall that owns the sample inventory; it accepts no caller
+  input, so it cannot be pointed at another stall. On a public deployment every
+  visitor shares that stall and the actions recorded in it — that is fine for
+  sample stock, and it is stated here rather than discovered. A deployment that
+  needs private stalls can set `SALVAGE_STARTER_STALL=0` and use the account API.
+- **The account API is optional, and its limits are real.** A vendor can register
+  a stall name and a password (PBKDF2-HMAC-SHA256, 600,000 iterations) and get a
+  session token; stock is scoped to that vendor, so one stall cannot read
+  another's batches, photos, recommendations or actions. Sessions are revocable
+  server-side, and changing the password revokes every other session. There is
+  **no password reset** (no email or phone channel proves a stall is yours), no
+  multi-device session manager, and the token lives in `localStorage`, so an XSS
+  bug on the app's origin could read it. An httpOnly cookie would be safer and
+  needs a same-origin deploy plus CSRF handling. Details in `docs/deploy.md`.
 - No marketplace, no multi-produce support, no offline mode, no payment or
   sale-confirmation flow: the app records an expected value, never what a buyer
   actually paid. Those are listed under what we would build next.
@@ -334,9 +354,10 @@ the archive's SHA-256 before extracting anything.
 
 1. The Scan screen always says the photo check is a visual estimate, not a
    food-safety assessment.
-2. Every aggregate number is tagged *Simulated*, the headline says it is
-   based on stated assumptions, and the screen says first that its figures are
-   a benchmark of the earlier design, not a result of the app.
+2. Every simulated aggregate is on **How SALVAGE works**, tagged *Simulated*,
+   and the page says first that its figures are a benchmark of the earlier
+   design, not a result of the app. Impact carries only recorded actions and
+   labels their value as an estimate, not verified revenue.
 3. Prices and buyers are labelled example data, with their source shown.
 4. Low confidence says *The AI is not sure*, never a guess.
 5. No batch enters stock on the photo check's estimate alone. The vendor
