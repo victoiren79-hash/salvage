@@ -141,7 +141,12 @@ function choice() {
 }
 
 function addButton() {
-  return screen.getByRole("button", { name: "Confirm and add to stock" });
+  return screen.getByRole("button", { name: /^Add (to stock|.+ to stock)$/ });
+}
+
+/** A condition card. Its accessible name also carries the hint under it. */
+function condition(name: "Fresh" | "Deteriorating" | "Severely deteriorated") {
+  return choice().getByRole("button", { name: new RegExp(`^${name}`) });
 }
 
 /** `aria-pressed` of the three condition chips, best to worst. */
@@ -170,9 +175,9 @@ describe("Scan screen: the estimate is shown, never chosen", () => {
     const result = await screen.findByLabelText("Photo check result");
     expect(within(result).getByText("Fresh")).toBeVisible();
     expect(within(result).getByRole("progressbar", { name: "How sure the AI is" })).toHaveAttribute("aria-valuenow", "72");
-    expect(within(result).getByText("72%")).toBeVisible();
+    expect(within(result).getByText("72% sure")).toBeVisible();
     expect(result.textContent).toContain("Looks fresh: firm, even colour, no soft spots visible.");
-    expect(result.textContent).toContain("It does not decide anything until you confirm the condition below.");
+    expect(result.textContent).toContain("It does not decide anything until you confirm the condition.");
     expect(
       screen.getByText("The photo check is a visual estimate, not a food-safety assessment.", {
         selector: "span",
@@ -205,7 +210,7 @@ describe("Scan screen: the estimate is shown, never chosen", () => {
     await uploadPhoto(user);
     await screen.findByLabelText("Photo check result");
 
-    await user.click(choice().getByRole("button", { name: "Deteriorating" }));
+    await user.click(condition("Deteriorating"));
     expect(pressed()).toEqual(["false", "true", "false"]);
     expect(addButton()).toBeEnabled();
     await user.click(addButton());
@@ -233,7 +238,7 @@ describe("Scan screen: the estimate is shown, never chosen", () => {
     await uploadPhoto(user);
     const result = await screen.findByLabelText("Photo check result");
 
-    await user.click(choice().getByRole("button", { name: "Severely deteriorated" }));
+    await user.click(condition("Severely deteriorated"));
     // Both are on screen, said separately.
     expect(within(result).getByText("Fresh")).toBeVisible();
     expect(screen.getByText("You confirmed Severely deteriorated. The photo check estimated Fresh. Your choice is used.")).toBeVisible();
@@ -283,7 +288,7 @@ describe("Scan screen: the photo check cannot assess the batch", () => {
     await uploadPhoto(user);
     await screen.findByLabelText("Photo check result");
 
-    await user.click(choice().getByRole("button", { name: "Fresh" }));
+    await user.click(condition("Fresh"));
     expect(screen.getByText("You confirmed Fresh. The photo check could not assess the produce.")).toBeVisible();
     await user.click(addButton());
 
@@ -303,11 +308,11 @@ describe("Scan screen: no usable photo check", () => {
     await uploadPhoto(user);
 
     expect(await screen.findByText("The photo check is not available right now.")).toBeVisible();
-    expect(screen.getByText("You can still enter the condition by hand below.")).toBeVisible();
+    expect(screen.getByText("You can still enter the condition by hand.")).toBeVisible();
     expect(pressed()).toEqual(["false", "false", "false"]);
     expect(addButton()).toBeDisabled();
 
-    await user.click(choice().getByRole("button", { name: "Fresh" }));
+    await user.click(condition("Fresh"));
     expect(screen.getByText("Entered by hand: Fresh. No photo check was used.")).toBeVisible();
     await user.click(addButton());
 
@@ -323,7 +328,7 @@ describe("Scan screen: no usable photo check", () => {
     renderScan();
 
     expect(addButton()).toBeDisabled();
-    await user.click(choice().getByRole("button", { name: "Deteriorating" }));
+    await user.click(condition("Deteriorating"));
     await user.click(addButton());
 
     await waitFor(() => expect(sentBatches()).toHaveLength(1));
@@ -340,7 +345,7 @@ describe("Scan screen: no usable photo check", () => {
     renderScan();
     await uploadPhoto(user, "first.jpg");
     await screen.findByLabelText("Photo check result");
-    await user.click(choice().getByRole("button", { name: "Fresh" }));
+    await user.click(condition("Fresh"));
     expect(addButton()).toBeEnabled();
 
     await uploadPhoto(user, "second.jpg");
@@ -358,7 +363,7 @@ describe("Scan screen: the server's refusal", () => {
     renderScan();
     await uploadPhoto(user);
     await screen.findByLabelText("Photo check result");
-    await user.click(choice().getByRole("button", { name: "Fresh" }));
+    await user.click(condition("Fresh"));
     await user.click(addButton());
 
     expect(await screen.findByText("Confirm the condition first: choose what the tomatoes are like.")).toBeVisible();
@@ -380,7 +385,7 @@ describe("Scan: entering the batch weight", () => {
     server(SAYS_FRESH);
     vi.stubGlobal("fetch", fetchMock);
     renderScan();
-    await user.click(choice().getByRole("button", { name: "Severely deteriorated" }));
+    await user.click(condition("Severely deteriorated"));
     return user;
   }
 
@@ -390,7 +395,7 @@ describe("Scan: entering the batch weight", () => {
     await user.clear(field);
     await user.type(field, "4");
 
-    await user.click(screen.getByRole("button", { name: "Confirm and add to stock" }));
+    await user.click(addButton());
     await waitFor(() => expect(sentBatches()).toHaveLength(1));
     expect(sentBatches()[0].qty_kg).toBe(4);
   });
@@ -401,7 +406,7 @@ describe("Scan: entering the batch weight", () => {
     await user.clear(field);
     await user.type(field, "250");
 
-    await user.click(screen.getByRole("button", { name: "Confirm and add to stock" }));
+    await user.click(addButton());
     await waitFor(() => expect(sentBatches()).toHaveLength(1));
     expect(sentBatches()[0].qty_kg).toBe(250);
   });
@@ -412,7 +417,7 @@ describe("Scan: entering the batch weight", () => {
 
     const field = screen.getByLabelText("Quantity in kilograms") as HTMLInputElement;
     expect(field.value).toBe("100");
-    await user.click(screen.getByRole("button", { name: "Confirm and add to stock" }));
+    await user.click(addButton());
     await waitFor(() => expect(sentBatches()).toHaveLength(1));
     expect(sentBatches()[0].qty_kg).toBe(100);
   });
@@ -431,7 +436,7 @@ describe("Scan: entering the batch weight", () => {
     await user.type(field, "0");
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/must be more than 0 kg/i);
-    expect(screen.getByRole("button", { name: "Confirm and add to stock" })).toBeDisabled();
+    expect(addButton()).toBeDisabled();
     expect(sentBatches()).toHaveLength(0);
   });
 
@@ -442,13 +447,13 @@ describe("Scan: entering the batch weight", () => {
     await user.type(field, "10001");
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/more than 10000 kg/i);
-    expect(screen.getByRole("button", { name: "Confirm and add to stock" })).toBeDisabled();
+    expect(addButton()).toBeDisabled();
   });
 
   it("refuses an empty field instead of sending zero", async () => {
     const user = await renderAndConfirm();
     await user.clear(screen.getByLabelText("Quantity in kilograms"));
-    expect(screen.getByRole("button", { name: "Confirm and add to stock" })).toBeDisabled();
+    expect(addButton()).toBeDisabled();
     expect(sentBatches()).toHaveLength(0);
   });
 
@@ -458,7 +463,7 @@ describe("Scan: entering the batch weight", () => {
     await user.clear(field);
     await user.type(field, "12.5");
 
-    await user.click(screen.getByRole("button", { name: "Confirm and add to stock" }));
+    await user.click(addButton());
     await waitFor(() => expect(sentBatches()).toHaveLength(1));
     expect(sentBatches()[0].qty_kg).toBe(12.5);
   });
@@ -480,7 +485,7 @@ describe("Scan: the vendor's selling price", () => {
     renderScan();
     await uploadPhoto(user);
     await screen.findByLabelText("Photo check result");
-    await user.click(choice().getByRole("button", { name: "Fresh" }));
+    await user.click(condition("Fresh"));
     return user;
   }
 
@@ -505,7 +510,7 @@ describe("Scan: the vendor's selling price", () => {
     server(SAYS_FRESH);
     vi.stubGlobal("fetch", fetchMock);
     renderScan();
-    expect(await screen.findByText(/Leave empty to use your saved price: 1,200 RWF\/kg/)).toBeVisible();
+    expect(await screen.findByText("Saved: 1,200 RWF/kg")).toBeVisible();
     expect(screen.getByLabelText("Selling price per kilogram")).toHaveAttribute("placeholder", "1200");
   });
 
@@ -513,8 +518,8 @@ describe("Scan: the vendor's selling price", () => {
     const user = await ready();
     const field = screen.getByLabelText("Selling price per kilogram");
     await user.type(field, "1000");
-    // 10 kg default weight x 1000: what the batch would bring in if it all sold.
-    expect(screen.getByText(/If it all sells: 1,000 × 20 kg = 20,000 RWF/)).toBeVisible();
+    // 20 kg default weight x 1000: what the batch would bring in if it all sold.
+    expect(screen.getByText("If all sells: 20,000 RWF")).toBeVisible();
   });
 
   it("refuses a price of zero rather than sending it", async () => {

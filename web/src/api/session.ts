@@ -1,27 +1,23 @@
 /**
- * The vendor's own token, kept in the browser.
+ * The stall token, kept in the browser.
  *
- * The audit found the frontend had no identity concept at all: it called the API
- * with no credential, which only worked because the API had no auth either. Now
- * every read of a vendor's stock needs a bearer token.
+ * There is no sign-up. On first load the shell calls `POST /stall/session`, which
+ * returns a token for the starter stall; the token is saved here and attached to
+ * every later API call. A judge opens the app and is inside a working stall.
  *
  * What this does and does not claim:
  *
- * - The token is the **vendor's own** credential, obtained once from
- *   `POST /vendors` and stored under this browser's `localStorage`. It is not a
- *   secret baked into the bundle: there is no key in this file, and
- *   `session.test.ts` asserts the module ships no literal token.
+ * - The token is **the stall's credential**, not a person's. It is not a secret
+ *   baked into the bundle: `session.test.ts` asserts the module ships no literal
+ *   token. On a public deployment the starter stall is shared, and the sample
+ *   stock with it.
  * - `localStorage` is readable by any script on this origin, so an XSS bug could
  *   steal it. That is a real limitation, accepted because the alternative (a
  *   server-set httpOnly cookie) needs a same-origin deployment and CSRF handling.
  *   It is written down in `docs/deploy.md` rather than papered over.
- * - Signing out deletes the token here **and** revokes it on the server
- *   (`DELETE /vendors/session`), so a copy of the token taken from this browser
- *   stops working. This file only clears the local copy; the caller performs the
- *   revocation, because that is a network call.
- *
- * The vendor never sees this token. They sign in with their stall name and password,
- * which are the things a person can remember and retype.
+ * - A token can go stale: the server rotates the starter token on restart. A 401
+ *   clears this copy and the query cache, and the shell opens the stall again.
+ *   There is no sign-out form, because there is no account to leave.
  */
 
 const TOKEN_KEY = "salvage.vendor.token";

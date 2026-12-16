@@ -92,7 +92,7 @@ export function AccountDialog({
     <Dialog
       open={open}
       onClose={onClose}
-      title="Your stall settings"
+      title="Settings"
       ariaLabel="Stall settings"
       dismissible={!save.isPending}
       description="Applies to every screen. Existing records keep the values they were saved with."

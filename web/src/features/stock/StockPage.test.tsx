@@ -192,7 +192,7 @@ describe("Stock: records that were never confirmed", () => {
     const notice = screen.getByRole("region", { name: "1 batch has no confirmed condition" });
     expect(notice.textContent).toContain("The photo check said Fresh (62% sure). The condition was never confirmed");
     expect(notice.textContent).toContain("They get no recommendation and are not counted in the money at risk.");
-    expect(screen.getByText(/across 2 open batches/)).toBeVisible();
+    expect(screen.getByText(/Across 2 open batches/)).toBeVisible();
     expect(screen.getByText("5 183 RWF")).toBeVisible(); // the two confirmed batches only
   });
 
@@ -324,7 +324,7 @@ describe("Stock: correcting and removing", () => {
     serve(stock({ batches: [agreed] }));
     renderStock();
 
-    await user.click(await screen.findByRole("button", { name: "Remove" }));
+    await user.click(await screen.findByRole("button", { name: /^Remove the batch of/ }));
     const sheet = await screen.findByRole("dialog", { name: "Remove batch" });
     expect(within(sheet).getByText("Remove this batch?")).toBeVisible();
     expect(within(sheet).getByRole("button", { name: "Keep it" })).toBeVisible();
@@ -348,7 +348,7 @@ describe("Stock: correcting and removing", () => {
     vi.stubGlobal("fetch", fetchMock);
     renderStock();
 
-    await user.click(await screen.findByRole("button", { name: "Remove" }));
+    await user.click(await screen.findByRole("button", { name: /^Remove the batch of/ }));
     await user.click(within(await screen.findByRole("dialog", { name: "Remove batch" })).getByRole("button", {
       name: "Remove batch",
     }));
@@ -370,7 +370,7 @@ describe("Stock: correcting and removing", () => {
     vi.stubGlobal("fetch", fetchMock);
     renderStock();
 
-    await user.click(await screen.findByRole("button", { name: "Remove" }));
+    await user.click(await screen.findByRole("button", { name: /^Remove the batch of/ }));
     await user.click(within(await screen.findByRole("dialog", { name: "Remove batch" })).getByRole("button", {
       name: "Remove batch",
     }));
@@ -398,8 +398,8 @@ describe("Stock: the vendor's price per kilogram", () => {
     );
     renderStock();
     const open = await screen.findByRole("list", { name: "Open batches" });
-    expect(within(open).getByText("1 200")).toBeVisible();
-    expect(within(open).getByText("1 750")).toBeVisible();
+    expect(within(open).getByText("1 200 RWF")).toBeVisible();
+    expect(within(open).getByText("1 750 RWF")).toBeVisible();
   });
 
   it("marks an example price as an example, not as the vendor's price", async () => {
@@ -411,7 +411,7 @@ describe("Stock: the vendor's price per kilogram", () => {
     renderStock();
     const open = await screen.findByRole("list", { name: "Open batches" });
     expect(within(open).getByText("example")).toBeVisible();
-    expect(within(open).getByText("1 000")).toBeVisible();
+    expect(within(open).getByText("1 000 RWF")).toBeVisible();
     expect(screen.getByText(/has\s+no price of yours yet/)).toBeVisible();
   });
 
@@ -442,9 +442,8 @@ describe("Stock: the display currency", () => {
     renderStock(usd);
 
     const open = await screen.findByRole("list", { name: "Open batches" });
-    // 1 500 RWF per kg at 1 500 RWF/USD is one dollar. The price cell omits the unit
-    // (the column header carries it) and the value cell carries its own.
-    expect(within(open).getByText("1.00")).toBeVisible();
+    // 1 500 RWF per kg at 1 500 RWF/USD is one dollar.
+    expect(within(open).getByText("US$ 1.00")).toBeVisible();
     expect(within(open).getByText("US$ 10.97")).toBeVisible(); // 16 454.41 RWF / 1500
   });
 
@@ -452,7 +451,7 @@ describe("Stock: the display currency", () => {
     serve(stock({ batches: [{ ...agreed, effective_sale_price_rwf_per_kg: 1500, sale_price_source: "vendor" }] }));
     const rwf = renderStock();
     const openRwf = await screen.findByRole("list", { name: "Open batches" });
-    expect(within(openRwf).getByText("1 500")).toBeVisible();
+    expect(within(openRwf).getByText("1 500 RWF")).toBeVisible();
     expect(within(openRwf).getByText("16 454 RWF")).toBeVisible();
     rwf.unmount();
 

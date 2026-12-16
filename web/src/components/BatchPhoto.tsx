@@ -25,11 +25,15 @@
 import { useEffect, useState } from "react";
 import { fetchPhotoUrl } from "../api/client";
 
-type Size = "thumb" | "preview";
+type Size = "thumb" | "preview" | "card" | "hero";
 
 const SIZE_CLASS: Record<Size, string> = {
   thumb: "h-12 w-12 sm:h-16 sm:w-16",
+  card: "h-16 w-16 sm:h-20 sm:w-20",
   preview: "h-24 w-24 sm:h-32 sm:w-32",
+  // The batch page shows the crate across the top of its header card. No border
+  // or radius, because the card supplies both.
+  hero: "h-40 w-full rounded-none border-0 object-cover sm:h-48",
 };
 
 export function BatchPhoto({

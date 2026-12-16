@@ -55,11 +55,11 @@ export function Field({
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor={htmlFor} className="flex flex-col gap-1.5">
-        <span className="eyebrow text-ink-3">{label}</span>
+        <span className="text-[0.75rem] font-semibold text-ink-2">{label}</span>
         <span className="relative flex items-center">
           {control}
           {suffix ? (
-            <span className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3">
+            <span className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3.5">
               {suffix}
             </span>
           ) : null}
@@ -105,9 +105,9 @@ export function Input({
     <input
       ref={ref}
       className={
-        "min-h-11 w-full rounded-xs border bg-paper px-3 font-sans text-[0.9375rem] text-ink " +
-        "transition-[border-color,background-color] placeholder:text-ink-3/70 " +
-        "hover:border-rule-strong focus:border-brand-bright focus:bg-surface focus:outline-none " +
+        "min-h-12 w-full rounded-[14px] border bg-surface px-3.5 font-sans text-[0.9375rem] text-ink " +
+        "transition-[border-color,background-color,box-shadow] placeholder:text-ink-3/70 " +
+        "hover:border-rule-strong focus:border-brand focus:bg-surface focus:outline-none focus:ring-4 focus:ring-brand/10 " +
         "disabled:opacity-50 " +
         (invalid ? "border-brick-ink bg-brick-tint/40 " : "border-rule ") +
         className
@@ -144,8 +144,8 @@ export function Choice({
       onClick={onClick}
       disabled={disabled}
       className={
-        "inline-flex min-h-11 items-center gap-1.5 rounded-xs border px-3 text-[0.8125rem] " +
-        "font-medium transition-[background-color,border-color,color] duration-150 " +
+        "inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 text-[0.8125rem] " +
+        "font-semibold transition-[background-color,border-color,color] duration-150 " +
         "disabled:cursor-not-allowed disabled:opacity-45 " +
         (pressed
           ? "border-brand bg-brand text-on-brand "
@@ -193,8 +193,8 @@ export function Toggle({
 }) {
   return (
     <label
-      className={`flex min-h-12 cursor-pointer items-center justify-between gap-4 rounded-xs border px-3.5 py-2.5 transition-colors ${
-        checked ? "border-brand/45 bg-brand-tint/50" : "border-rule bg-surface hover:border-rule-strong"
+      className={`flex min-h-12 cursor-pointer items-center justify-between gap-4 rounded-[14px] border px-3.5 py-2.5 transition-colors ${
+        checked ? "border-brand/45 bg-brand-tint/60" : "border-rule bg-surface hover:border-rule-strong"
       }`}
     >
       <span className="min-w-0">

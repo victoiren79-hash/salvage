@@ -15,16 +15,9 @@ const STRATEGY_GLYPH: Record<Strategy, IconName> = {
 };
 
 /**
- * One alternative, as a comparison row rather than a card.
- *
- * The old card put the label, the value and a "Choose" button in one rounded box
- * with the same weight as the recommendation itself, so the screen read as five
- * equally good options. A row on a ruled list — glyph, label, what it is worth,
- * and the action — lets the eye compare the figures down a single column.
- *
- * A disallowed option stays on the list with its reason, because "the feed buyer
- * will not take fresh produce" is information, not an absence: a vendor who never
- * sees the option cannot learn the rule.
+ * One alternative, as a comparison row. The value lines up down a single column,
+ * so the vendor can compare figures without reading every sentence. An option
+ * that is not allowed stays visible with its reason: the rule is information.
  */
 export function OptionRow({
   option,
@@ -32,7 +25,6 @@ export function OptionRow({
   onChoose,
 }: {
   option: Option;
-  /** The recommended option's value, so the gap is visible without arithmetic. */
   topValue: number;
   onChoose?: (strategy: Option["strategy"]) => void;
 }) {
@@ -43,21 +35,17 @@ export function OptionRow({
     return (
       <li className="py-2">
         <details className="group">
-          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 text-[0.875rem]">
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xs border border-rule text-ink-3">
-              <Icon name={STRATEGY_GLYPH[option.strategy]} size={14} />
+          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2.5 text-[0.875rem]">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sunk text-ink-3">
+              <Icon name={STRATEGY_GLYPH[option.strategy]} size={15} />
             </span>
             <span className="min-w-0 flex-1 break-words text-ink-3">{option.label}</span>
             <span className="flex shrink-0 items-center gap-1 text-[0.75rem] text-ink-3">
               Why not?
-              <Icon
-                name="chevron-down"
-                size={13}
-                className="transition-transform group-open:rotate-180"
-              />
+              <Icon name="chevron-down" size={13} className="transition-transform group-open:rotate-180" />
             </span>
           </summary>
-          <p className="mt-1 max-w-[60ch] pl-10 text-[0.8125rem] leading-relaxed text-ink-3">
+          <p className="mt-1 max-w-[60ch] pl-[2.625rem] text-[0.8125rem] leading-relaxed text-ink-3">
             {option.reason ?? "Not available for this batch."}
           </p>
         </details>
@@ -66,13 +54,13 @@ export function OptionRow({
   }
 
   return (
-    <li className="flex items-center gap-3 py-2.5">
-      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xs border border-rule bg-surface text-ink-2">
-        <Icon name={STRATEGY_GLYPH[option.strategy]} size={14} />
+    <li className="flex items-center gap-2.5 py-3">
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-tint text-brand">
+        <Icon name={STRATEGY_GLYPH[option.strategy]} size={15} />
       </span>
 
       <div className="min-w-0 flex-1">
-        <p className="break-words text-[0.875rem] leading-snug font-medium text-ink">{option.label}</p>
+        <p className="break-words text-[0.9375rem] font-semibold text-ink">{option.label}</p>
         {gap !== null && gap > 0 ? (
           <p className="text-[0.75rem] text-ink-3">
             <span className="tabular">{money(gap)}</span> less than the recommendation
@@ -82,15 +70,13 @@ export function OptionRow({
         ) : null}
       </div>
 
-      <div className="flex shrink-0 items-center gap-3">
-        <span className="tabular text-[0.9375rem] font-medium text-ink">
-          {money(option.net_value)}
-        </span>
+      <div className="flex shrink-0 items-center gap-2">
+        <span className="tabular text-[0.9375rem] font-bold text-ink">{money(option.net_value)}</span>
         {onChoose ? (
           <button
             type="button"
             onClick={() => onChoose(option.strategy)}
-            className="min-h-11 rounded-xs border border-rule-strong bg-surface px-3 text-[0.75rem] font-medium text-ink transition-colors hover:border-ink hover:bg-sunk/60"
+            className="min-h-11 rounded-full border border-rule-strong bg-surface px-3.5 text-[0.75rem] font-semibold text-ink transition-colors hover:border-brand hover:bg-brand-tint"
           >
             Choose
           </button>
@@ -101,15 +87,8 @@ export function OptionRow({
 }
 
 /**
- * What waiting costs, as the second question on the decision page: today,
- * tomorrow, and the difference.
- *
- * The old strip drew bars whose heights encoded the values and then printed the
- * same values beside them, so the bars added nothing while their three colours
- * competed with the status palette. A vendor needs the arithmetic — today,
- * tomorrow, in two days — and one sentence naming the loss. The heading is
- * "What if you wait?" because that is the question being answered, not a
- * description of the panel.
+ * What waiting costs: today, tomorrow, in two days, then the one sentence that
+ * matters. Three figures a vendor can compare at a glance, not a chart.
  */
 export function WaitingCost({
   today,
@@ -120,7 +99,6 @@ export function WaitingCost({
   today: number;
   wait1d: number;
   wait2d: number;
-  /** The move that becomes best tomorrow, when it is not today's. */
   tomorrowChange?: string | null;
 }) {
   const money = useMoney();
@@ -131,36 +109,37 @@ export function WaitingCost({
     { label: "In two days", value: wait2d, current: false },
   ];
   return (
-    <section aria-labelledby="waiting-heading" className="flex flex-col gap-2">
-      <h2 id="waiting-heading" className="eyebrow border-b border-rule pb-2 text-ink-2">
+    <section aria-labelledby="waiting-heading" className="card p-4">
+      <h2 id="waiting-heading" className="text-[1rem] font-bold text-ink">
         What if you wait?
       </h2>
-      <ul className="divide-y divide-rule">
+      <ul className="mt-3 grid grid-cols-3 gap-2">
         {rows.map((row) => (
-          <li key={row.label} className="flex items-baseline justify-between gap-3 py-1.5">
-            <span
-              className={`text-[0.8125rem] ${row.current ? "font-medium text-ink" : "text-ink-2"}`}
-            >
-              {row.label}
-            </span>
-            <Figure size="sm" tone={row.current ? "ink" : "muted"}>
+          <li
+            key={row.label}
+            className={`flex flex-col gap-0.5 rounded-[12px] px-2.5 py-2.5 ${
+              row.current ? "bg-brand-tint" : "bg-sunk/60"
+            }`}
+          >
+            <span className="text-[0.6875rem] font-semibold text-ink-3">{row.label}</span>
+            <Figure size="sm" tone={row.current ? "brand" : "muted"}>
               {money(row.value)}
             </Figure>
           </li>
         ))}
       </ul>
       {loss > 0 ? (
-        <p className="text-[0.8125rem] leading-relaxed text-ink-2">
+        <p className="mt-3 text-[0.875rem] leading-relaxed text-ink-2">
           Waiting one day costs about{" "}
-          <span className="tabular font-semibold text-brick-ink">{money(loss)}</span>.
+          <span className="tabular font-bold text-brick-ink">{money(loss)}</span>.
         </p>
       ) : (
-        <p className="text-[0.8125rem] leading-relaxed text-ink-2">
+        <p className="mt-3 text-[0.875rem] leading-relaxed text-ink-2">
           Waiting a day does not lower what this batch is expected to bring.
         </p>
       )}
       {tomorrowChange ? (
-        <p className="text-[0.8125rem] leading-relaxed text-ink-2">
+        <p className="mt-0.5 text-[0.8125rem] leading-relaxed text-ink-3">
           Tomorrow the best move would be {tomorrowChange}.
         </p>
       ) : null}

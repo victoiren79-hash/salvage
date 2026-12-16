@@ -65,11 +65,11 @@ export function ConditionStamp({
   const style = STYLES[stage];
   const scale =
     size === "sm"
-      ? "gap-1 px-1.5 py-[2px] text-[0.6875rem]"
-      : "gap-1.5 px-2 py-1 text-[0.75rem]";
+      ? "gap-1 px-2 py-0.5 text-[0.6875rem]"
+      : "gap-1.5 px-2.5 py-1 text-[0.75rem]";
   return (
     <span
-      className={`inline-flex items-center rounded-xs border font-medium tracking-[0.01em] ${scale} ${style.surface} ${style.edge} ${style.text} ${className}`}
+      className={`inline-flex items-center rounded-full border font-bold tracking-[0.01em] ${scale} ${style.surface} ${style.edge} ${style.text} ${className}`}
     >
       <Icon name={style.icon} size={size === "sm" ? 12 : 13} strokeWidth={2} />
       {short ? STAGE_SHORT[stage] : STAGE_TEXT[stage]}
@@ -84,7 +84,7 @@ export function ConditionStamp({
 export function UnconfirmedStamp({ className = "" }: { className?: string }) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-xs border border-dashed border-rule-strong bg-transparent px-2 py-1 text-[0.75rem] font-medium text-ink-3 ${className}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border border-dashed border-rule-strong bg-transparent px-2.5 py-1 text-[0.75rem] font-semibold text-ink-3 ${className}`}
     >
       <Icon name="info" size={13} strokeWidth={2} />
       Not confirmed
@@ -95,7 +95,7 @@ export function UnconfirmedStamp({ className = "" }: { className?: string }) {
 export function HandledStamp({ className = "" }: { className?: string }) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-xs border border-rule bg-sunk px-2 py-1 text-[0.75rem] font-medium text-ink-3 ${className}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border border-rule bg-sunk px-2.5 py-1 text-[0.75rem] font-semibold text-ink-3 ${className}`}
     >
       <Icon name="check" size={13} strokeWidth={2} />
       Handled

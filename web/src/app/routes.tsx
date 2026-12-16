@@ -5,6 +5,7 @@ import { ScanPage } from "../features/scan/ScanPage";
 import { StockPage } from "../features/stock/StockPage";
 import { NotFoundPage } from "./NotFoundPage";
 import { RecommendationPage } from "../features/recommend/RecommendationPage";
+import { MethodPage } from "../features/method/MethodPage";
 
 export const routes: RouteObject[] = [
   {
@@ -14,6 +15,7 @@ export const routes: RouteObject[] = [
       { path: "/scan", element: <ScanPage /> },
       { path: "/stock", element: <StockPage /> },
       { path: "/impact", element: <ImpactPage /> },
+      { path: "/method", element: <MethodPage /> },
       { path: "/batch/:batchId", element: <RecommendationPage /> },
       { path: "*", element: <NotFoundPage /> },
     ],

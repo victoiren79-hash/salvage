@@ -1,31 +1,30 @@
 /**
  * The application shell.
  *
- * The old shell capped everything at `max-w-[480px]` behind a fixed bottom tab
- * bar, so the product only existed on a phone. This one adapts the *frame*, not
- * the content, and it does so with one masthead rather than two layouts: on a
- * phone the landmark is a bar at the bottom, on a desktop the same landmark sits
- * inline in the masthead. Its CSS moves; the document does not change.
+ * There is no sign-up. A visitor has about ten seconds before deciding whether
+ * the app is worth their time, so the first request this shell makes is the one
+ * that puts them inside a working stall. `POST /stall/session` returns the
+ * server's own stall token; the shell stores it and renders the app. The account
+ * API still exists for a deployment that wants it, but it is not the front door.
  *
- * That matters beyond tidiness. A second copy of the navigation or of the account
- * control would give a screen reader two "Main" landmarks and two "Sign out"
- * buttons, and would give the tests two matches to disambiguate. There is exactly
- * one of each here.
+ * Two frames, chosen structurally rather than by CSS: a phone gets a top bar and
+ * a bottom tab bar; a desktop gets a left rail. Only one navigation landmark is
+ * in the document at a time, so a screen reader never meets two "Main" regions.
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useLocation } from "react-router";
 import { useServerWarmup, WarmupNotice } from "../lib/warmup";
-import { SESSION_EXPIRED_EVENT } from "../api/client";
-import { clearSession, readSession, type Session } from "../api/session";
-import { SignInPage } from "../features/auth/SignInPage";
+import { SESSION_EXPIRED_EVENT, apiPost } from "../api/client";
+import { clearSession, readSession, saveSession, type Session } from "../api/session";
 import { AccountDialog } from "../features/account/AccountDialog";
 import { CurrencyProvider, useCurrencySettings } from "../lib/currency";
-import { apiDelete, apiGet } from "../api/client";
+import { apiGet } from "../api/client";
 import type { VendorProfile } from "../api/types";
 import { useQuery } from "@tanstack/react-query";
 import { Icon, type IconName } from "../design/Icon";
+import { Button } from "../design/Button";
 
 type Tab = {
   to: string;
@@ -44,24 +43,39 @@ const TABS: Tab[] = [
   { to: "/impact", label: "Impact", icon: "ledger" },
 ];
 
+type StallSession = { vendor_id: string; name: string; token: string };
+
+/** Match the rail breakpoint in JS so the document contains one navigation. */
+function useIsDesktop() {
+  const [desktop, setDesktop] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia?.("(min-width: 1024px)");
+    if (!query) return;
+    const update = () => setDesktop(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  return desktop;
+}
+
 /**
- * The wordmark: a leaf-rule monogram beside the name. Type and geometry rather
- * than an illustration, so it stays legible at 18px and never needs a second
- * asset or a dark-mode variant.
+ * The wordmark: a leaf in a green square, then the name. Type and geometry, so
+ * it stays legible at 16px and needs no second asset.
  */
 export function Wordmark() {
   return (
-    <span className="inline-flex items-center gap-2">
+    <span className="inline-flex items-center gap-2.5">
       <span
         aria-hidden="true"
-        className="flex h-6 w-6 items-center justify-center rounded-xs bg-brand"
+        className="flex h-9 w-9 items-center justify-center rounded-[12px] bg-brand shadow-[0_4px_12px_-4px_rgba(15,107,60,0.55)]"
       >
         <svg
           viewBox="0 0 24 24"
-          width="14"
-          height="14"
+          width="19"
+          height="19"
           fill="none"
-          stroke="#FDFBF4"
+          stroke="#FFFFFF"
           strokeWidth="2.2"
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -70,29 +84,52 @@ export function Wordmark() {
           <path d="M6 18 14 10" />
         </svg>
       </span>
-      <span className="font-display text-[1.25rem] leading-none font-semibold tracking-[-0.018em] text-ink">
+      <span className="font-display text-[1.1875rem] leading-none font-bold tracking-[-0.02em] text-ink">
         Salvage
       </span>
     </span>
   );
 }
 
+function RailLink({ tab, current }: { tab: Tab; current: boolean }) {
+  return (
+    <Link
+      to={tab.to}
+      aria-current={current ? "page" : undefined}
+      className={`flex min-h-11 items-center gap-3 rounded-[12px] px-3 text-[0.9375rem] font-semibold transition-colors ${
+        current ? "bg-brand-tint text-brand" : "text-ink-2 hover:bg-sunk hover:text-ink"
+      }`}
+    >
+      <Icon name={tab.icon} size={20} />
+      {tab.label}
+    </Link>
+  );
+}
+
+function TabLink({ tab, current }: { tab: Tab; current: boolean }) {
+  return (
+    <Link
+      to={tab.to}
+      aria-current={current ? "page" : undefined}
+      className={`flex min-h-[3.5rem] flex-1 flex-col items-center justify-center gap-1 rounded-[14px] px-2 py-1.5 text-[0.6875rem] font-semibold transition-colors ${
+        current ? "bg-brand-tint text-brand" : "text-ink-3 hover:text-ink"
+      }`}
+    >
+      <Icon name={tab.icon} size={22} />
+      {tab.label}
+    </Link>
+  );
+}
+
 export function TabShell() {
   const [session, setSession] = useState<Session | null>(() => readSession());
-  /** Set when the server rejected the stored token, so the sign-in screen can say so. */
-  const [expired, setExpired] = useState(false);
+  const [bootError, setBootError] = useState(false);
+  const booting = useRef(false);
+  const desktop = useIsDesktop();
   const warmup = useServerWarmup();
   const queryClient = useQueryClient();
   const { pathname } = useLocation();
-  /**
-   * The vendor's currency settings, fetched once for the whole shell.
-   *
-   * It lives here rather than per screen so every figure on every route converts at
-   * the same rate. It is fetched only when signed in; a signed-out shell has no
-   * vendor to have a currency.
-   */
   const currencySettings = useCurrencySettings(session !== null);
-  /** The vendor's own account row: name, saved price, currency. */
   const profile = useQuery({
     queryKey: ["vendor", "profile"],
     queryFn: () => apiGet<VendorProfile>("/vendors/me"),
@@ -102,43 +139,35 @@ export function TabShell() {
   const [accountOpen, setAccountOpen] = useState(false);
 
   /**
-   * Sign out: revoke the session, drop the token, and drop the cached rows.
-   *
-   * Three things, and each was a defect on its own:
-   *
-   * - **Revoke.** The old sign-out only deleted the browser's copy, so a token taken
-   *   from this device kept working forever. `DELETE /vendors/session` ends it.
-   * - **Clear the token.** Done even if the request fails: the vendor asked to be
-   *   signed out, and a network error must not leave them signed in on this device.
-   * - **Clear the cache.** React Query keeps the last vendor's batches and ledger
-   *   under keys that do not name the vendor, so signing out and starting a second
-   *   stall on the same device could show the first stall's stock for a moment.
+   * Enter the stall. No form, no token to paste: the server mints a token for the
+   * stall it already owns and the app keeps it. A server restart rotates that
+   * token, so a 401 also comes back here rather than showing a sign-in screen.
    */
-  const signedOut = useCallback(() => {
-    void apiDelete("/vendors/session").catch(() => {
-      // The session may already be gone, or the server unreachable. Either way the
-      // local copy goes; the token is useless once revoked, and the app is honest
-      // that it has signed out.
-    });
-    clearSession();
-    queryClient.clear();
-    setSession(null);
-  }, [queryClient]);
+  const enterStall = useCallback(async () => {
+    if (booting.current) return;
+    booting.current = true;
+    setBootError(false);
+    try {
+      const stall = await apiPost<StallSession>("/stall/session");
+      const next = { token: stall.token, name: stall.name };
+      saveSession(next);
+      setSession(next);
+    } catch {
+      setBootError(true);
+    } finally {
+      booting.current = false;
+    }
+  }, []);
 
-  /**
-   * A token the server no longer accepts is a sign-out, not a stuck screen.
-   *
-   * Without this, a request that failed with 401 left the page on its loading
-   * skeleton: the query had failed, but screens that gate a second query on the
-   * first (`enabled: batchQuery.isSuccess`) see a *disabled* query, which React
-   * Query reports as pending forever. The token is cleared and the sign-in screen
-   * explains why, because "you are back at sign-in" with no reason is alarming.
-   */
+  useEffect(() => {
+    if (session === null) void enterStall();
+  }, [session, enterStall]);
+
+  /** A stale token is not a wall: drop it and walk back into the stall. */
   useEffect(() => {
     function onExpired() {
       clearSession();
       queryClient.clear();
-      setExpired(true);
       setSession(null);
     }
     window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
@@ -147,133 +176,125 @@ export function TabShell() {
 
   if (session === null) {
     return (
-      <SignInPage
-        onSignedIn={(next) => {
-          setExpired(false);
-          setSession(next);
-        }}
-        expired={expired}
-      />
+      <div className="relative z-10 flex min-h-dvh flex-col items-center justify-center gap-6 px-6">
+        <Wordmark />
+        {bootError ? (
+          <div role="alert" className="flex max-w-sm flex-col items-center gap-3 text-center">
+            <p className="text-[0.9375rem] leading-relaxed text-ink-2">
+              Could not open the stall. The server may still be waking up.
+            </p>
+            <Button variant="primary" size="lg" onClick={() => void enterStall()} icon="refresh">
+              Try again
+            </Button>
+          </div>
+        ) : (
+          <p role="status" className="flex items-center gap-2 text-[0.875rem] text-ink-3">
+            <span className="h-2 w-2 animate-pulse rounded-full bg-brand" aria-hidden="true" />
+            Opening your stall…
+          </p>
+        )}
+      </div>
     );
   }
 
+  const current = (tab: Tab) => (tab.owns ? tab.owns(pathname) : pathname === tab.to);
+  const settings = (
+    <AccountDialog
+      open={accountOpen}
+      onClose={() => setAccountOpen(false)}
+      profile={profile.data}
+      settings={currencySettings.data}
+    />
+  );
+  const page = (
+    <main
+      id="main"
+      className={`flex-1 px-4 pt-5 sm:px-6 lg:px-10 lg:pt-8 xl:px-14 ${
+        desktop ? "pb-12" : "pb-[calc(5.5rem+env(safe-area-inset-bottom))]"
+      }`}
+    >
+      <div className="mx-auto w-full max-w-[64rem]">
+        <WarmupNotice state={warmup} />
+        <Outlet />
+      </div>
+    </main>
+  );
+
   return (
     <CurrencyProvider settings={currencySettings.data}>
-    <div className="relative z-10 flex min-h-dvh flex-col">
-      {/*
-        The masthead. On a phone it is a bar holding the wordmark and the account,
-        and the navigation is docked to the bottom edge with `position: fixed` —
-        which takes it out of this header's flow without needing a second copy of
-        it. From `lg` up the navigation returns to static flow and joins this same
-        row, so a desktop reads as one header: brand, sections, account.
+      {settings}
+      {desktop ? (
+        <div className="relative z-10 flex min-h-dvh">
+          <aside className="sticky top-0 flex h-dvh w-64 shrink-0 flex-col border-r border-rule bg-surface px-4 py-6">
+            <Link to="/scan" className="flex min-h-11 items-center rounded-[12px]" aria-label="Salvage, go to Scan">
+              <Wordmark />
+            </Link>
 
-        **Why the translucent blur starts at `lg`.** A `backdrop-filter` (or
-        `filter`, or `transform`) on an ancestor makes that ancestor the containing
-        block for `position: fixed` descendants. With `backdrop-blur-sm` on the
-        header at every width, the phone's bottom tab bar was laid out against the
-        64px masthead instead of the viewport: it sat over the wordmark and the
-        account buttons, and a tap on "Sign out" landed on the "Impact" tab. On a
-        phone the header is therefore opaque and unfiltered, which is exactly what
-        keeps the fixed bar fixed. Desktop keeps the frosted look, where the bar is
-        static and cannot be affected.
-      */}
-      <header className="sticky top-0 z-30 border-b border-rule bg-paper lg:bg-paper/95 lg:backdrop-blur-sm">
-        <div className="mx-auto flex w-full max-w-[68rem] items-center gap-4 px-4 py-2.5 sm:px-6 lg:gap-7 lg:px-8 lg:py-0">
-          <Link
-            to="/scan"
-            className="inline-flex min-h-11 shrink-0 items-center rounded-xs lg:py-3.5"
-            aria-label="Salvage, go to Scan"
-          >
-            <Wordmark />
-          </Link>
+            <div className="mt-6 flex items-center gap-2 rounded-[14px] bg-brand-tint px-3 py-2.5">
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand text-[0.75rem] font-bold text-white">
+                M
+              </span>
+              <span className="min-w-0">
+                <span className="block truncate text-[0.8125rem] font-semibold text-ink">Your stall</span>
+                <span className="block text-[0.6875rem] text-ink-3">Starter stock included</span>
+              </span>
+            </div>
 
-          <div className="min-w-0 flex-1" />
+            <nav aria-label="Main" className="mt-6 flex flex-col gap-1">
+              {TABS.map((tab) => (
+                <RailLink key={tab.to} tab={tab} current={current(tab)} />
+              ))}
+            </nav>
+
+            <div className="mt-auto flex flex-col gap-2 border-t border-rule pt-4">
+              <button
+                type="button"
+                onClick={() => setAccountOpen(true)}
+                className="flex min-h-11 items-center gap-3 rounded-[12px] px-3 text-[0.9375rem] font-medium text-ink-2 transition-colors hover:bg-sunk hover:text-ink"
+              >
+                <Icon name="sliders" size={19} />
+                Settings
+              </button>
+              <p className="px-3 text-[0.6875rem] leading-relaxed text-ink-3">
+                Local model · decision engine
+              </p>
+            </div>
+          </aside>
+          <div className="flex min-w-0 flex-1 flex-col">{page}</div>
+        </div>
+      ) : (
+        <div className="relative z-10 flex min-h-dvh flex-col">
+          <header className="sticky top-0 z-30 border-b border-rule bg-surface">
+            <div className="flex items-center gap-3 px-4 py-2.5">
+              <Link to="/scan" className="inline-flex min-h-11 items-center rounded-[12px]" aria-label="Salvage, go to Scan">
+                <Wordmark />
+              </Link>
+              <div className="flex-1" />
+              <button
+                type="button"
+                onClick={() => setAccountOpen(true)}
+                className="inline-flex h-11 w-11 items-center justify-center rounded-full text-ink-2 transition-colors hover:bg-sunk hover:text-ink"
+                aria-label="Stall settings"
+              >
+                <Icon name="sliders" size={20} />
+              </button>
+            </div>
+          </header>
+
+          {page}
 
           <nav
             aria-label="Main"
-            className="fixed inset-x-0 bottom-0 z-40 border-t border-rule bg-paper/97 backdrop-blur-sm lg:static lg:inset-auto lg:z-auto lg:self-stretch lg:border-t-0 lg:bg-transparent lg:backdrop-blur-none"
-            style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+            className="fixed inset-x-0 bottom-0 z-40 border-t border-rule bg-surface px-3 pb-[env(safe-area-inset-bottom)] pt-1.5"
           >
-            <div className="mx-auto flex w-full max-w-[46rem] lg:h-full lg:max-w-none lg:items-stretch lg:gap-1">
-              {TABS.map((tab) => {
-                const current = tab.owns ? tab.owns(pathname) : pathname === tab.to;
-                return (
-                  <Link
-                    key={tab.to}
-                    to={tab.to}
-                    aria-current={current ? "page" : undefined}
-                    className={`relative flex min-h-[3.25rem] flex-1 flex-col items-center justify-center gap-0.5 py-1.5 transition-colors lg:min-h-0 lg:flex-none lg:flex-row lg:items-center lg:justify-start lg:gap-2 lg:border-b-2 lg:px-1.5 lg:text-[0.8125rem] lg:font-medium ${
-                      current
-                        ? "text-brand lg:border-brand lg:text-brand"
-                        : "text-ink-3 hover:text-ink lg:border-transparent lg:text-ink-2 lg:hover:border-rule-strong lg:hover:text-ink"
-                    }`}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className={`absolute inset-x-3 top-0 h-[2px] rounded-full transition-opacity lg:hidden ${
-                        current ? "bg-brand opacity-100" : "opacity-0"
-                      }`}
-                    />
-                    <Icon name={tab.icon} size={21} className="lg:h-[16px] lg:w-[16px]" />
-                    <span
-                      className={`text-[0.6875rem] tracking-[0.02em] lg:text-[0.8125rem] ${
-                        current ? "font-semibold" : "font-medium"
-                      }`}
-                    >
-                      {tab.label}
-                    </span>
-                  </Link>
-                );
-              })}
+            <div className="mx-auto flex w-full max-w-md items-stretch gap-1">
+              {TABS.map((tab) => (
+                <TabLink key={tab.to} tab={tab} current={current(tab)} />
+              ))}
             </div>
           </nav>
-
-          <div className="flex min-w-0 shrink-0 items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setAccountOpen(true)}
-              className="inline-flex min-h-11 min-w-11 max-w-[9rem] items-center justify-center gap-1.5 rounded-xs px-1 text-[0.75rem] font-medium text-ink-2 transition-colors hover:text-ink sm:max-w-[14rem] sm:justify-start"
-              aria-label="Stall settings"
-            >
-              <Icon name="sliders" size={15} className="shrink-0" />
-              <span className="hidden truncate sm:block">{profile.data?.name ?? session.name}</span>
-              <span className="sr-only sm:hidden">Settings</span>
-            </button>
-            <button
-              type="button"
-              onClick={signedOut}
-              className="inline-flex min-h-11 shrink-0 items-center rounded-xs border border-rule px-2.5 text-[0.75rem] font-medium text-ink-2 transition-colors hover:border-rule-strong hover:text-ink"
-            >
-              Sign out
-            </button>
-          </div>
         </div>
-      </header>
-
-      {/* ── page ──────────────────────────────────────────────────────────────── */}
-      <AccountDialog
-        open={accountOpen}
-        onClose={() => setAccountOpen(false)}
-        profile={profile.data}
-        settings={currencySettings.data}
-      />
-
-      <main
-        id="main"
-        className="flex-1 px-4 pt-5 pb-[calc(4.5rem+env(safe-area-inset-bottom))] sm:px-6 lg:px-10 lg:pt-8 lg:pb-16 xl:px-16"
-      >
-        {/*
-          The content column is generous on a desktop — 62rem — and each screen
-          narrows that for its own prose. Putting a single 44rem limit here meant a
-          1280px window showed a 704px column with dead space either side, and left
-          the recommendation screen's two-column layout cramped into half a page.
-        */}
-        <div className="mx-auto w-full max-w-[62rem]">
-          <WarmupNotice state={warmup} />
-          <Outlet />
-        </div>
-      </main>
-    </div>
+      )}
     </CurrencyProvider>
   );
 }

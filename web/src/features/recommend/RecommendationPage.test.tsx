@@ -104,7 +104,8 @@ describe("Recommendation: the condition it is built on", () => {
         "The photo check said Fresh (61% sure). You confirmed Severely deteriorated instead. Your choice is used.",
       ),
     ).toBeVisible();
-    expect(await screen.findByText("Compost", { selector: ".text-xl" })).toBeVisible();
+    expect(await screen.findByText("Your best option")).toBeVisible();
+    expect(screen.getAllByText("Compost").length).toBeGreaterThan(0);
   });
 
   it("marks a photo check that was unsure", async () => {
@@ -125,7 +126,7 @@ describe("Recommendation: the condition it is built on", () => {
         "This batch has no confirmed condition, so there is no recommendation for it. Scan the produce again and confirm the condition.",
       ),
     ).toBeVisible();
-    expect(screen.getByRole("link", { name: "Back to Stock" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Stock" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Do this" })).toBeNull();
   });
 });
@@ -158,7 +159,7 @@ describe("Recommendation: a batch that cannot be read", () => {
     expect(screen.queryByText("Loading the decision")).toBeNull();
     // Nothing to retry: the id will never start existing.
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
-    expect(screen.getByRole("link", { name: "Back to Stock" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Stock" })).toBeVisible();
   });
 
   it("gives another stall's batch the same answer as a nonexistent one", async () => {
@@ -420,20 +421,20 @@ describe("Recommendation: the price the advice is built on", () => {
     serve(overruled, compost);
     renderAt("b_002");
     expect(await screen.findByText("1 000 RWF/kg")).toBeVisible();
-    expect(screen.queryByText("example price")).toBeNull();
+    expect(screen.queryByText("example")).toBeNull();
   });
 
   it("marks a saved default as the vendor's saved price, not as an example", async () => {
     serve(softBatch, softRec);
     renderAt("b_002");
     expect(await screen.findByText("1 000 RWF/kg")).toBeVisible();
-    expect(screen.getByText("your saved price")).toBeVisible();
+    expect(screen.getByText("saved")).toBeVisible();
   });
 
   it("marks an example price as an example", async () => {
     serve({ ...overruled, sale_price_rwf_per_kg: null, sale_price_source: "example" }, { ...compost, sale_price: { per_kg: 1000, source: "example" } });
     renderAt("b_002");
-    expect(await screen.findByText("example price")).toBeVisible();
+    expect(await screen.findByText("example")).toBeVisible();
   });
 
   it("sends the corrected price with the correction", async () => {
@@ -515,10 +516,9 @@ describe("Recommendation: the four questions, in order", () => {
 
     const order = headings();
     expect(order).toEqual(
-      expect.arrayContaining(["Your best option", "What if you wait?", "Other options", "Your next step"]),
+      expect.arrayContaining(["Your best option", "What if you wait?", "Other options"]),
     );
     expect(order.indexOf("What if you wait?")).toBeLessThan(order.indexOf("Other options"));
-    expect(order.indexOf("Other options")).toBeLessThan(order.indexOf("Your next step"));
 
     // Today, tomorrow, the difference: the three figures and the sentence naming it.
     expect(screen.getByText("Today")).toBeVisible();
@@ -535,17 +535,14 @@ describe("Recommendation: the four questions, in order", () => {
     expect(screen.getByText("Tomorrow the best move would be discount 20% and sell.")).toBeVisible();
   });
 
-  it("states one next step and what it means at the stall", async () => {
+  it("states one next step under the primary action, and says it is not a sale", async () => {
     serve(softBatch, softRec);
     renderAt("b_002");
-    await screen.findByRole("button", { name: "Do this" });
+    const doThis = await screen.findByRole("button", { name: "Do this" });
 
-    const next = screen.getByRole("heading", { name: "Your next step" }).closest("section") as HTMLElement;
-    expect(
-      within(next).getByText(/Take this batch to the processor/),
-    ).toBeVisible();
-    expect(within(next).getByRole("button", { name: "Do this" })).toBeVisible();
-    expect(within(next).getByText(/does not record a sale/i)).toBeVisible();
+    const decision = doThis.closest("section") as HTMLElement;
+    expect(within(decision).getByText(/^Take this batch to the processor/)).toBeVisible();
+    expect(within(decision).getByText(/Records the action and its expected value\. Not a sale\./)).toBeVisible();
   });
 
   it("keeps the engine's working behind one closed expandable", async () => {

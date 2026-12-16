@@ -53,14 +53,15 @@ function headers(extra: Record<string, string> = {}): Record<string, string> {
  * keeps the code `network_unreachable` so callers can test it rather than match text.
  *
  * A 401 is handled here rather than in each screen. The token lives in this browser
- * and can stop being valid — the database was reset, the stall was created on
- * another device and its row is gone, or a demo deployment rotated its data. Every
- * screen would otherwise have to recognise the same status, and the one that forgot
- * would sit on its loading skeleton forever: a disabled React Query reports
- * `isPending` indefinitely, so a failed read can look exactly like a slow one.
+ * and can stop being valid — the server rotated the starter token on restart, or
+ * the database was reset. Every screen would otherwise have to recognise the same
+ * status, and the one that forgot would sit on its loading skeleton forever: a
+ * disabled React Query reports `isPending` indefinitely, so a failed read can look
+ * exactly like a slow one.
  *
  * Announcing it as an event lets the shell — the one component that owns the
- * session — clear the token and show the sign-in screen, once, wherever it happened.
+ * session — clear the token, clear the cache, and open the stall again, once,
+ * wherever it happened. There is no sign-in screen to fall back to.
  */
 export const SESSION_EXPIRED_EVENT = "salvage:session-expired";
 

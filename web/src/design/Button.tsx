@@ -30,15 +30,15 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 
 const BASE =
   "relative inline-flex select-none items-center justify-center gap-2 whitespace-nowrap " +
-  "font-sans font-medium transition-[background-color,border-color,color,opacity] duration-150 " +
+  "font-sans font-semibold transition-[background-color,border-color,color,opacity] duration-150 " +
   "disabled:cursor-not-allowed disabled:opacity-45";
 
 const VARIANTS: Record<ButtonVariant, string> = {
   primary:
     "bg-brand text-on-brand border border-brand hover:bg-brand-bright hover:border-brand-bright " +
-    "active:bg-brand",
+    "active:bg-brand shadow-[0_6px_18px_-10px_rgba(15,107,60,0.8)]",
   secondary:
-    "bg-transparent text-ink border border-rule-strong hover:border-ink hover:bg-surface " +
+    "bg-surface text-ink border border-rule-strong hover:border-ink hover:bg-sunk " +
     "active:bg-sunk",
   quiet:
     "bg-transparent text-ink-2 border border-transparent hover:text-ink hover:bg-sunk/70 " +
@@ -48,8 +48,8 @@ const VARIANTS: Record<ButtonVariant, string> = {
 };
 
 const SIZES: Record<ButtonSize, string> = {
-  md: "min-h-11 px-3.5 text-[0.8125rem] tracking-[0.01em] rounded-sm",
-  lg: "min-h-12 px-5 text-[0.9375rem] tracking-[0.005em] rounded-sm",
+  md: "min-h-11 px-4 text-[0.875rem] rounded-full",
+  lg: "min-h-12 px-5 text-[0.9375rem] rounded-full",
 };
 
 export function Button({

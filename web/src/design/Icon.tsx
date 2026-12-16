@@ -34,9 +34,16 @@ export type IconName =
   | "sliders"
   | "wifi-off"
   | "user"
-  | "arrow-right";
+  | "arrow-right"
+  | "refresh";
 
 const PATHS: Record<IconName, React.ReactNode> = {
+  refresh: (
+    <>
+      <path d="M20 11a8 8 0 1 1-2.3-5.7" />
+      <path d="M20 4.5V11h-6.5" />
+    </>
+  ),
   scan: (
     <>
       <path d="M4 8.5V6a2 2 0 0 1 2-2h2.5" />
