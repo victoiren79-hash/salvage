@@ -50,27 +50,43 @@ the API.
 | Render | `SALVAGE_ALLOW_ANONYMOUS` | Optional, **for local demos only**. When `1`, a request with no token resolves to the demo vendor that owns the sample inventory. Leave unset on a public deployment: it reopens the exact gap auth closed. |
 | Render | `SALVAGE_DB_PATH` | Optional. Overrides the database **file**; `:memory:` gives a throwaway database (used by tests). |
 
-## Vendor accounts and tokens
+## Vendor accounts and sessions
 
-There is no password and no email. A vendor registers once with
-`POST /vendors {"name": "..."}` and receives:
+No email is required and there is no password reset. A stall is registered with a
+name and a password of at least 8 characters:
 
-```json
-{"vendor_id": "v_3f2a...", "name": "...", "token": "slv_..."}
+```bash
+curl -X POST https://salvage-api.onrender.com/vendors \
+  -H 'Content-Type: application/json' \
+  -d '{"name": "Mukamana stall", "password": "choose-one"}'
 ```
 
-The token is shown **once**, is stored server-side only as a SHA-256 hash, and is
-sent as `Authorization: Bearer <token>` on every `/batches` and `/impact` call.
-The web app saves it in this browser's `localStorage` and offers **Sign out**,
-which deletes it locally.
+```json
+{"vendor_id": "v_3f2a...", "name": "Mukamana stall", "token": "slv_..."}
+```
+
+The password is stored as a PBKDF2-HMAC-SHA256 hash (600,000 iterations, with the
+iteration count and salt in the stored value). Signing in again uses
+`POST /vendors/session` with the same two fields and returns a new session token.
+The token is shown **once**, stored server-side only as a SHA-256 hash, and sent
+as `Authorization: Bearer <token>` on every `/batches` and `/impact` call. The web
+app saves it in this browser's `localStorage`.
+
+**Sign out revokes the session.** The app calls `DELETE /vendors/session`, which
+marks that session revoked; a copy of the token taken from the device stops
+working. Changing the password revokes every other live session for that stall.
+A token issued before sessions existed (the legacy `vendors.token_hash` row) still
+works until that stall signs in and out, or its password is changed.
 
 Three limitations, stated plainly rather than papered over:
 
-1. **No recovery.** A lost token means registering again, and the old vendor's
-   batches become unreachable. Proving a stall is yours needs an email or phone
-   channel that this project does not have.
-2. **No server-side revocation.** Sign out removes the token from the browser; the
-   row stays valid. Revoking means deleting the vendor row.
+1. **No password recovery.** A forgotten password cannot be reset, because proving
+   a stall is yours needs an email or phone channel that this project does not
+   have. The old records remain on the old stall but cannot be reached.
+2. **One old session can survive its first sign-out.** The pre-session token in
+   `vendors.token_hash` is a fallback for accounts created before passwords; it is
+   only removed by deleting the vendor row. Every token issued through sign-in is
+   revocable.
 3. **`localStorage` is script-readable.** An XSS bug on this origin could read the
    token. An httpOnly cookie would be safer but needs a same-origin deployment and
    CSRF handling, which this split-origin deploy does not have. No secret is ever

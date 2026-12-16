@@ -56,8 +56,9 @@ py -3.11 -m venv .venv
 .venv/Scripts/python.exe -m pip install -r ./api/requirements.txt
 
 # 2. Serve the API (needs ml/artifacts/model.onnx, which is committed)
-#    The API needs a vendor token: open the web app and register, or create one
-#    with `curl -X POST localhost:8000/vendors -H 'Content-Type: application/json' -d '{"name":"My stall"}'`.
+#    The API needs a vendor token: open the web app and create a stall, or register
+#    one directly with a name and a password of at least 8 characters:
+#    `curl -X POST localhost:8000/vendors -H 'Content-Type: application/json' -d '{"name":"My stall","password":"choose-one"}'`.
 #    For a throwaway local demo you can instead set SALVAGE_ALLOW_ANONYMOUS=1,
 #    which resolves an anonymous caller to the sample inventory's vendor.
 cd api
@@ -83,10 +84,10 @@ is asleep.
 ## Tests
 
 ```bash
-cd engine && ../.venv/Scripts/python.exe -m pytest      # 148 tests
+cd engine && ../.venv/Scripts/python.exe -m pytest      # 149 tests
 cd sim    && ../.venv/Scripts/python.exe -m pytest      #  46 tests
-cd api    && ../.venv/Scripts/python.exe -m pytest      # 211 tests
-cd web    && npm run test                                # 110 tests
+cd api    && ../.venv/Scripts/python.exe -m pytest      # 476 tests
+cd web    && npm run test                                # 181 tests
 ```
 
 The API suite needs `httpx` for Starlette's `TestClient`. It is a test-only
@@ -309,14 +310,17 @@ the archive's SHA-256 before extracting anything.
   inspecting produce, and the engine's 3-day retail window is shorter than the
   fortnight the simulated vendor sells over. See
   [What the simulation does not show](#what-the-simulation-does-not-show).
-- **Accounts are minimal, and their limits are real.** A vendor registers once
-  and gets a bearer token; stock is scoped to it, so one stall cannot read
-  another's batches or photos. But there is **no token recovery** (a lost token
-  means a new account and the old records are unreachable), **no server-side
-  revocation** (signing out deletes the token from the browser, not from the
-  database), and the token lives in `localStorage`, so an XSS bug on the app's
-  origin could read it. An httpOnly cookie would be safer and needs a
-  same-origin deploy plus CSRF handling. Details in `docs/deploy.md`.
+- **Accounts are minimal, and their limits are real.** A vendor registers a stall
+  name and a password (PBKDF2-HMAC-SHA256, 600 000 iterations), signs in from any
+  device, and gets a session token; stock is scoped to that vendor, so one stall
+  cannot read another's batches, photos, recommendations or actions. Signing out
+  revokes the session server-side, and changing the password revokes every other
+  session. What remains limited: there is **no password reset** (there is no email
+  or phone channel to prove a stall is yours, so a forgotten password means a new
+  stall and the old records stay on the old one), no multi-device session manager,
+  and the token lives in `localStorage`, so an XSS bug on the app's origin could
+  read it. An httpOnly cookie would be safer and needs a same-origin deploy plus
+  CSRF handling. Details in `docs/deploy.md`.
 - No marketplace, no multi-produce support, no offline mode, no payment or
   sale-confirmation flow: the app records an expected value, never what a buyer
   actually paid. Those are listed under what we would build next.

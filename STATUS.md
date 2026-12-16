@@ -1,5 +1,14 @@
 # STATUS
 
+## Current state (2026-12-16)
+
+Final acceptance pass. The counts and account notes inside the dated entries below
+are historical; the current suite is **149 engine, 476 API, 181 web** tests, with
+mypy, TypeScript and the production build clean. Accounts are no longer a
+non-goal: a stall registers a name and password, signs in, and signs out by
+revoking a server-side session. `README.md` is the current description wherever a
+dated entry below differs from it.
+
 Last updated: 2026-12-13 (post-audit functional remediation: nine defects fixed in
 seven commits, each with a regression test that fails against the old code).
 This file records what is done, what is blocked, and what is next, plus the
@@ -247,7 +256,7 @@ decisions worth knowing.
   proxy, not a substitute. This needs 15-30 photos taken at a market.
 - **Demo video** is not recorded. The script is ready and rehearsable
   (`docs/demo-script.md`, all numbers verified against the live app).
-- No accounts, marketplace, multi-produce, Kinyarwanda/French, or offline mode
+- No marketplace, multi-produce, Kinyarwanda/French, or offline mode
   (deliberate non-goals from the plan).
 
 ## Next

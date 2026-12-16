@@ -1,24 +1,30 @@
-"""Vendor identity: registration, bearer tokens, and ownership.
+"""Vendor identity: registration, sign-in, bearer sessions, and ownership.
 
 The audit found no identity at all: every caller shared one store, so any visitor
 could list, act on and delete every other vendor's stock, and guessing a batch id
 was enough to reach it. Two things are needed to fix that, and they are different:
 
-* **Authentication** -- who is calling. A vendor registers once and gets a token.
-  The token is a secret the client holds and sends as `Authorization: Bearer`.
+* **Authentication** -- who is calling. A vendor registers a stall name and a
+  password, signs in, and receives a session token sent as `Authorization: Bearer`.
 * **Authorization** -- may this caller touch this batch. Every query is scoped by
   the authenticated vendor's id, so knowing a batch id grants nothing.
 
-The token is stored as a SHA-256 hash, never in the clear, and compared in
-constant time. It is 32 random bytes from `secrets`, so it is not guessable. There
-is no password: a bearer token is the simplest thing that is actually sound for a
-single-vendor mobile app, and it avoids storing a credential a vendor has to
-choose badly.
+Two secrets, hashed differently because they have different entropy:
+
+* The **password** a person chose is low-entropy, so it is stored as
+  PBKDF2-HMAC-SHA256 (600,000 iterations, salt and count stored with the hash).
+* The **session token** is 256 random bits from `secrets`, so a plain SHA-256 is
+  enough; it is compared in constant time. The token is stored only as a hash and
+  is shown once, so a database leak does not hand out working credentials.
+
+Sessions are rows, not a column: signing out revokes one, and changing the
+password revokes every other live session. The legacy `vendors.token_hash` row is
+read as a fallback so an account created before passwords keeps working.
 
 **What is deliberately not built:** email verification, password reset, token
 rotation UI, and multi-device session management. Those need an identity provider
-or an email system, which is out of scope here; the boundary is documented in
-`docs/deploy.md` and the token can be revoked by deleting the vendor row.
+or an email system, out of scope here; the boundary is documented in
+`docs/deploy.md`.
 """
 
 from __future__ import annotations
