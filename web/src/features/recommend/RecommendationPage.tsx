@@ -14,7 +14,7 @@ import { Choice, Field, Input } from "../../design/Field";
 import { Icon, type IconName } from "../../design/Icon";
 import { Figure, Note, SectionHead, Unit } from "../../design/Type";
 import { useMoney } from "../../lib/currency";
-import { kg } from "../../lib/format";
+import { kg, localizeRwf } from "../../lib/format";
 
 /** The API's own weight bounds, mirrored from BatchUpdateIn (gt 0, le 10 000). */
 function correctionValid(correction: { qty: string; price: string }): boolean {
@@ -81,11 +81,15 @@ function withoutDuplicatedSafety(explanation: string, severeOnly: boolean): stri
  * A discounted price is the vendor's own price less the percentage, computed from
  * the same figure the engine was given; it is not a separately invented number.
  */
-function nextStep(strategy: Strategy, price: number | null | undefined): string {
+function nextStep(
+  strategy: Strategy,
+  price: number | null | undefined,
+  money: (value: number | null | undefined) => string,
+): string {
   const withDiscount = (percent: number) => {
     if (price === null || price === undefined) return "the discounted price";
     const reduced = Math.round(price * (1 - percent / 100));
-    return `${reduced.toLocaleString("en-US").replaceAll(",", " ")} RWF/kg`;
+    return `${money(reduced)}/kg`;
   };
   switch (strategy) {
     case "full_price":
@@ -506,7 +510,7 @@ export function RecommendationPage() {
             ) : null}
 
             <p className="mt-3 max-w-[54ch] text-[0.9375rem] leading-relaxed text-ink-2">
-              {withoutDuplicatedSafety(rec.explanation, severeOnly)}
+              {localizeRwf(withoutDuplicatedSafety(rec.explanation, severeOnly), money)}
             </p>
 
             {adjusted ? (
@@ -582,7 +586,7 @@ export function RecommendationPage() {
           <section aria-labelledby="next-heading" className="flex flex-col gap-3 border-t border-rule pt-4">
             <SectionHead id="next-heading">Your next step</SectionHead>
             <p className="text-[0.9375rem] leading-relaxed text-ink-2">
-              {nextStep(rec.top.strategy, rec.sale_price?.per_kg)}
+              {nextStep(rec.top.strategy, rec.sale_price?.per_kg, money)}
             </p>
             <Button
               variant="primary"
@@ -635,7 +639,7 @@ export function RecommendationPage() {
                     <span className="mr-1.5 font-sans text-[0.75rem] font-semibold tracking-[0.04em] uppercase text-ink-3">
                       The point where it flips
                     </span>
-                    {rec.breakeven.sentence}
+                    {localizeRwf(rec.breakeven.sentence, money)}
                   </span>
                 </Note>
               ) : null}

@@ -2,6 +2,7 @@ import type { Option, Strategy } from "../api/types";
 import { useMoney } from "../lib/currency";
 import { Icon, type IconName } from "../design/Icon";
 import { Figure } from "../design/Type";
+import { localizeRwf } from "../lib/format";
 
 const STRATEGY_GLYPH: Record<Strategy, IconName> = {
   full_price: "tag",
@@ -46,7 +47,7 @@ export function OptionRow({
             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xs border border-rule text-ink-3">
               <Icon name={STRATEGY_GLYPH[option.strategy]} size={14} />
             </span>
-            <span className="min-w-0 flex-1 truncate text-ink-3">{option.label}</span>
+            <span className="min-w-0 flex-1 break-words text-ink-3">{option.label}</span>
             <span className="flex shrink-0 items-center gap-1 text-[0.75rem] text-ink-3">
               Why not?
               <Icon
@@ -71,13 +72,13 @@ export function OptionRow({
       </span>
 
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[0.875rem] font-medium text-ink">{option.label}</p>
+        <p className="break-words text-[0.875rem] leading-snug font-medium text-ink">{option.label}</p>
         {gap !== null && gap > 0 ? (
           <p className="text-[0.75rem] text-ink-3">
             <span className="tabular">{money(gap)}</span> less than the recommendation
           </p>
         ) : option.reason ? (
-          <p className="text-[0.75rem] text-amber-ink">{option.reason}</p>
+          <p className="text-[0.75rem] text-amber-ink">{localizeRwf(option.reason, money)}</p>
         ) : null}
       </div>
 

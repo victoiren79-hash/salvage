@@ -403,7 +403,9 @@ describe("Impact screen: what each figure is calculated from", () => {
       expect(text).toContain(rwf(arm.revenue_mean));
       expect(text).toContain(pct(arm.gain_vs_baseline_pct, 1, true));
     };
-    expect(screen.getByText(model.headline)).toBeVisible();
+    // The rendered sentence groups thousands with a space, the app's convention.
+    // Only digit-group commas change; the sentence's own punctuation stays.
+    expect(screen.getByText(model.headline.replace(/(\d),(\d{3})/g, "$1 $2"))).toBeVisible();
     row(/^No photo check: every batch read as deteriorating/, model.no_model);
     row(/^The photo check's probabilities/, model.real_model);
     row(/^The true condition every time, treated as certain/, model.oracle);

@@ -5,6 +5,27 @@ export function money(value: number | null | undefined): string {
   return `${Math.round(value).toLocaleString("en-GB").replace(/,/g, " ")} RWF`;
 }
 
+/**
+ * Convert RWF amounts embedded in engine-authored prose.
+ *
+ * The engine writes its explanation in the unit of record, which is right for the
+ * record and wrong for a vendor reading dollars: the screen converted every figure
+ * around the sentence but left the sentence itself in RWF. This rewrites only the
+ * `1 270 RWF` spans, through the same formatter as every other figure, so one
+ * sentence cannot become the place a second currency appears. A line-height thin
+ * space (U+202F) is included because that is how the engine groups thousands.
+ */
+export function localizeRwf(
+  text: string,
+  format: (value: number) => string,
+): string {
+  return text.replace(/(\d[\d\s\u00a0\u202f.,]*?)\s*RWF/g, (match, digits: string) => {
+    const numeric = digits.replace(/[\s\u00a0\u202f]/g, "").replace(/,/g, "");
+    const value = Number(numeric);
+    return Number.isFinite(value) ? format(value) : match;
+  });
+}
+
 export function moneyShort(value: number | null | undefined): string {
   if (value === null || value === undefined || Number.isNaN(value)) return "—";
   return Math.round(value).toLocaleString("en-GB").replace(/,/g, " ");

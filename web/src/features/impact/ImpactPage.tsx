@@ -15,7 +15,7 @@ import { Icon } from "../../design/Icon";
 import { ErrorState, Loading, SkeletonLine } from "../../design/Feedback";
 import { Definition, DefinitionList, Figure } from "../../design/Type";
 import { useMoney, type FormatOptions } from "../../lib/currency";
-import { kg, percent, signedPercent } from "../../lib/format";
+import { kg, percent, signedPercent, localizeRwf } from "../../lib/format";
 
 /**
  * The committed simulation results, served as static JSON from /public/sim
@@ -195,7 +195,7 @@ export function ImpactPage() {
           <span className="min-w-0">
             Simulation benchmark: an earlier design, compared with selling and binning
             <span className="mt-1 block text-[0.75rem] font-normal leading-relaxed text-ink-3">
-              Simulated, not your results. {sim.notes ?? ""}
+              Simulated, not your results. {localizeRwf(sim.notes ?? "", money)}
             </span>
           </span>
           <Icon
@@ -220,7 +220,7 @@ export function ImpactPage() {
           A benchmark of the {earlier}, not a result of this app
         </h2>
         <p className="mt-2 max-w-[68ch] text-[0.875rem] leading-relaxed text-ink-2">
-          {design.description}
+          {localizeRwf(design.description, money)}
         </p>
         <p className="mt-2 max-w-[68ch] text-[0.8125rem] leading-relaxed text-ink-3">
           Everything simulated on this page is kept as a benchmark of that design. It is not a measured
@@ -306,7 +306,7 @@ export function ImpactPage() {
           </h2>
           <SimulatedTag />
         </div>
-        <p className="max-w-[68ch] text-[0.8125rem] leading-relaxed text-ink-2">{modelData.headline}</p>
+        <p className="max-w-[68ch] text-[0.8125rem] leading-relaxed text-ink-2">{localizeRwf(modelData.headline, money)}</p>
         {/*
           The table scrolls horizontally on a phone rather than compressing three
           columns into an unreadable stack. `role="region"` with a name and a
@@ -388,7 +388,7 @@ export function ImpactPage() {
         <p className="max-w-[68ch] text-[0.8125rem] leading-relaxed text-ink-2">
           The simulated world is changed while the engine keeps its configured assumptions ({mis.n_runs} runs).
         </p>
-        <p className="max-w-[68ch] text-[0.8125rem] leading-relaxed text-ink-2">{mis.headline}</p>
+        <p className="max-w-[68ch] text-[0.8125rem] leading-relaxed text-ink-2">{localizeRwf(mis.headline, money)}</p>
 
         <p className="eyebrow mt-1 text-ink-3">Extra income vs sell-and-bin when one assumption changes</p>
         <div
