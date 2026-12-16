@@ -308,11 +308,10 @@ export function ImpactPage() {
         </div>
         <p className="max-w-[68ch] text-[0.8125rem] leading-relaxed text-ink-2">{localizeRwf(modelData.headline, money)}</p>
         {/*
-          The table scrolls horizontally on a phone rather than compressing three
-          columns into an unreadable stack. `role="region"` with a name and a
-          `tabIndex` makes the scroll box reachable by keyboard: an overflow
-          container that cannot take focus can be scrolled by touch but not by
-          keyboard, which is the usual way a "responsive table" becomes unusable.
+          The label column wraps and the figures keep their own width, so the
+          three-column table fits a 390px phone. The scroll region is kept as a
+          fallback for narrower screens; at the sizes the app targets it does not
+          need to scroll, and the document never overflows.
         */}
         <div
           role="region"
@@ -320,7 +319,7 @@ export function ImpactPage() {
           tabIndex={0}
           className="-mx-1 overflow-x-auto px-1 focus-visible:outline-2 focus-visible:outline-brand-bright"
         >
-          <table className="w-full min-w-[30rem] border-collapse text-left text-[0.8125rem]">
+          <table className="w-full border-collapse text-left text-[0.8125rem]">
             <thead>
               <tr className="border-b border-rule-strong">
                 <th scope="col" className="eyebrow py-2 pr-3 text-ink-3">
@@ -419,7 +418,7 @@ export function ImpactPage() {
                     {row.map((cell) => (
                       <td
                         key={`${parameter}-${cell.value}`}
-                        className="px-1 py-2 text-right"
+                        className="px-0.5 py-2 text-right"
                         style={{ backgroundColor: heat(cell.gain_pct) }}
                         title={`${label} set to ×${cell.value}: ${signedPercent(cell.gain_pct, 1)} income vs sell-and-bin`}
                       >
