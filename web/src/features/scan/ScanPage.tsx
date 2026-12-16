@@ -514,7 +514,7 @@ export function ScanPage() {
               error={priceError ?? undefined}
               hint={
                 parsedPrice !== null
-                  ? `Example: ${parsedPrice.toLocaleString("en-GB")} × ${(parsedQty ?? 0).toLocaleString("en-GB")} kg = ${(parsedPrice * (parsedQty ?? 0)).toLocaleString("en-GB")} RWF if it all sells.`
+                  ? `If it all sells: ${parsedPrice.toLocaleString("en-GB")} × ${(parsedQty ?? 0).toLocaleString("en-GB")} kg = ${(parsedPrice * (parsedQty ?? 0)).toLocaleString("en-GB")} RWF.`
                   : profile.data?.default_sale_price_rwf_per_kg
                     ? `Leave empty to use your saved price: ${profile.data.default_sale_price_rwf_per_kg.toLocaleString("en-GB")} RWF/kg.`
                     : "Leave empty to use the example price, which is not your own figure."

@@ -514,7 +514,7 @@ describe("Scan: the vendor's selling price", () => {
     const field = screen.getByLabelText("Selling price per kilogram");
     await user.type(field, "1000");
     // 10 kg default weight x 1000: what the batch would bring in if it all sold.
-    expect(screen.getByText(/Example: 1,000 × 20 kg = 20,000 RWF if it all sells/)).toBeVisible();
+    expect(screen.getByText(/If it all sells: 1,000 × 20 kg = 20,000 RWF/)).toBeVisible();
   });
 
   it("refuses a price of zero rather than sending it", async () => {

@@ -232,7 +232,7 @@ export function TabShell() {
             <button
               type="button"
               onClick={() => setAccountOpen(true)}
-              className="inline-flex min-h-11 max-w-[9rem] items-center gap-1.5 rounded-xs px-1 text-[0.75rem] font-medium text-ink-2 transition-colors hover:text-ink sm:max-w-[14rem]"
+              className="inline-flex min-h-11 min-w-11 max-w-[9rem] items-center justify-center gap-1.5 rounded-xs px-1 text-[0.75rem] font-medium text-ink-2 transition-colors hover:text-ink sm:max-w-[14rem] sm:justify-start"
               aria-label="Stall settings"
             >
               <Icon name="sliders" size={15} className="shrink-0" />

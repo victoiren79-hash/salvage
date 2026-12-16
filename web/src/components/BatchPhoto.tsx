@@ -91,7 +91,6 @@ export function BatchPhoto({
       src={url}
       alt={alt}
       className={`${SIZE_CLASS[size]} shrink-0 rounded-xs border border-rule object-cover ${className}`}
-      loading="lazy"
     />
   );
 }
