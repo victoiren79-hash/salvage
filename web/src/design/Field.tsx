@@ -1,15 +1,10 @@
 /**
  * Form primitives.
  *
- * A field is a label, a control and a message slot, and the message slot always
- * exists so validation never changes the height of the form under the user's
- * finger. The message is wired to its control three ways: `aria-describedby` so a
- * screen reader reads it with the field, `aria-invalid` so the control's state is
- * announced, and `role="alert"` so it is spoken the moment it appears.
- *
- * The old form linked none of these: an error was a `<p>` that happened to be
- * nearby, and a red border told sighted users what assistive technology never
- * heard.
+ * Native fields: a quiet filled surface, a clear label, and the message slot that
+ * always exists so validation never moves the form under the user's finger. The
+ * message is wired to the control three ways: `aria-describedby`, `aria-invalid`
+ * and `role="alert"`.
  */
 
 import {
@@ -43,8 +38,6 @@ export function Field({
   const messageId = useId();
   const hasError = Boolean(error);
 
-  // The control gets the description and the invalid state here, so no caller has
-  // to remember to pass them and no two callers can wire them differently.
   const control = isValidElement(children)
     ? cloneElement(children as ReactElement<Record<string, unknown>>, {
         "aria-describedby": messageId,
@@ -55,17 +48,17 @@ export function Field({
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor={htmlFor} className="flex flex-col gap-1.5">
-        <span className="text-[0.75rem] font-semibold text-ink-2">{label}</span>
+        <span className="pl-0.5 text-[0.8125rem] font-medium text-ink-2">{label}</span>
         <span className="relative flex items-center">
           {control}
           {suffix ? (
-            <span className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3.5">
+            <span className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-4">
               {suffix}
             </span>
           ) : null}
         </span>
       </label>
-      <div id={messageId} className="min-h-[1.125rem]">
+      <div id={messageId} className="min-h-[1.0625rem] pl-0.5">
         {hasError ? (
           <p
             role="alert"
@@ -105,11 +98,11 @@ export function Input({
     <input
       ref={ref}
       className={
-        "min-h-12 w-full rounded-[14px] border bg-surface px-3.5 font-sans text-[0.9375rem] text-ink " +
-        "transition-[border-color,background-color,box-shadow] placeholder:text-ink-3/70 " +
-        "hover:border-rule-strong focus:border-brand focus:bg-surface focus:outline-none focus:ring-4 focus:ring-brand/10 " +
+        "min-h-[3.25rem] w-full rounded-[14px] border bg-sunk px-4 font-sans text-[1.0625rem] font-medium text-ink " +
+        "transition-[border-color,background-color,box-shadow] placeholder:font-normal placeholder:text-ink-3/70 " +
+        "hover:bg-[#eaece6] focus:border-rule-strong focus:bg-surface focus:outline-none focus:ring-4 focus:ring-brand/10 " +
         "disabled:opacity-50 " +
-        (invalid ? "border-brick-ink bg-brick-tint/40 " : "border-rule ") +
+        (invalid ? "border-brick/40 bg-brick-tint/50" : "border-transparent ") +
         className
       }
       {...rest}
@@ -118,9 +111,8 @@ export function Input({
 }
 
 /**
- * A choice chip: the condition, the quantity presets, a what-if toggle. It reports
- * state through `aria-pressed` and shows that state with a filled surface **and** a
- * check glyph, so a selection is never colour alone.
+ * A selection chip. It reports state through `aria-pressed` and shows that state
+ * with a filled surface **and** a check glyph, so a selection is never colour alone.
  */
 export function Choice({
   pressed,
@@ -144,12 +136,12 @@ export function Choice({
       onClick={onClick}
       disabled={disabled}
       className={
-        "inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 text-[0.8125rem] " +
-        "font-semibold transition-[background-color,border-color,color] duration-150 " +
-        "disabled:cursor-not-allowed disabled:opacity-45 " +
+        "inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 text-[0.875rem] " +
+        "font-semibold transition-[background-color,color,box-shadow] duration-150 " +
+        "disabled:cursor-not-allowed disabled:opacity-40 " +
         (pressed
-          ? "border-brand bg-brand text-on-brand "
-          : "border-rule-strong bg-surface text-ink hover:border-ink hover:bg-sunk/60 ") +
+          ? "bg-ink text-white shadow-[0_1px_2px_rgba(23,26,23,0.18)] "
+          : "bg-sunk text-ink-2 hover:bg-[#e7e9e2] hover:text-ink ") +
         className
       }
     >
@@ -193,33 +185,25 @@ export function Toggle({
 }) {
   return (
     <label
-      className={`flex min-h-12 cursor-pointer items-center justify-between gap-4 rounded-[14px] border px-3.5 py-2.5 transition-colors ${
-        checked ? "border-brand/45 bg-brand-tint/60" : "border-rule bg-surface hover:border-rule-strong"
-      }`}
+      className={`flex min-h-12 cursor-pointer items-center justify-between gap-4 rounded-[14px] px-1 py-2 transition-colors`}
     >
       <span className="min-w-0">
-        <span className="block text-[0.875rem] font-medium text-ink">{label}</span>
+        <span className="block text-[0.9375rem] font-medium text-ink">{label}</span>
         {hint ? (
           <span className="mt-0.5 block text-[0.75rem] leading-snug text-ink-3">{hint}</span>
         ) : null}
       </span>
-      <span className="relative inline-flex h-6 w-11 shrink-0 items-center">
+      <span className="relative inline-flex h-[1.9rem] w-[3.15rem] shrink-0 items-center">
         <span
           aria-hidden="true"
-          className={`absolute inset-0 rounded-full border transition-colors duration-150 ${
-            checked ? "border-brand bg-brand" : "border-rule-strong bg-sunk"
+          className={`absolute inset-0 rounded-full transition-colors duration-200 ${
+            checked ? "bg-brand" : "bg-[#d9dcd4]"
           }`}
         />
-        {/*
-          The knob is positioned from its own top edge as well as its left, so it
-          centres in the track. It previously set only `left`, which leaves `top:
-          auto` and places the knob wherever its static position happened to be —
-          which put it outside the track.
-        */}
         <span
           aria-hidden="true"
-          className={`absolute top-1/2 h-[18px] w-[18px] -translate-y-1/2 rounded-full bg-surface shadow-sm transition-[left] duration-150 ${
-            checked ? "left-[22px]" : "left-[2px]"
+          className={`absolute top-1/2 h-[1.55rem] w-[1.55rem] -translate-y-1/2 rounded-full bg-white shadow-[0_2px_4px_rgba(23,26,23,0.18)] transition-[left] duration-200 ${
+            checked ? "left-[1.5rem]" : "left-[0.175rem]"
           }`}
         />
         <input

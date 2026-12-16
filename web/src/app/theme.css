@@ -1,87 +1,83 @@
 /*
  * SALVAGE — design tokens.
  *
- * A produce vendor's tool: daylight, clean surfaces, one strong green, a tomato
- * accent for the thing being sold. White cards on a cool paper, generous radii,
- * soft elevation, archivo for every voice including money. No editorial serif,
- * no grain, no rules doing the work a card should do.
+ * Calm, native, one accent. A warm neutral canvas, white grouped surfaces,
+ * hairline separation, and a single forest green for the action and the money.
+ * No decorative gradients, no stacked shadows, no colour doing work that type
+ * can do. The photograph is the only loud element on the screen.
  *
- * Contrast (WCAG 2.1, measured against the pairs this UI uses):
- *   ink    #122019 on paper #F6F7F4 ......... 15.2:1  ok
- *   ink    on surface #FFFFFF ............... 16.5:1  ok
- *   ink-2  #405147 on surface ...............  8.2:1  ok
- *   ink-3  #66776B on surface ...............  4.7:1  ok  (smallest text colour)
- *   brand  #0E6B3A on surface ...............  6.4:1  ok
- *   white  on brand .........................  6.6:1  ok
- *   amber-ink #7A4E06 on white ..............  6.6:1  ok
- *   brick-ink #A92F1C on white ..............  6.2:1  ok
- *   white  on brick #D9482B .................  4.8:1  ok for large/bold text
- *   rule   #E3E8E2 on surface ...............  1.3:1  hairline, not text
+ * Contrast (WCAG 2.1, against the surfaces this UI uses):
+ *   ink      #171A17 on paper #F7F7F5 ....... 15.9:1
+ *   ink-2    #5B625D on surface #FFFFFF .....  6.9:1
+ *   ink-3    #636A65 on surface .............  5.6:1
+ *   brand    #1C6B45 on surface .............  6.2:1
+ *   white    on brand .......................  6.4:1
+ *   amber-ink #8A4B00 on amber tint .........  6.0:1
+ *   brick-ink #B3261E on surface ............  6.5:1
+ *   rule     #E7E8E3 on surface .............  1.2:1  hairline only
  */
 @import "tailwindcss";
 
-@import "@fontsource-variable/archivo/wght.css";
-
 @theme {
   /* ── surfaces ───────────────────────────────────────────────────────────── */
-  --color-paper: #f6f7f4;
+  --color-paper: #f7f7f5;
   --color-surface: #ffffff;
-  --color-sunk: #eef2ed;
+  --color-sunk: #f0f1ed;
   --color-surface-raised: #ffffff;
 
   /* ── ink ────────────────────────────────────────────────────────────────── */
-  --color-ink: #122019;
-  --color-ink-2: #405147;
-  --color-ink-3: #66776b;
+  --color-ink: #171a17;
+  --color-ink-2: #5b625d;
+  --color-ink-3: #636a65;
   --color-on-brand: #ffffff;
 
   /* ── lines ──────────────────────────────────────────────────────────────── */
-  --color-rule: #e3e8e2;
-  --color-rule-strong: #c6cfc6;
+  --color-rule: #e7e8e3;
+  --color-rule-strong: #d3d6cf;
 
-  /* ── brand: a market green, used for the action and the money ───────────── */
-  --color-brand: #0e6b3a;
-  --color-brand-bright: #128347;
-  --color-brand-tint: #e4f2e8;
-  --color-brand-deep: #0a512c;
+  /* ── brand: forest, used for the primary action and the money ───────────── */
+  --color-brand: #1c6b45;
+  --color-brand-bright: #238255;
+  --color-brand-tint: #e9f3ed;
+  --color-brand-deep: #145235;
 
   /* ── condition / status ─────────────────────────────────────────────────── */
-  --color-amber: #e8a317;
-  --color-amber-ink: #7a4e06;
-  --color-amber-tint: #fff3d6;
-  --color-brick: #d9482b;
-  --color-brick-ink: #a92f1c;
-  --color-brick-tint: #fceae5;
+  --color-amber: #d99a2b;
+  --color-amber-ink: #8a4b00;
+  --color-amber-tint: #fff4df;
+  --color-brick: #c43a2e;
+  --color-brick-ink: #b3261e;
+  --color-brick-tint: #fdeceb;
 
   /* ── produce accents (illustration / category only) ─────────────────────── */
-  --color-tomato: #d9482b;
-  --color-tomato-deep: #a92f1c;
+  --color-tomato: #c43a2e;
+  --color-tomato-deep: #97261d;
 
   /* Legacy names some screens still use; each maps to a token above. */
   --color-card: #ffffff;
-  --color-ink-muted: #66776b;
-  --color-line: #e3e8e2;
-  --color-amber-deep: #7a4e06;
+  --color-ink-muted: #636a65;
+  --color-line: #e7e8e3;
+  --color-amber-deep: #8a4b00;
 
-  /* ── type: one voice, Archivo ───────────────────────────────────────────── */
-  --font-display: "Archivo Variable", "Archivo", ui-sans-serif, system-ui, -apple-system,
+  /* ── type: the platform's own voice ─────────────────────────────────────── */
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI Variable Display",
     "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-sans: "Archivo Variable", "Archivo", ui-sans-serif, system-ui, -apple-system,
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text",
     "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "Segoe UI Mono", Menlo, Consolas, monospace;
 
   --font-feature-numeric: "lnum" 1, "tnum" 1, "kern" 1;
 
-  /* ── geometry: generous radii, one elevation ────────────────────────────── */
+  /* ── geometry ───────────────────────────────────────────────────────────── */
   --radius-xs: 8px;
   --radius-sm: 12px;
   --radius-md: 16px;
-  --radius-lg: 24px;
-  --radius-card: 20px;
+  --radius-lg: 22px;
+  --radius-card: 22px;
   --radius-control: 14px;
   --spacing-tap: 44px;
 
-  /* ── motion: short, eased, never decorative ─────────────────────────────── */
+  /* ── motion: short and eased, never decorative ──────────────────────────── */
   --ease-out-quick: cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
@@ -118,8 +114,9 @@
   h3,
   h4 {
     margin: 0;
-    font-weight: 700;
-    letter-spacing: -0.02em;
+    font-weight: 650;
+    letter-spacing: -0.026em;
+    line-height: 1.12;
     text-wrap: balance;
   }
 
@@ -128,8 +125,13 @@
     text-wrap: pretty;
   }
 
+  ::selection {
+    background: var(--color-brand-tint);
+    color: var(--color-ink);
+  }
+
   :focus-visible {
-    outline: 2px solid var(--color-brand-bright);
+    outline: 2px solid var(--color-brand);
     outline-offset: 2px;
     border-radius: var(--radius-sm);
   }
@@ -141,7 +143,7 @@
   textarea:focus-visible,
   summary:focus-visible,
   [role="button"]:focus-visible {
-    outline: 2px solid var(--color-brand-bright);
+    outline: 2px solid var(--color-brand);
     outline-offset: 2px;
   }
 
@@ -181,28 +183,37 @@
     font-feature-settings: var(--font-feature-numeric);
   }
 
-  /* A quantity set as a figure: bold, tight, aligned. */
+  /* A quantity or an amount: tight, aligned, unmistakably a number. */
   .figure {
     font-family: var(--font-sans);
     font-weight: 700;
     font-feature-settings: var(--font-feature-numeric);
-    letter-spacing: -0.035em;
+    letter-spacing: -0.045em;
   }
 
   .eyebrow {
     font-family: var(--font-sans);
     font-size: 0.6875rem;
-    font-weight: 700;
-    letter-spacing: 0.08em;
+    font-weight: 600;
+    letter-spacing: 0.055em;
     line-height: 1.2;
     text-transform: uppercase;
   }
 
+  /*
+   * Native grouped surface: a hairline and a radius, nothing else. Elevation is
+   * reserved for bars and sheets that actually float over content.
+   */
   .card {
     border-radius: var(--radius-card);
     border: 1px solid var(--color-rule);
     background: var(--color-surface);
-    box-shadow: 0 1px 2px rgba(18, 32, 25, 0.04), 0 12px 32px -24px rgba(18, 32, 25, 0.25);
+  }
+
+  .bar-blur {
+    background: color-mix(in srgb, var(--color-paper) 82%, transparent);
+    backdrop-filter: blur(18px) saturate(160%);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
   }
 
   .sr-only-focusable:not(:focus):not(:focus-within) {
@@ -220,7 +231,7 @@
   @keyframes salvage-rise {
     from {
       opacity: 0;
-      transform: translateY(10px);
+      transform: translateY(8px);
     }
     to {
       opacity: 1;
@@ -247,7 +258,7 @@
   }
 
   .animate-rise {
-    animation: salvage-rise 220ms var(--ease-out-quick) both;
+    animation: salvage-rise 240ms var(--ease-out-quick) both;
   }
 
   .animate-fade {

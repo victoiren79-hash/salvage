@@ -24,17 +24,18 @@ changed, update the script rather than the app.
 | Time | Screen | Do | Say |
 |---|---|---|---|
 | 0:00–0:15 | Stock, blurred behind the title | — | "Small vendors lose money twice: to rot, and to waiting without knowing the best move. Salvage fixes the second one." |
-| 0:15–0:35 | **Scan** | Tap **Try a sample**, wait for the estimate | "Open the link and you are already in a working stall. No account, no setup. Tap the sample: the app runs a local vision model on a real photograph and estimates the condition — here, fresh, 70% sure." |
-| 0:35–0:50 | **Scan** | Point at the confidence bar, tap **Fresh**, set 20 kg, tap **Add 20 kg to stock** | "It is an estimate, not a food-safety check. Nothing is added until the vendor confirms what they see. Their choice is what the engine uses; the estimate stays on record." |
-| 0:50–1:05 | **Stock** | Land on Stock, point at the header and one card | "Stock is sorted by one number: the money at risk from waiting one day. The header is the total. Each card carries the photograph, the confirmed condition, the best move, what it is worth, and what waiting costs." |
-| 1:05–1:25 | **Recommendation** (soft 20 kg batch) | Open the deteriorating batch | "This batch is soft. The best move is the processor, about 5,780 RWF — 1,959 more than discounting 20% at the stall. The number is the biggest thing on screen on purpose." |
-| 1:25–1:38 | **Recommendation** | Scroll to **What if you wait?** | "Waiting a day costs about 4,360 RWF; two days, about 4,780. That is the urgency a vendor feels, in money." |
-| 1:38–1:50 | **Recommendation** | Open **How this was worked out** | "The decision is transparent: the processor stays best unless it pays 477 RWF per kilo or less." |
-| 1:50–2:05 | **Recommendation** | Drag the processor-price slider down to ~450 | "Drag it down and the decision flips live to a 20% discount, because it is recomputed, not written." |
-| 2:05–2:20 | **Recommendation** | Put the slider back, **Do this** → **Confirm** | "One tap. Marked as handled, 5,780 RWF expected, recorded against the price the vendor actually saw." |
-| 2:20–2:35 | **Impact** | Open Impact | "Impact is the stall's own record: expected recovery, actions recorded, waiting value protected. These are the engine's estimates for actions taken, not verified sales, and the page says so in one line." |
-| 2:35–2:55 | **How SALVAGE works** | Open `/method` from the link | "The technical page is one tap away, not in the vendor's way. The photo check reaches 45% on held-out photographs and abstains when unsure. The simulation is a benchmark of an earlier design, not this workflow: 1,000 seeded vendor-runs show 22% more income and 61% less produce binned than sell-and-bin. It is simulated from stated assumptions, and it is shown with the cases where it breaks." |
-| 2:55–3:00 | Logo + tagline | — | "Turn tomorrow's waste into today's income." |
+| 0:15–0:30 | **Scan** | Tap **Try a sample**, wait for the estimate | "Open the link and you are already in a working stall. No account, no setup. Tap the sample: the app runs a local vision model on a real photograph and estimates the condition — here, fresh, 70% sure." |
+| 0:30–0:50 | **Scan** | Point at the confidence bar, tap **Fresh**, tap **See the best move** | "It is an estimate, not a food-safety check. Nothing is added until the vendor confirms what they see. Their choice is what the engine uses; the estimate stays on record." |
+| 0:50–1:05 | **Recommendation** (fresh 20 kg) | The scan lands directly on the answer | "And this is the point: the scan ends at the recommendation, not in a stock table. Sell at full price today, about 10,970 RWF expected." |
+| 1:05–1:20 | **Stock** | Back to Stock, point at the header, open the deteriorating batch | "Stock is one list, sorted by the money at risk from waiting one day. The header is the total; each row is the move and what it is worth." |
+| 1:20–1:38 | **Recommendation** (soft 20 kg) | Read the best move and the value | "This batch is soft. The best move is the processor, about 5,780 RWF — 1,959 more than discounting 20% at the stall. The number is the biggest thing on screen on purpose." |
+| 1:38–1:50 | **Recommendation** | Scroll to **What if you wait?** | "Waiting a day costs about 4,360 RWF; two days, about 4,780. That is the urgency a vendor feels, in money." |
+| 1:50–2:00 | **Recommendation** | Open **How this was worked out** | "The decision is transparent: the processor stays best unless it pays 477 RWF per kilo or less." |
+| 2:00–2:15 | **Recommendation** | Drag the processor-price slider down to ~450 | "Drag it down and the decision flips live to a 20% discount, because it is recomputed, not written." |
+| 2:15–2:28 | **Recommendation** | Put the slider back, **Do this** → **Confirm** | "One tap. Marked as handled, 5,780 RWF expected, recorded against the price the vendor actually saw." |
+| 2:28–2:42 | **Impact** | Open Impact | "Impact is the stall's own record: expected recovery, actions recorded, waiting value protected. These are the engine's estimates for actions taken, not verified sales, and the page says so in one line." |
+| 2:42–2:57 | **How SALVAGE works** | Open `/method` from the link | "The technical page is one tap away, not in the vendor's way. The photo check reaches 45% on held-out photographs and abstains when unsure. The simulation is a benchmark of an earlier design, not this workflow: 1,000 seeded vendor-runs show 22% more income and 61% less produce binned than sell-and-bin. It is simulated from stated assumptions, and it is shown with the cases where it breaks." |
+| 2:57–3:02 | Logo + tagline | — | "Turn tomorrow's waste into today's income." |
 
 ## Numbers to have ready (from the committed seed)
 

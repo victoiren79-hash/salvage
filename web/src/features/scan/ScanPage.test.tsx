@@ -137,11 +137,20 @@ async function uploadPhoto(user: ReturnType<typeof userEvent.setup>, name = "tom
 }
 
 function choice() {
-  return within(screen.getByRole("group", { name: "Confirm the condition" }));
+  return within(screen.getByRole("group", { name: "What do you see?" }));
 }
 
 function addButton() {
-  return screen.getByRole("button", { name: /^Add (to stock|.+ to stock)$/ });
+  return screen.getByRole("button", { name: /^See the best move/ });
+}
+
+async function openDetails(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole("button", { name: /^Batch details/ }));
+  return screen.getByRole("dialog", { name: "Batch details" });
+}
+
+async function closeDetails(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(within(screen.getByRole("dialog", { name: "Batch details" })).getByRole("button", { name: "Done" }));
 }
 
 /** A condition card. Its accessible name also carries the hint under it. */
@@ -372,20 +381,20 @@ describe("Scan screen: the server's refusal", () => {
 });
 
 /**
- * Quantity entry.
+ * Quantity and price entry.
  *
- * The audit found the ± buttons made 4 kg cost sixteen taps and 250 kg
- * impossible, because the control stopped at 1000 and started at 20. The field
- * now takes a direct number inside the API's own bounds, with presets for the
- * common sizes.
+ * The detailed fields live in one sheet, opened from the compact "Batch details"
+ * row. The main screen keeps the decision path short; the sheet still takes a
+ * direct number inside the API's own bounds.
  */
-describe("Scan: entering the batch weight", () => {
+describe("Scan: batch details", () => {
   async function renderAndConfirm() {
     const user = userEvent.setup();
     server(SAYS_FRESH);
     vi.stubGlobal("fetch", fetchMock);
     renderScan();
     await user.click(condition("Severely deteriorated"));
+    await openDetails(user);
     return user;
   }
 
@@ -394,6 +403,7 @@ describe("Scan: entering the batch weight", () => {
     const field = screen.getByLabelText("Quantity in kilograms");
     await user.clear(field);
     await user.type(field, "4");
+    await closeDetails(user);
 
     await user.click(addButton());
     await waitFor(() => expect(sentBatches()).toHaveLength(1));
@@ -405,28 +415,11 @@ describe("Scan: entering the batch weight", () => {
     const field = screen.getByLabelText("Quantity in kilograms");
     await user.clear(field);
     await user.type(field, "250");
+    await closeDetails(user);
 
     await user.click(addButton());
     await waitFor(() => expect(sentBatches()).toHaveLength(1));
     expect(sentBatches()[0].qty_kg).toBe(250);
-  });
-
-  it("fills the field from a preset", async () => {
-    const user = await renderAndConfirm();
-    await user.click(screen.getByRole("button", { name: "100 kg" }));
-
-    const field = screen.getByLabelText("Quantity in kilograms") as HTMLInputElement;
-    expect(field.value).toBe("100");
-    await user.click(addButton());
-    await waitFor(() => expect(sentBatches()).toHaveLength(1));
-    expect(sentBatches()[0].qty_kg).toBe(100);
-  });
-
-  it("marks the preset that matches the typed value", async () => {
-    const user = await renderAndConfirm();
-    await user.click(screen.getByRole("button", { name: "20 kg" }));
-    expect(screen.getByRole("button", { name: "20 kg" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "50 kg" })).toHaveAttribute("aria-pressed", "false");
   });
 
   it("refuses zero and explains why, without sending anything", async () => {
@@ -462,6 +455,7 @@ describe("Scan: entering the batch weight", () => {
     const field = screen.getByLabelText("Quantity in kilograms");
     await user.clear(field);
     await user.type(field, "12.5");
+    await closeDetails(user);
 
     await user.click(addButton());
     await waitFor(() => expect(sentBatches()).toHaveLength(1));
@@ -486,12 +480,14 @@ describe("Scan: the vendor's selling price", () => {
     await uploadPhoto(user);
     await screen.findByLabelText("Photo check result");
     await user.click(condition("Fresh"));
+    await openDetails(user);
     return user;
   }
 
   it("sends the price the vendor entered", async () => {
     const user = await ready();
     await user.type(screen.getByLabelText("Selling price per kilogram"), "1500");
+    await closeDetails(user);
     await user.click(addButton());
 
     await waitFor(() => expect(sentBatches()).toHaveLength(1));
@@ -500,6 +496,7 @@ describe("Scan: the vendor's selling price", () => {
 
   it("leaves the price out when the field is empty, so the saved price applies", async () => {
     const user = await ready();
+    await closeDetails(user);
     await user.click(addButton());
 
     await waitFor(() => expect(sentBatches()).toHaveLength(1));
@@ -507,10 +504,12 @@ describe("Scan: the vendor's selling price", () => {
   });
 
   it("offers the vendor's saved price rather than making them retype it", async () => {
+    const user = userEvent.setup();
     server(SAYS_FRESH);
     vi.stubGlobal("fetch", fetchMock);
     renderScan();
-    expect(await screen.findByText("Saved: 1,200 RWF/kg")).toBeVisible();
+    await openDetails(user);
+    expect(await screen.findByText(/Saved: 1,200 RWF\/kg/)).toBeVisible();
     expect(screen.getByLabelText("Selling price per kilogram")).toHaveAttribute("placeholder", "1200");
   });
 

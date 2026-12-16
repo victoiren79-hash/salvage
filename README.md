@@ -93,7 +93,7 @@ simulation figures render even when the API is asleep.
 cd engine && ../.venv/Scripts/python.exe -m pytest      # 149 tests
 cd sim    && ../.venv/Scripts/python.exe -m pytest      #  46 tests
 cd api    && ../.venv/Scripts/python.exe -m pytest      # 479 tests
-cd web    && npm run test                                # 147 tests
+cd web    && npm run test                                # 142 tests
 ```
 
 The API suite needs `httpx` for Starlette's `TestClient`. It is a test-only
@@ -104,10 +104,11 @@ does not install it; the local `.venv` above has it.
 
 Three tabs: **Scan**, **Stock**, **Impact**. There is no sign-in screen: the app
 opens the starter stall and lands on Scan. Scan takes a photo (or a bundled
-sample) and runs the real model; the vendor confirms the condition. Stock is a
-card per batch, sorted by the money at risk from waiting, with the best move and
-what it is worth. Impact is the stall's own record and nothing else: expected
-recovery, actions recorded, waiting value protected, and the actions behind them.
+sample) and runs the real model; the vendor confirms the condition. Stock is one
+grouped list, a row per batch, sorted by the money at risk from waiting, with the
+best move and what it is worth. Impact is the stall's own record and nothing else:
+expected recovery, actions recorded, waiting value protected, and the actions
+behind them.
 
 The simulation is not on Impact. It lives on **How SALVAGE works** (`/method`),
 linked from Scan and Impact, together with the model's measured accuracy and the

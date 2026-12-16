@@ -2,38 +2,25 @@
  * The stock list.
  *
  * A vendor reads this standing up, on a phone, with a crate in the other hand.
- * So: one card per batch, the photograph where it identifies the crate, the
- * condition as a pill, the best move in words, the money in the largest type,
- * and the cost of waiting as the one warning. No six-column table on a phone.
- *
- * The same data and the same actions as before: open the decision, remove, and
- * act on all urgent batches.
+ * One grouped list: photograph, weight and condition, the best move, what it is
+ * worth, and — only when it matters — what waiting costs. The detail (price,
+ * provenance, correction, removal) lives on the batch's own screen.
  */
 
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { ApiError, apiDelete, apiGet, apiPost } from "../../api/client";
+import { ApiError, apiGet, apiPost } from "../../api/client";
 import type { Batch, BatchList, ConfirmedBatch } from "../../api/types";
 import { BatchPhoto } from "../../components/BatchPhoto";
 import { conditionNote } from "../../components/ConditionNote";
 import { Button } from "../../design/Button";
 import { ConditionStamp } from "../../design/ConditionStamp";
-import { Dialog } from "../../design/Dialog";
 import { EmptyState, ErrorState, SkeletonLedger, Tag } from "../../design/Feedback";
 import { Icon } from "../../design/Icon";
-import { FieldLabel, Figure, SectionHead, Unit } from "../../design/Type";
+import { Figure } from "../../design/Type";
 import { useMoney } from "../../lib/currency";
 import { kg } from "../../lib/format";
-
-const URGENT_LOSS_RWF = 1000;
-
-/** The price this batch is valued at, with its currency. `/kg` follows it. */
-function batchPrice(batch: ConfirmedBatch, money: ReturnType<typeof useMoney>): string {
-  const price = batch.effective_sale_price_rwf_per_kg;
-  if (typeof price !== "number") return "—";
-  return money(price);
-}
 
 type BulkOutcome = {
   batchId: string;
@@ -46,35 +33,7 @@ type BulkOutcome = {
 export function StockPage() {
   const money = useMoney();
   const [batchAction, setBatchAction] = useState<BulkOutcome[] | null>(null);
-  const [removing, setRemoving] = useState<Batch | null>(null);
-  const [removeError, setRemoveError] = useState<string | null>(null);
   const queryClient = useQueryClient();
-
-  const removeBatch = useMutation({
-    mutationFn: async (batchId: string) => {
-      await apiDelete(`/batches/${batchId}`);
-      return batchId;
-    },
-    onSuccess: async () => {
-      setRemoving(null);
-      setRemoveError(null);
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["batches"] }),
-        queryClient.invalidateQueries({ queryKey: ["impact"] }),
-      ]);
-    },
-    onError: (err) => {
-      if (err instanceof ApiError && err.code === "batch_removed") {
-        setRemoveError("This batch was already removed.");
-        return;
-      }
-      if (err instanceof ApiError && err.code === "batch_not_found") {
-        setRemoveError("This batch no longer exists. Reload the list.");
-        return;
-      }
-      setRemoveError("Couldn't remove this batch. Check your connection and try again.");
-    },
-  });
 
   const actOnAll = useMutation({
     mutationFn: async (batches: Batch[]) => {
@@ -133,7 +92,7 @@ export function StockPage() {
 
   if (query.isPending) {
     return (
-      <section aria-labelledby="stock-heading" className="flex flex-col gap-5">
+      <section aria-labelledby="stock-heading" className="mx-auto flex w-full max-w-[46rem] flex-col gap-5">
         <StockHeader />
         <div className="card px-4">
           <SkeletonLedger rows={4} />
@@ -147,7 +106,7 @@ export function StockPage() {
 
   if (query.isError) {
     return (
-      <section aria-labelledby="stock-heading" className="flex flex-col gap-5">
+      <section aria-labelledby="stock-heading" className="mx-auto flex w-full max-w-[46rem] flex-col gap-5">
         <StockHeader />
         <ErrorState
           title="Your stock did not load"
@@ -162,63 +121,48 @@ export function StockPage() {
   const open = data.batches.filter((batch) => !batch.handled);
   const handled = data.batches.filter((batch) => batch.handled);
   const unconfirmed = data.unconfirmed;
-  const urgent = open.filter((batch) => (batch.loss_if_wait_1d_rwf ?? 0) >= URGENT_LOSS_RWF);
+  const urgent = open.filter((batch) => (batch.loss_if_wait_1d_rwf ?? 0) >= 1000);
   const nothingYet = open.length === 0 && handled.length === 0 && unconfirmed.length === 0;
 
   return (
-    <section aria-labelledby="stock-heading" className="flex flex-col gap-5">
-      <StockHeader />
+    <section aria-labelledby="stock-heading" className="mx-auto flex w-full max-w-[46rem] flex-col gap-5">
+      <StockHeader count={open.length} atRisk={data.money_at_risk_tomorrow_rwf} />
 
-      {nothingYet ? null : (
-        <div className="card flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+      {data.urgent_count > 0 ? (
+        <div className="flex items-center justify-between gap-3 rounded-[18px] bg-amber-tint/70 px-4 py-3">
           <div className="min-w-0">
-            <FieldLabel>Money at risk tomorrow</FieldLabel>
-            <div className="mt-1">
-              <Figure size="xl" tone="ink">
-                {money(data.money_at_risk_tomorrow_rwf ?? 0)}
-              </Figure>
-            </div>
-            <p className="mt-1 max-w-[48ch] text-[0.8125rem] leading-relaxed text-ink-2">
-              Across {open.length} open {open.length === 1 ? "batch" : "batches"}. The engine's estimate
-              at each batch's price per kg, not a loss already taken.
+            <p className="text-[0.9375rem] font-semibold text-ink">
+              {data.urgent_count === 1
+                ? "1 batch needs attention today"
+                : `${data.urgent_count} batches need attention today`}
+            </p>
+            <p className="mt-0.5 text-[0.75rem] text-ink-2">
+              {money(data.urgent_value_rwf)} expected back if handled
             </p>
           </div>
-
-          {data.urgent_count > 0 ? (
-            <div className="flex shrink-0 flex-col gap-1.5 sm:items-end">
-              <Button
-                variant="primary"
-                size="lg"
-                loading={actOnAll.isPending}
-                onClick={() => {
-                  setBatchAction(null);
-                  actOnAll.mutate(urgent);
-                }}
-              >
-                {actOnAll.isPending ? "Recording…" : `Act on all ${data.urgent_count} urgent`}
-              </Button>
-              <p className="text-[0.75rem] text-ink-3 tabular sm:text-right">
-                {money(data.urgent_value_rwf)} expected back
-              </p>
-            </div>
-          ) : null}
+          <Button
+            variant="secondary"
+            size="sm"
+            loading={actOnAll.isPending}
+            onClick={() => {
+              setBatchAction(null);
+              actOnAll.mutate(urgent);
+            }}
+            className="shrink-0 bg-surface/80"
+          >
+            {actOnAll.isPending ? "Recording…" : `Handle ${data.urgent_count} urgent`}
+          </Button>
         </div>
-      )}
+      ) : null}
 
       {batchAction && batchAction.length > 0 ? (
         <BulkSummary outcomes={batchAction} onDismiss={() => setBatchAction(null)} />
       ) : null}
 
       {unconfirmed.length > 0 ? (
-        <section
-          aria-labelledby="unconfirmed-heading"
-          className="rounded-[16px] border border-amber/40 bg-amber-tint/70 px-4 py-3.5"
-        >
-          <h2
-            id="unconfirmed-heading"
-            className="flex items-center gap-2 text-[0.9375rem] font-bold text-ink"
-          >
-            <Icon name="warning" size={17} className="text-amber-ink" />
+        <section aria-labelledby="unconfirmed-heading" className="rounded-[18px] bg-amber-tint/60 px-4 py-3.5">
+          <h2 id="unconfirmed-heading" className="flex items-center gap-2 text-[0.9375rem] font-semibold text-ink">
+            <Icon name="warning" size={17} strokeWidth={2} className="text-amber-ink" />
             {unconfirmed.length === 1
               ? "1 batch has no confirmed condition"
               : `${unconfirmed.length} batches have no confirmed condition`}
@@ -249,9 +193,9 @@ export function StockPage() {
           action={
             <Link
               to="/scan"
-              className="inline-flex min-h-11 items-center gap-2 rounded-full bg-brand px-5 text-[0.9375rem] font-semibold text-white transition-colors hover:bg-brand-bright"
+              className="inline-flex min-h-12 items-center gap-2 rounded-[14px] bg-brand px-5 text-[0.9375rem] font-semibold text-white transition-colors hover:bg-brand-bright"
             >
-              <Icon name="scan" size={19} />
+              <Icon name="camera" size={18} strokeWidth={2} />
               Scan a batch
             </Link>
           }
@@ -259,39 +203,38 @@ export function StockPage() {
       ) : null}
 
       {open.length > 0 ? (
-        <section aria-labelledby="open-heading" className="flex flex-col gap-3">
-          <SectionHead id="open-heading" aside={`${open.length} open`}>
-            Open batches
-          </SectionHead>
-          <p className="text-[0.75rem] leading-relaxed text-ink-3">
-            {data.sort}. Values are the engine's estimate at your selling price, not offers you have
-            been given. A batch marked <span className="font-semibold">example</span> has no price of
-            yours yet.
-          </p>
-          <ul aria-label="Open batches" className="grid gap-3 md:grid-cols-2">
+        <section aria-labelledby="open-heading" className="flex flex-col gap-2">
+          <div className="flex items-baseline justify-between gap-3 px-1">
+            <h2 id="open-heading" className="eyebrow text-ink-3">
+              Open batches
+            </h2>
+            <span className="text-[0.75rem] font-medium text-ink-3">{open.length}</span>
+          </div>
+          <ul aria-label="Open batches" className="card divide-y divide-rule overflow-hidden">
             {open.map((batch) => (
-              <BatchCard key={batch.batch_id} batch={batch} onRemove={setRemoving} />
+              <BatchRow key={batch.batch_id} batch={batch} />
             ))}
           </ul>
         </section>
       ) : null}
 
       {handled.length > 0 ? (
-        <details className="group border-t border-rule pt-3">
+        <details className="group px-1 pt-1">
           <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-[0.875rem] font-semibold text-ink-2 transition-colors hover:text-ink">
             <span className="flex items-center gap-1.5">
               <Icon
                 name="chevron-right"
                 size={14}
+                strokeWidth={2}
                 className="transition-transform group-open:rotate-90"
               />
               Handled this session
             </span>
-            <span className="tabular text-ink-3">{handled.length}</span>
+            <span className="tabular text-[0.8125rem] font-medium text-ink-3">{handled.length}</span>
           </summary>
-          <ul className="mt-1 divide-y divide-rule">
+          <ul className="mt-1 divide-y divide-rule border-t border-rule">
             {handled.map((batch) => (
-              <li key={batch.batch_id} className="flex items-center justify-between gap-3 py-2.5">
+              <li key={batch.batch_id} className="flex items-center justify-between gap-3 py-3">
                 <span className="flex min-w-0 items-baseline gap-2 text-[0.8125rem] text-ink-2">
                   <Figure size="sm" tone="muted">
                     {kg(batch.qty_kg)}
@@ -300,177 +243,99 @@ export function StockPage() {
                 </span>
                 <span className="flex shrink-0 items-center gap-2">
                   {batch.confirmed_stage ? <ConditionStamp stage={batch.confirmed_stage} size="sm" /> : null}
-                  <Icon name="check" size={14} className="text-brand" />
+                  <Icon name="check" size={14} strokeWidth={2.2} className="text-brand" />
                 </span>
               </li>
             ))}
           </ul>
         </details>
       ) : null}
-
-      <Dialog
-        open={removing !== null}
-        onClose={() => {
-          setRemoving(null);
-          setRemoveError(null);
-        }}
-        dismissible={!removeBatch.isPending}
-        ariaLabel="Remove batch"
-        title="Remove this batch?"
-        description={
-          removing ? (
-            <>
-              <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <Figure size="sm" tone="ink">
-                  {kg(removing.qty_kg)}
-                </Figure>
-                <span className="text-ink-3">of tomatoes,</span>
-                {removing.confirmed_stage ? (
-                  <ConditionStamp stage={removing.confirmed_stage} size="sm" />
-                ) : (
-                  <span>unknown condition</span>
-                )}
-              </span>
-              {removing.is_demo ? (
-                <span className="mt-1.5 block">This is starter stock, not a batch you added.</span>
-              ) : null}
-            </>
-          ) : null
-        }
-        footer={
-          <div className="flex flex-col gap-2 pb-1">
-            {removeError ? (
-              <p role="alert" className="text-[0.8125rem] font-medium text-brick-ink">
-                {removeError}
-              </p>
-            ) : null}
-            <div className="flex gap-2">
-              <Button
-                variant="secondary"
-                size="lg"
-                full
-                onClick={() => {
-                  setRemoving(null);
-                  setRemoveError(null);
-                }}
-                disabled={removeBatch.isPending}
-              >
-                Keep it
-              </Button>
-              <Button
-                variant="danger"
-                size="lg"
-                full
-                loading={removeBatch.isPending}
-                onClick={() => removing && removeBatch.mutate(removing.batch_id)}
-              >
-                {removeBatch.isPending ? "Removing…" : "Remove batch"}
-              </Button>
-            </div>
-          </div>
-        }
-      >
-        <p className="text-[0.8125rem] leading-relaxed text-ink-2">
-          {removing?.handled
-            ? "Its recorded action leaves the session total. The history of both stays on record."
-            : "It stops being listed and stops counting in money at risk. Its history stays on record."}
-        </p>
-      </Dialog>
     </section>
   );
 }
 
-function StockHeader() {
+function StockHeader({ count, atRisk }: { count?: number; atRisk?: number | null }) {
+  const money = useMoney();
   return (
-    <header className="flex flex-col gap-1">
-      <h1 id="stock-heading" className="text-[1.75rem] leading-tight text-ink sm:text-[2rem]">
+    <header className="flex flex-col gap-1.5">
+      <h1 id="stock-heading" className="text-[1.875rem] leading-[1.05] font-semibold text-ink sm:text-[2.125rem]">
         Stock
       </h1>
-      <p className="max-w-[48ch] text-[0.9375rem] leading-relaxed text-ink-2">
-        What is in the stall right now, most money at risk first.
+      <p className="text-[0.9375rem] leading-relaxed text-ink-2">
+        {typeof count === "number" && count > 0 ? (
+          <>
+            {count} open {count === 1 ? "batch" : "batches"}
+            {typeof atRisk === "number" ? (
+              <>
+                {" · "}
+                <span className="font-semibold text-ink">{money(atRisk)}</span> at risk tomorrow
+              </>
+            ) : null}
+          </>
+        ) : (
+          "Batches in the stall, most money at risk first."
+        )}
       </p>
     </header>
   );
 }
 
 /* ──────────────────────────────────────────────────────────────────────────
- * One batch, as a card
+ * One batch, as a row in the grouped list
  * ────────────────────────────────────────────────────────────────────────── */
 
-function BatchCard({ batch, onRemove }: { batch: ConfirmedBatch; onRemove: (batch: Batch) => void }) {
+function BatchRow({ batch }: { batch: ConfirmedBatch }) {
   const money = useMoney();
   const waiting = batch.loss_if_wait_1d_rwf ?? 0;
-  const urgent = waiting >= URGENT_LOSS_RWF;
-  const price = batchPrice(batch, money);
+  const urgent = waiting >= 1000;
 
   return (
-    <li className="card relative overflow-hidden p-3">
-      <div className="flex items-start gap-3">
-        <Link
-          to={`/batch/${batch.batch_id}`}
-          aria-label={`Open the decision for ${kg(batch.qty_kg)} of tomatoes`}
-          className="flex min-w-0 flex-1 items-start gap-3 rounded-[12px] transition-colors hover:bg-sunk/40"
-        >
-          {batch.has_photo ? (
-            <BatchPhoto
-              batchId={batch.batch_id}
-              alt={`The batch of ${kg(batch.qty_kg)}`}
-              size="card"
-            />
-          ) : (
-            <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-[12px] bg-brand-tint text-brand sm:h-[4.5rem] sm:w-[4.5rem]">
-              <Icon name="leaf" size={24} />
+    <li>
+      <Link
+        to={`/batch/${batch.batch_id}`}
+        aria-label={`Open the decision for ${kg(batch.qty_kg)} of tomatoes`}
+        className="flex items-center gap-3.5 px-3.5 py-3.5 transition-colors hover:bg-sunk/50 active:bg-sunk"
+      >
+        {batch.has_photo ? (
+          <BatchPhoto
+            batchId={batch.batch_id}
+            alt={`The batch of ${kg(batch.qty_kg)}`}
+            size="card"
+          />
+        ) : (
+          <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-[12px] bg-brand-tint text-brand">
+            <Icon name="leaf" size={24} strokeWidth={1.8} />
+          </span>
+        )}
+
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="figure text-[1.0625rem] text-ink">{kg(batch.qty_kg)}</span>
+            <ConditionStamp stage={batch.confirmed_stage} size="sm" short />
+            {batch.is_demo ? <Tag>Sample</Tag> : null}
+          </div>
+
+          <p className="mt-1 truncate text-[1rem] font-semibold text-ink">
+            {batch.best_move?.label ?? "No move yet"}
+          </p>
+
+          <div className="mt-0.5 flex items-baseline justify-between gap-2">
+            <span className="flex items-baseline gap-1">
+              <Figure size="sm" tone="brand">
+                {money(batch.best_move?.net_value)}
+              </Figure>
+              <span className="text-[0.6875rem] text-ink-3">expected</span>
             </span>
-          )}
-
-          <div className="min-w-0 flex-1">
-            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="figure text-[1.125rem] text-ink">{kg(batch.qty_kg)}</span>
-              <ConditionStamp stage={batch.confirmed_stage} size="sm" />
-              {batch.is_demo ? <Tag tone="caution">Sample</Tag> : null}
-            </div>
-
-            <p
-              title={conditionNote(batch).note}
-              className="mt-1 line-clamp-2 text-[0.75rem] leading-snug text-ink-3"
-            >
-              {conditionNote(batch).note}
-            </p>
-
-            <p className="mt-1.5 flex flex-wrap items-baseline gap-x-1.5 text-[0.8125rem]">
-              <span className="text-ink-3">Best move</span>
-              <span className="font-semibold text-ink">{batch.best_move?.label ?? "—"}</span>
-              <span className="text-ink-3">·</span>
-              <span className="tabular text-ink-2">{price}</span>
-              <Unit>/kg</Unit>
-              {batch.sale_price_source === "example" ? (
-                <span className="text-[0.6875rem] font-semibold text-amber-ink">example</span>
-              ) : null}
-            </p>
-
-            <p className={`mt-1 flex items-center gap-1 text-[0.75rem] ${urgent ? "font-semibold text-brick-ink" : "text-ink-3"}`}>
-              {urgent ? <Icon name="clock" size={12} /> : null}
-              {waiting > 0 ? `Loses ${money(waiting)} a day it waits` : "Waiting costs nothing on this one"}
-            </p>
+            {urgent ? (
+              <span className="shrink-0 text-[0.6875rem] font-semibold text-amber-ink">
+                −{money(waiting)}/day
+              </span>
+            ) : null}
           </div>
+        </div>
 
-          <div className="flex shrink-0 flex-col items-end gap-1">
-            <Figure size="md" tone="brand">
-              {money(batch.best_move?.net_value)}
-            </Figure>
-            <span className="text-[0.6875rem] text-ink-3">if handled</span>
-          </div>
-        </Link>
-
-        <button
-          type="button"
-          onClick={() => onRemove(batch)}
-          aria-label={`Remove the batch of ${kg(batch.qty_kg)}`}
-          className="absolute bottom-2 right-2 flex h-11 w-11 items-center justify-center rounded-full text-ink-3 transition-colors hover:bg-brick-tint hover:text-brick-ink"
-        >
-          <Icon name="trash" size={15} />
-        </button>
-      </div>
+        <Icon name="chevron-right" size={17} strokeWidth={2} className="shrink-0 text-rule-strong" />
+      </Link>
     </li>
   );
 }
@@ -484,7 +349,7 @@ function BulkSummary({ outcomes, onDismiss }: { outcomes: BulkOutcome[]; onDismi
     <div role="status" className="card p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-start gap-2.5">
-          <Icon name="check" size={17} className="mt-[2px] text-brand" />
+          <Icon name="check" size={17} strokeWidth={2.2} className="mt-[2px] text-brand" />
           <p className="text-[0.9375rem] font-semibold text-ink">
             {done.length === 0
               ? "No batches were recorded."
@@ -497,14 +362,14 @@ function BulkSummary({ outcomes, onDismiss }: { outcomes: BulkOutcome[]; onDismi
           aria-label="Dismiss this summary"
           className="shrink-0 rounded-full p-1.5 text-ink-3 transition-colors hover:bg-sunk hover:text-ink"
         >
-          <Icon name="close" size={15} />
+          <Icon name="close" size={15} strokeWidth={2} />
         </button>
       </div>
 
       {failed.length > 0 ? (
-        <div role="alert" className="mt-3 rounded-[12px] border border-brick/30 bg-brick-tint/60 px-3 py-2.5">
+        <div role="alert" className="mt-3 rounded-[12px] bg-brick-tint/60 px-3 py-2.5">
           <p className="flex items-center gap-1.5 text-[0.8125rem] font-semibold text-brick-ink">
-            <Icon name="alert" size={14} />
+            <Icon name="alert" size={14} strokeWidth={2} />
             {failed.length} {failed.length === 1 ? "batch was" : "batches were"} not recorded:
           </p>
           <ul className="mt-1.5 flex flex-col gap-1">

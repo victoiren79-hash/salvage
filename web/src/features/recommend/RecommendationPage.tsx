@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router";
-import { ApiError, apiGet, apiPatch, apiPost } from "../../api/client";
+import { ApiError, apiDelete, apiGet, apiPatch, apiPost } from "../../api/client";
 import type { Act, Batch, Recommendation, Stage, Strategy } from "../../api/types";
 import { BatchPhoto } from "../../components/BatchPhoto";
 import { ConditionNote } from "../../components/ConditionNote";
@@ -78,9 +78,9 @@ function nextStep(
     case "discount_30":
       return `Mark this batch down 30% and sell it today, at ${withDiscount(30)}.`;
     case "processor":
-      return "Take this batch to the processor, who pays their price per kg after inspecting it at pickup.";
+      return "Take this batch to the processor. They inspect it at pickup and pay their price per kg.";
     case "feed":
-      return "Take this batch to the animal-feed buyer, who pays a flat price per kg.";
+      return "Take this batch to the animal-feed buyer. They pay a flat price per kg.";
     case "compost":
       return "Compost this batch. It is not suitable for food or feed, and composting avoids the disposal fee.";
   }
@@ -92,6 +92,9 @@ export function RecommendationPage() {
   const [processorPrice, setProcessorPrice] = useState<number | null>(null);
   const [boost, setBoost] = useState(1);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [removeError, setRemoveError] = useState<string | null>(null);
   const [pendingChoice, setPendingChoice] = useState<{ strategy: Strategy; label: string; value: number } | null>(
     null,
   );
@@ -181,17 +184,41 @@ export function RecommendationPage() {
     },
   });
 
+  const remove = useMutation({
+    mutationFn: async () => {
+      await apiDelete(`/batches/${batchId}`);
+    },
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["batches"] }),
+        queryClient.invalidateQueries({ queryKey: ["impact"] }),
+      ]);
+      navigate("/stock");
+    },
+    onError: (err) => {
+      if (err instanceof ApiError && err.code === "batch_removed") {
+        setRemoveError("This batch was already removed.");
+        return;
+      }
+      if (err instanceof ApiError && err.code === "batch_not_found") {
+        setRemoveError("This batch no longer exists. Reload the list.");
+        return;
+      }
+      setRemoveError("Couldn't remove this batch. Check your connection and try again.");
+    },
+  });
+
   const batchFailed = batchQuery.isError || (batchQuery.isSuccess && !batchQuery.data);
   const waiting = batchQuery.isPending || (!batchFailed && recQuery.isPending);
 
   if (waiting) {
     return (
-      <section className="flex flex-col gap-5" aria-busy="true">
+      <section className="mx-auto flex w-full max-w-[42rem] flex-col gap-5" aria-busy="true">
         <Link
           to="/stock"
-          className="inline-flex w-fit items-center gap-1.5 text-[0.875rem] font-semibold text-ink-2 hover:text-brand"
+          className="inline-flex min-h-11 w-fit items-center gap-1.5 text-[0.875rem] font-semibold text-ink-2 hover:text-brand"
         >
-          <Icon name="arrow-left" size={16} />
+          <Icon name="arrow-left" size={16} strokeWidth={2} />
           Stock
         </Link>
         <Loading label="Loading the decision">
@@ -224,12 +251,12 @@ export function RecommendationPage() {
             ? "Cannot reach the server. Check your connection, then try again."
             : "Couldn't load this batch's recommendation.";
     return (
-      <section className="flex flex-col gap-4">
+      <section className="mx-auto flex w-full max-w-[42rem] flex-col gap-4">
         <Link
           to="/stock"
           className="inline-flex min-h-11 w-fit items-center gap-1.5 text-[0.875rem] font-semibold text-ink-2 hover:text-brand"
         >
-          <Icon name="arrow-left" size={16} />
+          <Icon name="arrow-left" size={16} strokeWidth={2} />
           Stock
         </Link>
         <ErrorState
@@ -258,17 +285,17 @@ export function RecommendationPage() {
 
   if (done) {
     return (
-      <section className="mx-auto flex max-w-[34rem] flex-col items-start gap-5 py-6 md:py-12">
+      <section className="mx-auto flex w-full max-w-[34rem] flex-col items-start gap-5 py-8 md:py-16">
         <span
-          className="flex h-14 w-14 items-center justify-center rounded-full bg-brand-tint text-brand"
+          className="flex h-16 w-16 items-center justify-center rounded-full bg-brand-tint text-brand"
           aria-hidden="true"
         >
-          <Icon name="check" size={28} strokeWidth={2.4} />
+          <Icon name="check" size={30} strokeWidth={2.4} />
         </span>
 
-        <div className="flex flex-col gap-1.5">
-          <h1 className="text-[1.75rem] leading-tight text-ink">Marked as handled</h1>
-          <p className="max-w-[42ch] text-[0.9375rem] leading-relaxed text-ink-2">
+        <div className="flex flex-col gap-2">
+          <h1 className="text-[1.875rem] leading-tight font-semibold text-ink">Marked as handled</h1>
+          <p className="max-w-[42ch] text-[1rem] leading-relaxed text-ink-2">
             {done.label ?? done.strategy}. Expected to recover{" "}
             <Figure size="base" tone="brand">
               {money(done.net_value)}
@@ -288,44 +315,42 @@ export function RecommendationPage() {
           actually paid.
         </div>
 
-        <div className="flex w-full flex-col gap-2 border-t border-rule pt-4 sm:flex-row">
+        <div className="flex w-full flex-col gap-2 pt-1 sm:flex-row">
           <Link
             to="/stock"
-            className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full bg-brand px-5 text-[0.9375rem] font-semibold text-white transition-colors hover:bg-brand-bright"
+            className="inline-flex min-h-[3.25rem] flex-1 items-center justify-center gap-2 rounded-[14px] bg-brand px-5 text-[1rem] font-semibold text-white transition-colors hover:bg-brand-bright"
           >
             Back to Stock
           </Link>
-          <Button variant="secondary" size="lg" onClick={() => navigate("/impact")} className="flex-1">
-            See this session's impact
-          </Button>
+          <Link
+            to="/scan"
+            className="inline-flex min-h-[3.25rem] flex-1 items-center justify-center gap-2 rounded-[14px] bg-sunk px-5 text-[1rem] font-semibold text-ink transition-colors hover:bg-[#e5e7e0]"
+          >
+            Scan another
+          </Link>
         </div>
       </section>
     );
   }
 
   return (
-    <section aria-labelledby="rec-heading" className="mx-auto flex w-full max-w-[56rem] flex-col gap-4">
+    <section aria-labelledby="rec-heading" className="mx-auto flex w-full max-w-[42rem] flex-col gap-4">
       <div className="flex items-center justify-between gap-3">
         <Link
           to="/stock"
           className="inline-flex min-h-11 w-fit items-center gap-1.5 text-[0.875rem] font-semibold text-ink-2 transition-colors hover:text-brand"
         >
-          <Icon name="arrow-left" size={16} />
+          <Icon name="arrow-left" size={16} strokeWidth={2} />
           Stock
         </Link>
-        <TextAction
-          icon="sliders"
-          onClick={() => {
-            setCorrection({
-              qty: String(batch.qty_kg),
-              stage: (batch.confirmed_stage ?? "fresh") as Stage,
-              price: String(batch.effective_sale_price_rwf_per_kg ?? ""),
-            });
-            setCorrectError(null);
-          }}
+        <button
+          type="button"
+          onClick={() => setActionsOpen(true)}
+          aria-label="Batch actions"
+          className="inline-flex h-11 w-11 items-center justify-center rounded-full text-ink-2 transition-colors hover:bg-sunk hover:text-ink"
         >
-          Correct this batch
-        </TextAction>
+          <Icon name="more" size={20} strokeWidth={2} />
+        </button>
       </div>
 
       {/* ── the crate ─────────────────────────────────────────────────────── */}
@@ -337,80 +362,77 @@ export function RecommendationPage() {
             size="hero"
           />
         ) : null}
-        <div className="flex flex-col gap-2 p-4">
-          <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-            <h1 id="rec-heading" className="text-[1.5rem] leading-tight text-ink sm:text-[1.75rem]">
-              {kg(batch.qty_kg)} of tomatoes
-            </h1>
+        <div className="flex flex-col gap-2.5 p-5">
+          <div className="flex flex-wrap items-center gap-2">
             {batch.confirmed_stage ? <ConditionStamp stage={batch.confirmed_stage} /> : null}
             {batch.mold_flag ? <Tag tone="caution">Mold</Tag> : null}
           </div>
+          <h1 id="rec-heading" className="text-[1.75rem] leading-[1.1] font-semibold text-ink sm:text-[2rem]">
+            {kg(batch.qty_kg)} of tomatoes
+          </h1>
           <ConditionNote batch={batch} />
-          <dl className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-[0.8125rem]">
-            <div className="flex items-baseline gap-1.5">
-              <dt className="text-ink-3">Price</dt>
-              <dd className="font-semibold text-ink">
+          <div className="mt-0.5 flex flex-wrap gap-x-4 gap-y-1 text-[0.8125rem]">
+            <span className="flex items-baseline gap-1.5">
+              <span className="text-ink-3">Price</span>
+              <span className="font-semibold text-ink">
                 {rec.sale_price ? `${money(rec.sale_price.per_kg)}/kg` : "—"}
                 {rec.sale_price?.source === "example" ? (
                   <span className="ml-1 text-[0.6875rem] font-medium text-amber-ink">example</span>
                 ) : rec.sale_price?.source === "vendor_default" ? (
                   <span className="ml-1 text-[0.6875rem] font-medium text-ink-3">saved</span>
                 ) : null}
-              </dd>
-            </div>
-            <div className="flex items-baseline gap-1.5">
-              <dt className="text-ink-3">Days in stock</dt>
-              <dd className="font-semibold text-ink">{batch.days_since_scan}</dd>
-            </div>
-          </dl>
+              </span>
+            </span>
+            <span className="flex items-baseline gap-1.5">
+              <span className="text-ink-3">Days in stock</span>
+              <span className="font-semibold text-ink">{batch.days_since_scan}</span>
+            </span>
+          </div>
         </div>
       </header>
 
       {/* ── the decision ──────────────────────────────────────────────────── */}
-      <section className="card border-l-4 border-l-brand p-4 sm:p-5">
-        <p className="eyebrow flex items-center gap-1.5 text-brand">
-          <Icon name={STRATEGY_GLYPH[rec.top.strategy]} size={13} />
-          Your best option
+      <section className="card p-5">
+        <p className="flex items-center gap-1.5 text-[0.75rem] font-semibold text-brand">
+          <Icon name={STRATEGY_GLYPH[rec.top.strategy]} size={14} strokeWidth={2} />
+          Best move
         </p>
 
-        <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <p className="text-[1.375rem] leading-tight font-bold text-ink sm:text-[1.5rem]">{rec.top.label}</p>
-          <Figure size="xl" tone="brand">
+        <h2 className="mt-2 text-[1.625rem] leading-[1.12] font-semibold text-ink sm:text-[1.875rem]">
+          {rec.top.label}
+        </h2>
+        <div className="mt-2 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+          <Figure size="xl" tone="ink">
             {money(rec.top.net_value)}
           </Figure>
+          <span className="text-[0.8125rem] text-ink-3">{valueLabel(rec.top.strategy).toLowerCase()}</span>
         </div>
-        <p className="mt-0.5 text-[0.8125rem] text-ink-3">
-          {valueLabel(rec.top.strategy)} for {kg(batch.qty_kg)}
-        </p>
 
         {severeOnly ? (
-          <div className="mt-3 flex items-start gap-2.5 rounded-[12px] border border-brick/35 bg-brick-tint/70 px-3.5 py-3">
-            <Icon name="alert" size={17} className="mt-[1px] shrink-0 text-brick-ink" />
+          <div className="mt-4 flex items-start gap-2.5 rounded-[12px] bg-brick-tint/70 px-3.5 py-3">
+            <Icon name="alert" size={17} strokeWidth={2} className="mt-[1px] shrink-0 text-brick-ink" />
             <p className="text-[0.875rem] font-semibold text-ink">Not suitable for food or feed.</p>
           </div>
         ) : null}
 
-        <p className="mt-3 text-[0.9375rem] leading-relaxed text-ink-2">
-          {localizeRwf(withoutDuplicatedSafety(rec.explanation, severeOnly), money)}
+        <p className="mt-4 text-[0.9375rem] leading-relaxed text-ink-2">
+          {localizeRwf(nextStep(rec.top.strategy, rec.sale_price?.per_kg, money), money)}
         </p>
 
         {adjusted ? (
           <p className="mt-2 text-[0.75rem] leading-snug text-amber-ink">
-            At your changed assumptions, further down.
+            Recomputed at your changed assumptions, below.
           </p>
         ) : null}
 
         {actError ? (
-          <div
-            role="alert"
-            className="mt-3 flex items-start gap-2.5 rounded-[12px] border border-brick/40 bg-brick-tint px-3.5 py-3"
-          >
-            <Icon name="alert" size={16} className="mt-[1px] shrink-0 text-brick-ink" />
+          <div role="alert" className="mt-4 flex items-start gap-2.5 rounded-[12px] bg-brick-tint px-3.5 py-3">
+            <Icon name="alert" size={16} strokeWidth={2} className="mt-[1px] shrink-0 text-brick-ink" />
             <p className="text-[0.8125rem] leading-relaxed font-medium text-brick-ink">{actError}</p>
           </div>
         ) : null}
 
-        <div className="mt-4 flex flex-col gap-2">
+        <div className="mt-5 flex flex-col gap-2">
           <Button
             variant="primary"
             size="lg"
@@ -424,13 +446,9 @@ export function RecommendationPage() {
             Do this
           </Button>
           <p className="text-center text-[0.75rem] leading-relaxed text-ink-3">
-            Records the action and its expected value. Not a sale.
+            Records the action. Not a sale.
           </p>
         </div>
-
-        <p className="mt-3 border-t border-rule pt-3 text-[0.8125rem] leading-relaxed text-ink-2">
-          {nextStep(rec.top.strategy, rec.sale_price?.per_kg, money)}
-        </p>
       </section>
 
       <WaitingCost
@@ -446,10 +464,16 @@ export function RecommendationPage() {
       />
 
       {others.length > 0 ? (
-        <section aria-labelledby="others-heading" className="card p-4">
-          <h2 id="others-heading" className="text-[1rem] font-bold text-ink">
-            Other options
-          </h2>
+        <details className="group card p-5">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3">
+            <span className="text-[1rem] font-semibold text-ink">Other ways to sell</span>
+            <Icon
+              name="chevron-down"
+              size={17}
+              strokeWidth={2}
+              className="shrink-0 text-ink-3 transition-transform group-open:rotate-180"
+            />
+          </summary>
           <ul className="mt-2 divide-y divide-rule">
             {others.map((option) => (
               <OptionRow
@@ -471,24 +495,29 @@ export function RecommendationPage() {
               />
             ))}
           </ul>
-        </section>
+        </details>
       ) : null}
 
-      <details className="group card p-4">
-        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-[0.875rem] font-semibold text-ink-2">
-          <span className="min-w-0">How this was worked out</span>
+      <details className="group card p-5">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3">
+          <span className="text-[1rem] font-semibold text-ink">How this was worked out</span>
           <Icon
             name="chevron-down"
-            size={16}
+            size={17}
+            strokeWidth={2}
             className="shrink-0 text-ink-3 transition-transform group-open:rotate-180"
           />
         </summary>
 
-        <div className="flex flex-col gap-4 pt-3">
+        <div className="flex flex-col gap-5 pt-4">
+          <p className="text-[0.9375rem] leading-relaxed text-ink-2">
+            {localizeRwf(withoutDuplicatedSafety(rec.explanation, severeOnly), money)}
+          </p>
+
           {rec.breakeven ? (
-            <div className="rounded-[12px] bg-brand-tint/70 px-3.5 py-3 text-[0.8125rem] leading-relaxed text-ink-2">
-              <span className="mr-1.5 font-sans text-[0.6875rem] font-bold tracking-[0.05em] uppercase text-ink-3">
-                The point where it flips
+            <div className="rounded-[12px] bg-brand-tint/60 px-3.5 py-3 text-[0.8125rem] leading-relaxed text-ink-2">
+              <span className="mr-1.5 text-[0.6875rem] font-semibold tracking-[0.04em] uppercase text-ink-3">
+                Where it flips
               </span>
               {localizeRwf(rec.breakeven.sentence, money)}
             </div>
@@ -497,7 +526,7 @@ export function RecommendationPage() {
           {!severeOnly ? (
             <section aria-labelledby="whatif-heading" className="flex flex-col gap-4">
               <div className="flex items-baseline justify-between gap-3">
-                <h2 id="whatif-heading" className="text-[0.9375rem] font-bold text-ink">
+                <h2 id="whatif-heading" className="text-[0.9375rem] font-semibold text-ink">
                   What if the numbers change?
                 </h2>
                 {adjusted ? (
@@ -507,7 +536,7 @@ export function RecommendationPage() {
                       setProcessorPrice(null);
                       setBoost(1);
                     }}
-                    className="text-[0.75rem] font-semibold text-brand underline decoration-brand/30 underline-offset-4"
+                    className="text-[0.75rem] font-semibold text-brand underline decoration-brand/25 underline-offset-4"
                   >
                     Reset
                   </button>
@@ -517,7 +546,7 @@ export function RecommendationPage() {
               <label className="flex flex-col gap-2">
                 <span className="flex items-baseline justify-between gap-2">
                   <span className="text-[0.8125rem] text-ink-2">Processor price per kg</span>
-                  <span className="tabular text-[0.875rem] font-bold text-ink">
+                  <span className="tabular text-[0.875rem] font-semibold text-ink">
                     {money(processorPrice ?? currentProcessorPrice)}/kg
                   </span>
                 </span>
@@ -540,7 +569,7 @@ export function RecommendationPage() {
               <label className="flex flex-col gap-2">
                 <span className="flex items-baseline justify-between gap-2">
                   <span className="text-[0.8125rem] text-ink-2">How easily discounts sell</span>
-                  <span className="tabular text-[0.875rem] font-bold text-ink">{boost.toFixed(2)}×</span>
+                  <span className="tabular text-[0.875rem] font-semibold text-ink">{boost.toFixed(2)}×</span>
                 </span>
                 <input
                   type="range"
@@ -575,6 +604,117 @@ export function RecommendationPage() {
           </div>
         </div>
       </details>
+
+      {/* ── batch actions ──────────────────────────────────────────────────── */}
+      <Dialog
+        open={actionsOpen}
+        onClose={() => setActionsOpen(false)}
+        title="Batch actions"
+        ariaLabel="Batch actions"
+      >
+        <div className="flex flex-col divide-y divide-rule pb-2">
+          <button
+            type="button"
+            onClick={() => {
+              setActionsOpen(false);
+              setCorrection({
+                qty: String(batch.qty_kg),
+                stage: (batch.confirmed_stage ?? "fresh") as Stage,
+                price: String(batch.effective_sale_price_rwf_per_kg ?? ""),
+              });
+              setCorrectError(null);
+            }}
+            className="flex items-center gap-3 py-3.5 text-left"
+          >
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-sunk text-ink-2">
+              <Icon name="sliders" size={18} strokeWidth={2} />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-[0.9375rem] font-semibold text-ink">Correct this batch</span>
+              <span className="block text-[0.75rem] text-ink-3">Change its weight, price or condition</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActionsOpen(false);
+              setRemoveError(null);
+              setRemoving(true);
+            }}
+            className="flex items-center gap-3 py-3.5 text-left"
+          >
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brick-tint text-brick-ink">
+              <Icon name="trash" size={18} strokeWidth={2} />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-[0.9375rem] font-semibold text-brick-ink">Remove this batch</span>
+              <span className="block text-[0.75rem] text-ink-3">Its history stays on record</span>
+            </span>
+          </button>
+        </div>
+      </Dialog>
+
+      {/* ── remove confirmation ────────────────────────────────────────────── */}
+      <Dialog
+        open={removing}
+        onClose={() => {
+          setRemoving(false);
+          setRemoveError(null);
+        }}
+        title="Remove this batch?"
+        ariaLabel="Remove batch"
+        dismissible={!remove.isPending}
+        description={
+          <>
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <Figure size="sm" tone="ink">
+                {kg(batch.qty_kg)}
+              </Figure>
+              <span className="text-ink-3">of tomatoes,</span>
+              {batch.confirmed_stage ? (
+                <ConditionStamp stage={batch.confirmed_stage} size="sm" />
+              ) : (
+                <span>unknown condition</span>
+              )}
+            </span>
+            {batch.is_demo ? (
+              <span className="mt-1.5 block">This is starter stock, not a batch you added.</span>
+            ) : null}
+          </>
+        }
+        footer={
+          <div className="flex flex-col gap-2 pb-1">
+            {removeError ? (
+              <p role="alert" className="text-[0.8125rem] font-medium text-brick-ink">
+                {removeError}
+              </p>
+            ) : null}
+            <div className="flex gap-2">
+              <Button
+                variant="secondary"
+                size="lg"
+                full
+                disabled={remove.isPending}
+                onClick={() => {
+                  setRemoving(false);
+                  setRemoveError(null);
+                }}
+              >
+                Keep it
+              </Button>
+              <Button variant="danger" size="lg" full loading={remove.isPending} onClick={() => remove.mutate()}>
+                {remove.isPending ? "Removing…" : "Remove batch"}
+              </Button>
+            </div>
+          </div>
+        }
+      >
+        <p className="text-[0.8125rem] leading-relaxed text-ink-2">
+          {batch.handled
+            ? "Its recorded action leaves the session total. The history of both stays on record."
+            : "It stops being listed and stops counting in money at risk. Its history stays on record."}
+        </p>
+      </Dialog>
 
       {/* ── assumptions sheet ──────────────────────────────────────────────── */}
       <Dialog
@@ -664,7 +804,7 @@ export function RecommendationPage() {
                 value={correction.qty}
                 onChange={(event) => setCorrection({ ...correction, qty: event.target.value })}
                 aria-label="Corrected weight in kilograms"
-                className="figure pr-9 text-[1.125rem]"
+                className="figure pr-9"
               />
             </Field>
 
@@ -689,12 +829,12 @@ export function RecommendationPage() {
                 value={correction.price}
                 onChange={(event) => setCorrection({ ...correction, price: event.target.value })}
                 aria-label="Corrected selling price per kilogram"
-                className="figure pr-11 text-[1.0625rem]"
+                className="figure pr-11"
               />
             </Field>
 
             <div role="group" aria-labelledby="correct-stage" className="flex flex-col gap-2">
-              <span id="correct-stage" className="text-[0.8125rem] font-semibold text-ink-2">
+              <span id="correct-stage" className="text-[0.8125rem] font-medium text-ink-2">
                 Condition
               </span>
               <div className="flex flex-wrap gap-1.5">

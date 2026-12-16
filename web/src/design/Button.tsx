@@ -1,22 +1,17 @@
 /**
  * Buttons.
  *
- * Three levels, and the weight difference between them is deliberate: a screen
- * gets at most one `primary`. Everything else is `secondary` (a ruled box) or
- * `quiet` (text with a rule under it on hover). `danger` is never used for
- * anything reversible.
- *
- * Loading is a property of the button, not of its label: the label stays, the
- * button reports `aria-busy`, and a hairline progress rule runs under it. A
- * button whose text becomes "…" loses its accessible name at exactly the moment
- * a screen reader user most needs it.
+ * One filled primary per screen. Everything else is a calm tinted rectangle or a
+ * text action, the way a native app separates the one thing to do from the things
+ * you may do. Loading is a property of the button, never its label: the text
+ * stays, `aria-busy` is set, and a hairline sweeps beneath it.
  */
 
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { Icon, type IconName } from "./Icon";
 
 export type ButtonVariant = "primary" | "secondary" | "quiet" | "danger";
-export type ButtonSize = "md" | "lg";
+export type ButtonSize = "sm" | "md" | "lg";
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: ButtonVariant;
@@ -30,26 +25,20 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 
 const BASE =
   "relative inline-flex select-none items-center justify-center gap-2 whitespace-nowrap " +
-  "font-sans font-semibold transition-[background-color,border-color,color,opacity] duration-150 " +
-  "disabled:cursor-not-allowed disabled:opacity-45";
+  "font-sans font-semibold transition-[background-color,border-color,color,transform] duration-150 " +
+  "active:scale-[0.985] disabled:pointer-events-none disabled:opacity-40";
 
 const VARIANTS: Record<ButtonVariant, string> = {
-  primary:
-    "bg-brand text-on-brand border border-brand hover:bg-brand-bright hover:border-brand-bright " +
-    "active:bg-brand shadow-[0_6px_18px_-10px_rgba(15,107,60,0.8)]",
-  secondary:
-    "bg-surface text-ink border border-rule-strong hover:border-ink hover:bg-sunk " +
-    "active:bg-sunk",
-  quiet:
-    "bg-transparent text-ink-2 border border-transparent hover:text-ink hover:bg-sunk/70 " +
-    "active:bg-sunk",
-  danger:
-    "bg-brick text-white border border-brick hover:bg-brick-ink hover:border-brick-ink",
+  primary: "bg-brand text-on-brand hover:bg-brand-bright active:bg-brand-deep",
+  secondary: "bg-sunk text-ink hover:bg-[#e5e7e0] active:bg-[#dfe2da]",
+  quiet: "bg-transparent text-ink-2 hover:bg-sunk/80 hover:text-ink active:bg-sunk",
+  danger: "bg-brick-tint text-brick-ink hover:bg-[#fbdcd8] active:bg-[#f7cdc8]",
 };
 
 const SIZES: Record<ButtonSize, string> = {
-  md: "min-h-11 px-4 text-[0.875rem] rounded-full",
-  lg: "min-h-12 px-5 text-[0.9375rem] rounded-full",
+  sm: "min-h-11 px-4 text-[0.875rem] rounded-[12px]",
+  md: "min-h-11 px-4 text-[0.9375rem] rounded-[14px]",
+  lg: "min-h-[3.25rem] px-5 text-[1rem] rounded-[14px]",
 };
 
 export function Button({
@@ -72,9 +61,9 @@ export function Button({
       className={`${BASE} ${VARIANTS[variant]} ${SIZES[size]} ${full ? "w-full" : ""} ${className}`}
       {...rest}
     >
-      {icon ? <Icon name={icon} size={size === "lg" ? 19 : 17} /> : null}
+      {icon ? <Icon name={icon} size={size === "lg" ? 19 : 17} strokeWidth={2} /> : null}
       <span>{children}</span>
-      {iconAfter ? <Icon name={iconAfter} size={size === "lg" ? 19 : 17} /> : null}
+      {iconAfter ? <Icon name={iconAfter} size={size === "lg" ? 19 : 17} strokeWidth={2} /> : null}
       {loading ? (
         <span
           aria-hidden="true"
@@ -88,8 +77,8 @@ export function Button({
 }
 
 /**
- * A text link styled as an action. Used for "Back", "Correct this batch" and the
- * other navigational asides that should not compete with a real button.
+ * A text action for the asides: Back, Correct, Remove. It keeps the 44px target
+ * without drawing a box around something that should not compete.
  */
 export function TextAction({
   icon,
@@ -101,14 +90,13 @@ export function TextAction({
     <button
       type="button"
       className={
-        "inline-flex min-h-11 items-center gap-1.5 text-[0.8125rem] font-medium text-ink-2 " +
-        "underline decoration-rule-strong decoration-1 underline-offset-[5px] " +
-        "transition-colors hover:text-brand hover:decoration-brand-bright " +
+        "inline-flex min-h-11 items-center gap-1.5 rounded-[10px] px-1 text-[0.875rem] font-semibold text-ink-2 " +
+        "transition-colors hover:text-brand active:text-brand-deep " +
         className
       }
       {...rest}
     >
-      {icon ? <Icon name={icon} size={16} /> : null}
+      {icon ? <Icon name={icon} size={16} strokeWidth={2} /> : null}
       {children}
     </button>
   );

@@ -36,9 +36,9 @@ export function conditionNote(batch: Condition): { note: string; unsure: boolean
 export function ConditionNote({ batch }: { batch: Condition }) {
   const { note, unsure } = conditionNote(batch);
   return (
-    <p className="text-xs text-ink-muted">
+    <p className="text-[0.75rem] leading-relaxed text-ink-3">
       {note}
-      {unsure ? <span className="font-semibold text-amber-deep"> The photo check was unsure.</span> : null}
+      {unsure ? <span className="font-semibold text-amber-ink"> The photo check was unsure.</span> : null}
     </p>
   );
 }

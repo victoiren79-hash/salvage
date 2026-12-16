@@ -8,9 +8,9 @@ import { CurrencyProvider } from "../../lib/currency";
 import { StockPage } from "./StockPage";
 
 /**
- * Stock lists only batches whose condition the vendor confirmed, and says for each
- * one where that condition came from. Records that were never confirmed are shown
- * apart, with no recommendation and outside every total.
+ * Stock is one grouped list sorted by money at risk: photograph, weight and
+ * condition, the best move, and what it is worth. Records that were never
+ * confirmed are shown apart, with no recommendation and outside every total.
  *
  * The batches below are stand-ins with the API's shape, not vendor data.
  */
@@ -29,7 +29,6 @@ const base = {
   has_photo: false,
 } as const;
 
-/** The photo check said fresh, and the vendor confirmed it. */
 const agreed: ConfirmedBatch = {
   ...base,
   batch_id: "b_001",
@@ -44,7 +43,6 @@ const agreed: ConfirmedBatch = {
   loss_if_wait_1d_rwf: 2781.61,
 };
 
-/** The photo check said fresh at 61%. The vendor looked and confirmed it spoiled. */
 const overruled: ConfirmedBatch = {
   ...base,
   batch_id: "b_002",
@@ -59,7 +57,6 @@ const overruled: ConfirmedBatch = {
   loss_if_wait_1d_rwf: 0,
 };
 
-/** No photo check at all: the vendor's own entry. */
 const byHand: ConfirmedBatch = {
   ...base,
   batch_id: "b_003",
@@ -74,7 +71,6 @@ const byHand: ConfirmedBatch = {
   loss_if_wait_1d_rwf: 2401.02,
 };
 
-/** A record written before confirmation existed: an estimate, and no confirmation. */
 const never: Batch = {
   ...base,
   batch_id: "b_900",
@@ -102,7 +98,6 @@ function stock(partial: Partial<BatchList> = {}): BatchList {
   };
 }
 
-/** The currency settings the shell normally provides. RWF by default. */
 const RWF_SETTINGS: CurrencySettings = {
   currency: "RWF",
   unit_of_record: "RWF",
@@ -145,30 +140,38 @@ afterEach(() => {
   fetchMock.mockReset();
 });
 
-describe("Stock: where each condition came from", () => {
-  it("says for every batch what was confirmed, and whether a photo check or the vendor set it", async () => {
+describe("Stock: the decision list", () => {
+  it("shows each batch as a move, a value and a cost of waiting", async () => {
     serve(stock({ batches: [agreed, byHand, overruled] }));
     renderStock();
 
     const open = await screen.findByRole("list", { name: "Open batches" });
     expect(within(open).getAllByRole("listitem")).toHaveLength(3);
-    expect(within(open).getByText("The photo check said Fresh (92% sure). You confirmed it.")).toBeVisible();
-    expect(
-      within(open).getByText(
-        "The photo check said Fresh (61% sure). You confirmed Severely deteriorated instead. Your choice is used.",
-      ),
-    ).toBeVisible();
-    expect(within(open).getByText("Condition entered by hand. No photo check was used.")).toBeVisible();
-    // The condition shown is the vendor's, including where it differs from the estimate.
-    expect(within(open).getByText("Severely deteriorated")).toBeVisible();
-    expect(within(open).getAllByText("Fresh")).toHaveLength(1);
+    expect(within(open).getByText("Sell at full price")).toBeVisible();
+    expect(within(open).getByText("Discount 20% and sell")).toBeVisible();
+    expect(within(open).getByText("Compost")).toBeVisible();
+    expect(within(open).getByText("16 454 RWF")).toBeVisible();
+    expect(within(open).getByText("−2 782 RWF/day")).toBeVisible();
   });
 
-  it("shows nothing about a photo check when there was none", async () => {
-    serve(stock({ batches: [byHand] }));
+  it("summarises the stall in one line", async () => {
+    serve(stock({ batches: [agreed, byHand], money_at_risk_tomorrow_rwf: 5182.63, urgent_count: 2 }));
     renderStock();
+
+    expect(await screen.findByText(/2 open batches/)).toBeVisible();
+    expect(screen.getByText("5 183 RWF")).toBeVisible();
+    expect(screen.getByText("at risk tomorrow", { exact: false })).toBeVisible();
+    expect(screen.getByRole("button", { name: /Handle 2 urgent/ })).toBeVisible();
+  });
+
+  it("marks starter batches so they are distinguishable from the vendor's own", async () => {
+    const own = { ...byHand, batch_id: "b_004", is_demo: false };
+    serve(stock({ batches: [{ ...agreed, is_demo: true }, own] }));
+    renderStock();
+
     const open = await screen.findByRole("list", { name: "Open batches" });
-    expect(within(open).queryByText(/% sure/)).toBeNull();
+    expect(within(open).getByText("Sample")).toBeVisible();
+    expect(within(open).getAllByText("Sample")).toHaveLength(1);
   });
 });
 
@@ -192,17 +195,17 @@ describe("Stock: records that were never confirmed", () => {
     const notice = screen.getByRole("region", { name: "1 batch has no confirmed condition" });
     expect(notice.textContent).toContain("The photo check said Fresh (62% sure). The condition was never confirmed");
     expect(notice.textContent).toContain("They get no recommendation and are not counted in the money at risk.");
-    expect(screen.getByText(/Across 2 open batches/)).toBeVisible();
+    expect(screen.getByText(/2 open batches/)).toBeVisible();
     expect(screen.getByText("5 183 RWF")).toBeVisible(); // the two confirmed batches only
   });
 
-  it("never acts on them, even from 'act on all urgent'", async () => {
+  it("never acts on them, even from the urgent action", async () => {
     const user = userEvent.setup();
     const acted = serve(
       stock({ batches: [agreed, byHand], unconfirmed: [never], urgent_count: 2, urgent_value_rwf: 20275.02 }),
     );
     renderStock();
-    await user.click(await screen.findByRole("button", { name: /Act on all 2 urgent/ }));
+    await user.click(await screen.findByRole("button", { name: /Handle 2 urgent/ }));
 
     await waitFor(() => expect(acted).toHaveLength(2));
     expect(acted).toEqual(["http://localhost:8000/batches/b_001/act", "http://localhost:8000/batches/b_003/act"]);
@@ -214,7 +217,7 @@ describe("Stock: records that were never confirmed", () => {
 
     expect(await screen.findByRole("region", { name: "1 batch has no confirmed condition" })).toBeVisible();
     expect(screen.queryByText("No batches yet")).toBeNull();
-    expect(screen.getByText("0 RWF")).toBeVisible();
+    expect(screen.queryByText(/at risk tomorrow/)).toBeNull();
   });
 });
 
@@ -227,7 +230,6 @@ describe("Stock: records that were never confirmed", () => {
  * that retrying would double-record the first. These tests pin the replacement.
  */
 describe("Stock: what the bulk action actually did", () => {
-  /** One batch succeeds, the other is already handled. */
   function servePartial() {
     const acted: { url: string; body: unknown }[] = [];
     fetchMock.mockImplementation(async (input, init) => {
@@ -267,7 +269,7 @@ describe("Stock: what the bulk action actually did", () => {
     servePartial();
     renderStock();
 
-    await user.click(await screen.findByRole("button", { name: /Act on all 2 urgent/ }));
+    await user.click(await screen.findByRole("button", { name: /Handle 2 urgent/ }));
 
     const summary = await screen.findByRole("status");
     expect(within(summary).getByText(/Marked 1 batch as handled, 17 100 RWF expected\./)).toBeVisible();
@@ -282,7 +284,7 @@ describe("Stock: what the bulk action actually did", () => {
     const acted = serve(stock({ batches: [agreed, byHand], urgent_count: 2, urgent_value_rwf: 20275.02 }));
     renderStock();
 
-    await user.click(await screen.findByRole("button", { name: /Act on all 2 urgent/ }));
+    await user.click(await screen.findByRole("button", { name: /Handle 2 urgent/ }));
     await waitFor(() => expect(acted).toHaveLength(2));
     expect((await screen.findByRole("status")).textContent).toMatch(/Marked 2 batches as handled/);
   });
@@ -292,171 +294,32 @@ describe("Stock: what the bulk action actually did", () => {
     const acted = servePartial();
     renderStock();
 
-    await user.click(await screen.findByRole("button", { name: /Act on all 2 urgent/ }));
+    await user.click(await screen.findByRole("button", { name: /Handle 2 urgent/ }));
     await waitFor(() => expect(acted).toHaveLength(2));
     const bodies = acted.map((call) => call.body as Record<string, unknown>);
-    // b_001's best move in this fixture is the processor, shown at 16,454.41.
     expect(bodies[0].expected_net_value).toBe(16454.41);
   });
 });
 
-/**
- * Correcting and removing stock.
- *
- * The audit found no way to correct a mis-scanned weight, fix a confirmed
- * condition, or remove an accidental entry: a mis-tap was permanent for the
- * session. These tests pin the offered repairs and the fact that they ask first.
- */
-describe("Stock: correcting and removing", () => {
-  it("marks sample inventory so it is distinguishable from the vendor's own", async () => {
-    const own = { ...byHand, batch_id: "b_004", is_demo: false };
-    serve(stock({ batches: [{ ...agreed, is_demo: true }, own] }));
-    renderStock();
-
-    const open = await screen.findByRole("list", { name: "Open batches" });
-    expect(within(open).getByText("Sample")).toBeVisible();
-    // Only the seeded one is labelled; the vendor's own entry is not.
-    expect(within(open).getAllByText("Sample")).toHaveLength(1);
-  });
-
-  it("asks before removing a batch, and says what happens to a recorded action", async () => {
-    const user = userEvent.setup();
-    serve(stock({ batches: [agreed] }));
-    renderStock();
-
-    await user.click(await screen.findByRole("button", { name: /^Remove the batch of/ }));
-    const sheet = await screen.findByRole("dialog", { name: "Remove batch" });
-    expect(within(sheet).getByText("Remove this batch?")).toBeVisible();
-    expect(within(sheet).getByRole("button", { name: "Keep it" })).toBeVisible();
-
-    await user.click(within(sheet).getByRole("button", { name: "Keep it" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  });
-
-  it("actually removes the batch when confirmed", async () => {
-    const user = userEvent.setup();
-    const calls: string[] = [];
-    fetchMock.mockImplementation(async (input, init) => {
-      const url = String(input);
-      if (init?.method === "DELETE") {
-        calls.push(url);
-        return { ok: true, status: 204, json: async () => ({}) } as unknown as Response;
-      }
-      if (url.endsWith("/batches")) return reply(true, 200, stock({ batches: [agreed] }));
-      throw new Error(`unexpected request: ${url}`);
-    });
-    vi.stubGlobal("fetch", fetchMock);
-    renderStock();
-
-    await user.click(await screen.findByRole("button", { name: /^Remove the batch of/ }));
-    await user.click(within(await screen.findByRole("dialog", { name: "Remove batch" })).getByRole("button", {
-      name: "Remove batch",
-    }));
-
-    await waitFor(() => expect(calls).toHaveLength(1));
-    expect(calls[0]).toContain("/batches/b_001");
-  });
-
-  it("shows a removal failure rather than closing silently", async () => {
-    const user = userEvent.setup();
-    fetchMock.mockImplementation(async (input, init) => {
-      const url = String(input);
-      if (init?.method === "DELETE") {
-        return reply(false, 410, { detail: { code: "batch_removed", message: "already removed" } });
-      }
-      if (url.endsWith("/batches")) return reply(true, 200, stock({ batches: [agreed] }));
-      throw new Error(`unexpected request: ${url}`);
-    });
-    vi.stubGlobal("fetch", fetchMock);
-    renderStock();
-
-    await user.click(await screen.findByRole("button", { name: /^Remove the batch of/ }));
-    await user.click(within(await screen.findByRole("dialog", { name: "Remove batch" })).getByRole("button", {
-      name: "Remove batch",
-    }));
-
-    expect(await screen.findByRole("alert")).toHaveTextContent(/already removed/i);
-  });
-});
-
-/**
- * The selling price per kilogram.
- *
- * Until this existed every batch was valued at `config/prices.json` -- 1 000 RWF/kg,
- * example data -- for every vendor. The ledger now shows the price each batch is
- * actually valued at, and marks the one case that is not the vendor's own figure.
- */
-describe("Stock: the vendor's price per kilogram", () => {
-  it("shows the price each batch is valued at", async () => {
-    serve(
-      stock({
-        batches: [
-          { ...agreed, effective_sale_price_rwf_per_kg: 1200, sale_price_source: "vendor" },
-          { ...byHand, effective_sale_price_rwf_per_kg: 1750, sale_price_source: "vendor_default" },
-        ],
-      }),
-    );
-    renderStock();
-    const open = await screen.findByRole("list", { name: "Open batches" });
-    expect(within(open).getByText("1 200 RWF")).toBeVisible();
-    expect(within(open).getByText("1 750 RWF")).toBeVisible();
-  });
-
-  it("marks an example price as an example, not as the vendor's price", async () => {
-    serve(
-      stock({
-        batches: [{ ...agreed, effective_sale_price_rwf_per_kg: 1000, sale_price_source: "example" }],
-      }),
-    );
-    renderStock();
-    const open = await screen.findByRole("list", { name: "Open batches" });
-    expect(within(open).getByText("example")).toBeVisible();
-    expect(within(open).getByText("1 000 RWF")).toBeVisible();
-    expect(screen.getByText(/has\s+no price of yours yet/)).toBeVisible();
-  });
-
-  it("does not mark the vendor's own price as an example", async () => {
-    serve(
-      stock({
-        batches: [{ ...agreed, effective_sale_price_rwf_per_kg: 1200, sale_price_source: "vendor" }],
-      }),
-    );
-    renderStock();
-    const open = await screen.findByRole("list", { name: "Open batches" });
-    expect(within(open).queryByText("example")).toBeNull();
-  });
-});
-
-/**
- * The currency preference on screen.
- *
- * A vendor who chooses USD must see dollars everywhere, converted from the francs
- * the API sent. The figure must change with the preference -- a dollar sign over an
- * unchanged number would be a lie about the amount, which is the failure mode the
- * brief calls out explicitly.
- */
 describe("Stock: the display currency", () => {
   it("shows dollars in USD, converted from the same franc figures", async () => {
     const usd: CurrencySettings = { ...RWF_SETTINGS, currency: "USD" };
-    serve(stock({ batches: [{ ...agreed, effective_sale_price_rwf_per_kg: 1500, sale_price_source: "vendor" }] }), usd);
+    serve(stock({ batches: [agreed] }), usd);
     renderStock(usd);
 
     const open = await screen.findByRole("list", { name: "Open batches" });
-    // 1 500 RWF per kg at 1 500 RWF/USD is one dollar.
-    expect(within(open).getByText("US$ 1.00")).toBeVisible();
-    expect(within(open).getByText("US$ 10.97")).toBeVisible(); // 16 454.41 RWF / 1500
+    expect(within(open).getByText("US$ 10.97")).toBeVisible();
   });
 
   it("does not merely relabel the figure: the number changes with the currency", async () => {
-    serve(stock({ batches: [{ ...agreed, effective_sale_price_rwf_per_kg: 1500, sale_price_source: "vendor" }] }));
+    serve(stock({ batches: [agreed] }));
     const rwf = renderStock();
     const openRwf = await screen.findByRole("list", { name: "Open batches" });
-    expect(within(openRwf).getByText("1 500 RWF")).toBeVisible();
     expect(within(openRwf).getByText("16 454 RWF")).toBeVisible();
     rwf.unmount();
 
     const usd: CurrencySettings = { ...RWF_SETTINGS, currency: "USD" };
-    serve(stock({ batches: [{ ...agreed, effective_sale_price_rwf_per_kg: 1500, sale_price_source: "vendor" }] }), usd);
+    serve(stock({ batches: [agreed] }), usd);
     renderStock(usd);
     const openUsd = await screen.findByRole("list", { name: "Open batches" });
     expect(within(openUsd).queryByText("16 454 RWF")).toBeNull();
@@ -474,20 +337,14 @@ describe("Stock: the display currency", () => {
 /**
  * The stored photograph in the list.
  *
- * It was rendered `hidden md:block`, so at phone width -- the device a vendor carries
- * -- a batch's photo never appeared even though the bytes were stored. A vendor who
- * photographed a crate and saw no picture had every reason to think it was lost.
- *
- * jsdom has no layout engine, so "visible at phone width" is asserted structurally:
- * the element is rendered, and nothing in its own class list hides it.
+ * It was rendered `hidden md:block`, so at phone width a batch's photo never
+ * appeared even though the bytes were stored. jsdom has no layout engine, so
+ * "visible at phone width" is asserted structurally: the element is rendered,
+ * and nothing in its own class list hides it.
  */
 describe("Stock: the batch photograph", () => {
   beforeEach(() => {
-    // jsdom has no createObjectURL, so the fetched blob could never become an <img>.
-    Object.defineProperty(URL, "createObjectURL", {
-      configurable: true,
-      value: vi.fn(() => "blob:batch-photo"),
-    });
+    Object.defineProperty(URL, "createObjectURL", { configurable: true, value: vi.fn(() => "blob:batch-photo") });
     Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
   });
 
@@ -515,7 +372,6 @@ describe("Stock: the batch photograph", () => {
 
     const photo = await screen.findByRole("img", { name: /The batch of 30 kg/ });
     expect(photo).toBeVisible();
-    // Nothing on the image or a wrapper may hide it below a breakpoint.
     const classes = `${photo.className} ${photo.parentElement?.className ?? ""}`;
     expect(classes).not.toMatch(/\bhidden\b/);
     expect(classes).not.toMatch(/\bmd:block\b/);
@@ -526,7 +382,6 @@ describe("Stock: the batch photograph", () => {
     const view = renderStock();
     await screen.findByRole("img", { name: /The batch of 30 kg/ });
 
-    // A refetch is what a return from the recommendation screen and a refresh do.
     view.unmount();
     serveWithPhoto();
     renderStock();

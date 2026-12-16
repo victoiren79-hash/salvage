@@ -4,7 +4,7 @@
 
 Release shape, not a demo. The app opens straight into a working stall; there is
 no sign-up and no user-facing "demo" language. The current suite is **149 engine,
-46 simulation, 479 API and 147 web** tests, with mypy, TypeScript and the
+46 simulation, 479 API and 142 web** tests, with mypy, TypeScript and the
 production build clean.
 
 The dated entries below are historical. `README.md` is the current description
@@ -24,11 +24,12 @@ simulation).
   a left rail on desktop. The old signed-in banner, sign-out button and split
   layouts are gone. The wordmark and settings dialog are the only chrome.
 - **Scan.** A photo card with **Try a sample** (a real ONNX run on a bundled
-  photograph), the estimate and confidence bar, three large condition cards, and
-  the batch details. The vendor still confirms every condition; the estimate is
-  still never a choice.
-- **Stock.** A card per batch rather than a six-column table: photograph, condition,
-  provenance, best move, price, value and waiting cost, with the same actions.
+  photograph), the estimate and confidence bar, three condition rows, and the
+  batch details in a sheet. The vendor still confirms every condition; the
+  estimate is still never a choice. The success path opens the recommendation
+  directly — the best move is the next thing the vendor sees, not a stop in Stock.
+- **Stock.** One grouped list, a row per batch, rather than a six-column table:
+  photograph, condition, best move and value, with a single urgent action.
 - **Recommendation.** One decision card: best move and money, the next step, the
   waiting strip, the alternatives, and the engine's working folded away.
 - **Impact.** Three figures and the actions behind them, plus one line saying

@@ -158,7 +158,7 @@ describe("Impact: the stall's own record", () => {
     });
     renderImpact();
     expect(await screen.findByText("—")).toBeVisible();
-    expect(screen.getByText("Not recorded on these actions")).toBeVisible();
+    expect(screen.getByText("not recorded")).toBeVisible();
   });
 
   it("says what is missing from an action's weight instead of borrowing today's", async () => {

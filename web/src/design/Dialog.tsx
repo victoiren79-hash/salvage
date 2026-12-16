@@ -147,7 +147,7 @@ export function Dialog({
         if (event.target === event.currentTarget) close();
       }}
     >
-      <div aria-hidden="true" className="absolute inset-0 animate-fade bg-ink/45 backdrop-blur-[1px]" />
+      <div aria-hidden="true" className="absolute inset-0 animate-fade bg-ink/25 backdrop-blur-[2px]" />
       <div
         ref={panel}
         role="dialog"
@@ -156,7 +156,7 @@ export function Dialog({
         aria-labelledby={ariaLabel ? undefined : titleId}
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
-        className={`animate-rise relative flex w-full flex-col rounded-t-md border border-rule bg-surface shadow-[0_-1px_0_0_rgba(23,32,26,0.06),0_18px_50px_-20px_rgba(23,32,26,0.4)] outline-none md:rounded-sm ${
+        className={`animate-rise relative flex w-full flex-col rounded-t-[22px] bg-surface shadow-[0_-8px_40px_-12px_rgba(23,26,23,0.28)] outline-none md:rounded-[20px] md:shadow-[0_24px_70px_-24px_rgba(23,26,23,0.35)] ${
           size === "sm" ? "md:max-w-[26rem]" : "md:max-w-[30rem]"
         } max-h-[92dvh]`}
       >
@@ -169,7 +169,7 @@ export function Dialog({
           <div className="min-w-0">
             <h2
               id={titleId}
-              className="font-display text-[1.1875rem] leading-tight font-semibold tracking-[-0.01em] text-ink"
+              className="text-[1.1875rem] leading-tight font-semibold tracking-[-0.01em] text-ink"
             >
               {title}
             </h2>
@@ -184,7 +184,7 @@ export function Dialog({
             onClick={close}
             disabled={!dismissible}
             aria-label="Close"
-            className="-mr-2 -mt-1.5 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xs text-ink-3 transition-colors hover:bg-sunk hover:text-ink disabled:opacity-30"
+            className="-mr-2 -mt-1.5 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-3 transition-colors hover:bg-sunk hover:text-ink disabled:opacity-30"
           >
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
               <path d="M6 6l12 12M18 6 6 18" />

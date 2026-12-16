@@ -135,14 +135,14 @@ export function MethodPage() {
       <div className="flex flex-wrap gap-2">
         <Link
           to="/scan"
-          className="inline-flex min-h-11 items-center gap-2 rounded-full bg-brand px-5 text-[0.9375rem] font-semibold text-white transition-colors hover:bg-brand-bright"
+          className="inline-flex min-h-11 items-center gap-2 rounded-[14px] bg-brand px-5 text-[0.9375rem] font-semibold text-white transition-colors hover:bg-brand-bright"
         >
-          <Icon name="scan" size={18} />
+          <Icon name="camera" size={18} strokeWidth={2} />
           Scan a batch
         </Link>
         <Link
           to="/impact"
-          className="inline-flex min-h-11 items-center gap-2 rounded-full border border-rule-strong bg-surface px-5 text-[0.9375rem] font-semibold text-ink transition-colors hover:bg-sunk"
+          className="inline-flex min-h-11 items-center gap-2 rounded-[14px] bg-sunk px-5 text-[0.9375rem] font-semibold text-ink transition-colors hover:bg-[#e5e7e0]"
         >
           See your impact
         </Link>
@@ -172,8 +172,8 @@ function Step({
   return (
     <li className="card flex flex-col gap-2 p-4 sm:p-5">
       <div className="flex items-center gap-2.5">
-        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-tint text-brand">
-          <Icon name={icon} size={18} />
+        <span className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-tint text-brand">
+          <Icon name={icon} size={19} strokeWidth={1.9} />
         </span>
         <span className="text-[0.6875rem] font-bold tracking-[0.08em] text-ink-3">{n}</span>
         <h2 className="text-[1.0625rem] font-bold text-ink">{title}</h2>

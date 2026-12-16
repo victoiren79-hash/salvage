@@ -1,28 +1,25 @@
 /**
  * The application shell.
  *
- * There is no sign-up. A visitor has about ten seconds before deciding whether
- * the app is worth their time, so the first request this shell makes is the one
- * that puts them inside a working stall. `POST /stall/session` returns the
- * server's own stall token; the shell stores it and renders the app. The account
- * API still exists for a deployment that wants it, but it is not the front door.
+ * There is no sign-up. The first request opens the starter stall, so a visitor
+ * lands on a working screen with sample stock and can take the whole loop in two
+ * taps.
  *
- * Two frames, chosen structurally rather than by CSS: a phone gets a top bar and
- * a bottom tab bar; a desktop gets a left rail. Only one navigation landmark is
- * in the document at a time, so a screen reader never meets two "Main" regions.
+ * Two frames, chosen structurally rather than by CSS: a phone gets a quiet top
+ * bar and a bottom tab bar; a desktop gets one top navigation. Only one
+ * navigation landmark exists at a time, so a screen reader never meets two
+ * "Main" regions.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { Link, Outlet, useLocation } from "react-router";
 import { useServerWarmup, WarmupNotice } from "../lib/warmup";
-import { SESSION_EXPIRED_EVENT, apiPost } from "../api/client";
+import { SESSION_EXPIRED_EVENT, apiPost, apiGet } from "../api/client";
 import { clearSession, readSession, saveSession, type Session } from "../api/session";
 import { AccountDialog } from "../features/account/AccountDialog";
 import { CurrencyProvider, useCurrencySettings } from "../lib/currency";
-import { apiGet } from "../api/client";
 import type { VendorProfile } from "../api/types";
-import { useQuery } from "@tanstack/react-query";
 import { Icon, type IconName } from "../design/Icon";
 import { Button } from "../design/Button";
 
@@ -45,9 +42,11 @@ const TABS: Tab[] = [
 
 type StallSession = { vendor_id: string; name: string; token: string };
 
-/** Match the rail breakpoint in JS so the document contains one navigation. */
+/** Match the desktop breakpoint in JS so the document contains one navigation. */
 function useIsDesktop() {
-  const [desktop, setDesktop] = useState(false);
+  // Read the breakpoint before the first paint, so a desktop does not flash the
+  // phone frame and then replace it.
+  const [desktop, setDesktop] = useState(() => window.matchMedia?.("(min-width: 1024px)").matches ?? false);
   useEffect(() => {
     const query = window.matchMedia?.("(min-width: 1024px)");
     if (!query) return;
@@ -59,63 +58,43 @@ function useIsDesktop() {
   return desktop;
 }
 
-/**
- * The wordmark: a leaf in a green square, then the name. Type and geometry, so
- * it stays legible at 16px and needs no second asset.
- */
+/** The wordmark: a leaf and the name. No icon tile, no second asset. */
 export function Wordmark() {
   return (
-    <span className="inline-flex items-center gap-2.5">
-      <span
-        aria-hidden="true"
-        className="flex h-9 w-9 items-center justify-center rounded-[12px] bg-brand shadow-[0_4px_12px_-4px_rgba(15,107,60,0.55)]"
-      >
-        <svg
-          viewBox="0 0 24 24"
-          width="19"
-          height="19"
-          fill="none"
-          stroke="#FFFFFF"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <path d="M6 18c0-6.5 4-10.5 12-11-.8 7.4-4.8 11.4-12 11z" />
-          <path d="M6 18 14 10" />
-        </svg>
-      </span>
-      <span className="font-display text-[1.1875rem] leading-none font-bold tracking-[-0.02em] text-ink">
+    <span className="inline-flex items-center gap-1.5">
+      <Icon name="leaf" size={20} strokeWidth={2.1} className="text-brand" />
+      <span className="font-display text-[1.3125rem] leading-none font-semibold tracking-[-0.045em] text-ink">
         Salvage
       </span>
     </span>
   );
 }
 
-function RailLink({ tab, current }: { tab: Tab; current: boolean }) {
+function DesktopTab({ tab, current }: { tab: Tab; current: boolean }) {
   return (
     <Link
       to={tab.to}
       aria-current={current ? "page" : undefined}
-      className={`flex min-h-11 items-center gap-3 rounded-[12px] px-3 text-[0.9375rem] font-semibold transition-colors ${
-        current ? "bg-brand-tint text-brand" : "text-ink-2 hover:bg-sunk hover:text-ink"
+      className={`flex min-h-11 items-center gap-2 rounded-full px-3.5 text-[0.875rem] font-semibold transition-colors ${
+        current ? "bg-surface text-ink shadow-[0_1px_3px_rgba(23,26,23,0.10)]" : "text-ink-2 hover:text-ink"
       }`}
     >
-      <Icon name={tab.icon} size={20} />
+      <Icon name={tab.icon} size={17} strokeWidth={2} />
       {tab.label}
     </Link>
   );
 }
 
-function TabLink({ tab, current }: { tab: Tab; current: boolean }) {
+function MobileTab({ tab, current }: { tab: Tab; current: boolean }) {
   return (
     <Link
       to={tab.to}
       aria-current={current ? "page" : undefined}
-      className={`flex min-h-[3.5rem] flex-1 flex-col items-center justify-center gap-1 rounded-[14px] px-2 py-1.5 text-[0.6875rem] font-semibold transition-colors ${
-        current ? "bg-brand-tint text-brand" : "text-ink-3 hover:text-ink"
+      className={`flex min-h-[3.375rem] flex-1 flex-col items-center justify-center gap-1 rounded-[12px] text-[0.6875rem] font-semibold transition-colors ${
+        current ? "text-brand" : "text-ink-3 hover:text-ink"
       }`}
     >
-      <Icon name={tab.icon} size={22} />
+      <Icon name={tab.icon} size={23} strokeWidth={current ? 2.15 : 1.9} />
       {tab.label}
     </Link>
   );
@@ -176,7 +155,7 @@ export function TabShell() {
 
   if (session === null) {
     return (
-      <div className="relative z-10 flex min-h-dvh flex-col items-center justify-center gap-6 px-6">
+      <div className="relative z-10 flex min-h-dvh flex-col items-center justify-center gap-7 px-6">
         <Wordmark />
         {bootError ? (
           <div role="alert" className="flex max-w-sm flex-col items-center gap-3 text-center">
@@ -188,7 +167,7 @@ export function TabShell() {
             </Button>
           </div>
         ) : (
-          <p role="status" className="flex items-center gap-2 text-[0.875rem] text-ink-3">
+          <p role="status" className="flex items-center gap-2.5 text-[0.875rem] text-ink-3">
             <span className="h-2 w-2 animate-pulse rounded-full bg-brand" aria-hidden="true" />
             Opening your stall…
           </p>
@@ -209,14 +188,10 @@ export function TabShell() {
   const page = (
     <main
       id="main"
-      className={`flex-1 px-4 pt-5 sm:px-6 lg:px-10 lg:pt-8 xl:px-14 ${
-        desktop ? "pb-12" : "pb-[calc(5.5rem+env(safe-area-inset-bottom))]"
-      }`}
+      className={`flex-1 ${desktop ? "mx-auto w-full max-w-[68rem] px-8 pt-8 pb-16" : "px-4 pt-5 pb-[calc(5.75rem+env(safe-area-inset-bottom))]"}`}
     >
-      <div className="mx-auto w-full max-w-[64rem]">
-        <WarmupNotice state={warmup} />
-        <Outlet />
-      </div>
+      <WarmupNotice state={warmup} />
+      <Outlet />
     </main>
   );
 
@@ -224,49 +199,34 @@ export function TabShell() {
     <CurrencyProvider settings={currencySettings.data}>
       {settings}
       {desktop ? (
-        <div className="relative z-10 flex min-h-dvh">
-          <aside className="sticky top-0 flex h-dvh w-64 shrink-0 flex-col border-r border-rule bg-surface px-4 py-6">
-            <Link to="/scan" className="flex min-h-11 items-center rounded-[12px]" aria-label="Salvage, go to Scan">
-              <Wordmark />
-            </Link>
-
-            <div className="mt-6 flex items-center gap-2 rounded-[14px] bg-brand-tint px-3 py-2.5">
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand text-[0.75rem] font-bold text-white">
-                M
-              </span>
-              <span className="min-w-0">
-                <span className="block truncate text-[0.8125rem] font-semibold text-ink">Your stall</span>
-                <span className="block text-[0.6875rem] text-ink-3">Starter stock included</span>
-              </span>
-            </div>
-
-            <nav aria-label="Main" className="mt-6 flex flex-col gap-1">
-              {TABS.map((tab) => (
-                <RailLink key={tab.to} tab={tab} current={current(tab)} />
-              ))}
-            </nav>
-
-            <div className="mt-auto flex flex-col gap-2 border-t border-rule pt-4">
+        <div className="relative z-10 flex min-h-dvh flex-col">
+          <header className="bar-blur sticky top-0 z-30 border-b border-rule/80">
+            <div className="mx-auto flex h-16 w-full max-w-[68rem] items-center gap-6 px-8">
+              <Link to="/scan" className="flex min-h-11 items-center rounded-[10px]" aria-label="Salvage, go to Scan">
+                <Wordmark />
+              </Link>
+              <nav aria-label="Main" className="flex items-center gap-0.5 rounded-full bg-sunk/80 p-1">
+                {TABS.map((tab) => (
+                  <DesktopTab key={tab.to} tab={tab} current={current(tab)} />
+                ))}
+              </nav>
               <button
                 type="button"
                 onClick={() => setAccountOpen(true)}
-                className="flex min-h-11 items-center gap-3 rounded-[12px] px-3 text-[0.9375rem] font-medium text-ink-2 transition-colors hover:bg-sunk hover:text-ink"
+                aria-label="Settings"
+                className="ml-auto inline-flex h-11 w-11 items-center justify-center rounded-full text-ink-2 transition-colors hover:bg-sunk hover:text-ink"
               >
-                <Icon name="sliders" size={19} />
-                Settings
+                <Icon name="sliders" size={20} strokeWidth={1.9} />
               </button>
-              <p className="px-3 text-[0.6875rem] leading-relaxed text-ink-3">
-                Local model · decision engine
-              </p>
             </div>
-          </aside>
-          <div className="flex min-w-0 flex-1 flex-col">{page}</div>
+          </header>
+          {page}
         </div>
       ) : (
         <div className="relative z-10 flex min-h-dvh flex-col">
-          <header className="sticky top-0 z-30 border-b border-rule bg-surface">
-            <div className="flex items-center gap-3 px-4 py-2.5">
-              <Link to="/scan" className="inline-flex min-h-11 items-center rounded-[12px]" aria-label="Salvage, go to Scan">
+          <header className="bar-blur sticky top-0 z-30 border-b border-rule/70">
+            <div className="flex h-14 items-center gap-3 px-4">
+              <Link to="/scan" className="inline-flex min-h-11 items-center rounded-[10px]" aria-label="Salvage, go to Scan">
                 <Wordmark />
               </Link>
               <div className="flex-1" />
@@ -274,9 +234,9 @@ export function TabShell() {
                 type="button"
                 onClick={() => setAccountOpen(true)}
                 className="inline-flex h-11 w-11 items-center justify-center rounded-full text-ink-2 transition-colors hover:bg-sunk hover:text-ink"
-                aria-label="Stall settings"
+                aria-label="Settings"
               >
-                <Icon name="sliders" size={20} />
+                <Icon name="sliders" size={20} strokeWidth={1.9} />
               </button>
             </div>
           </header>
@@ -285,11 +245,11 @@ export function TabShell() {
 
           <nav
             aria-label="Main"
-            className="fixed inset-x-0 bottom-0 z-40 border-t border-rule bg-surface px-3 pb-[env(safe-area-inset-bottom)] pt-1.5"
+            className="bar-blur fixed inset-x-0 bottom-0 z-40 border-t border-rule/80 px-3 pb-[env(safe-area-inset-bottom)] pt-1"
           >
             <div className="mx-auto flex w-full max-w-md items-stretch gap-1">
               {TABS.map((tab) => (
-                <TabLink key={tab.to} tab={tab} current={current(tab)} />
+                <MobileTab key={tab.to} tab={tab} current={current(tab)} />
               ))}
             </div>
           </nav>

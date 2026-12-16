@@ -26,9 +26,9 @@ from the link to a real recommendation in two taps.
    confidence bar and a one-line observation. Nothing is added until the vendor
    confirms a condition; the estimate and the confirmation are kept side by side.
    Low confidence says *The AI is not sure* instead of guessing.
-2. **Stock** — one card per batch, sorted by **money at risk from waiting one
-   day**, with its photograph, best move, expected RWF and the cost of waiting.
-   The header is the total at risk tomorrow.
+2. **Stock** — one grouped list, a row per batch, sorted by **money at risk from
+   waiting one day**, with its photograph, best move and expected RWF. The header
+   is the total at risk tomorrow.
 3. **Impact** — the stall's own record and nothing else: expected recovery,
    actions recorded, waiting value protected, and the actions behind them. One
    line says these are engine estimates, not verified revenue.

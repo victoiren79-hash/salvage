@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Batch, Recommendation } from "../../api/types";
@@ -91,6 +92,14 @@ afterEach(() => {
   fetchMock.mockReset();
 });
 
+/** Batch actions -> Correct this batch. */
+async function openCorrection(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole("button", { name: "Batch actions" }));
+  const actions = await screen.findByRole("dialog", { name: "Batch actions" });
+  await user.click(within(actions).getByRole("button", { name: /Correct this batch/ }));
+  return screen.findByRole("dialog", { name: "Correct batch" });
+}
+
 describe("Recommendation: the condition it is built on", () => {
   it("shows the vendor's confirmed condition, and what the photo check had estimated", async () => {
     serve(overruled, compost);
@@ -104,7 +113,7 @@ describe("Recommendation: the condition it is built on", () => {
         "The photo check said Fresh (61% sure). You confirmed Severely deteriorated instead. Your choice is used.",
       ),
     ).toBeVisible();
-    expect(await screen.findByText("Your best option")).toBeVisible();
+    expect(await screen.findByText("Best move")).toBeVisible();
     expect(screen.getAllByText("Compost").length).toBeGreaterThan(0);
   });
 
@@ -453,8 +462,8 @@ describe("Recommendation: the price the advice is built on", () => {
     vi.stubGlobal("fetch", fetchMock);
     renderAt("b_002");
 
-    (await screen.findByRole("button", { name: /Correct this batch/ })).click();
-    const sheet = await screen.findByRole("dialog", { name: "Correct batch" });
+    const user = userEvent.setup();
+    const sheet = await openCorrection(user);
     const price = within(sheet).getByLabelText("Corrected selling price per kilogram");
     fireEvent.change(price, { target: { value: "1500" } });
     within(sheet).getByRole("button", { name: "Save correction" }).click();
@@ -467,8 +476,8 @@ describe("Recommendation: the price the advice is built on", () => {
     serve(overruled, compost);
     renderAt("b_002");
 
-    (await screen.findByRole("button", { name: /Correct this batch/ })).click();
-    const sheet = await screen.findByRole("dialog", { name: "Correct batch" });
+    const user = userEvent.setup();
+    const sheet = await openCorrection(user);
     const price = within(sheet).getByLabelText("Corrected selling price per kilogram");
     fireEvent.change(price, { target: { value: "0" } });
     expect(within(sheet).getByRole("button", { name: "Save correction" })).toBeDisabled();
@@ -478,21 +487,14 @@ describe("Recommendation: the price the advice is built on", () => {
 
 describe("Recommendation: the four questions, in order", () => {
   /**
-   * The brief asks for a screen a vendor can read without technical knowledge:
-   * YOUR BEST OPTION, WHAT IF YOU WAIT?, OTHER OPTIONS, YOUR NEXT STEP, with the
-   * engine's working kept but folded away.
+   * The screen a vendor can read without technical knowledge: the best move and
+   * its money first, then what waiting costs, then the alternatives, with the
+   * engine's working folded away.
    *
    * These assertions are about order and wording, never about the figures. The
    * numbers come from the stubbed API payload exactly as the engine sent them; the
    * page must not recompute or flatter them.
    */
-  function headings(): string[] {
-    // The page is rendered on its own here, without the shell's <main>, so the whole
-    // document is the scope.
-    return Array.from(document.querySelectorAll("h1, h2, p.eyebrow")).map(
-      (element) => (element.textContent ?? "").trim(),
-    );
-  }
 
   it("leads with the best option and its money, in that order", async () => {
     serve(overruled, compost);
@@ -500,13 +502,13 @@ describe("Recommendation: the four questions, in order", () => {
     await screen.findByRole("button", { name: "Do this" });
 
     const text = document.body.textContent ?? "";
-    expect(text.indexOf("Your best option")).toBeGreaterThan(-1);
-    expect(text.indexOf("Your best option")).toBeLessThan(text.indexOf("Compost"));
+    expect(text.indexOf("Best move")).toBeGreaterThan(-1);
+    expect(text.indexOf("Best move")).toBeLessThan(text.indexOf("Compost"));
     // The figure the engine returned is shown, not a figure derived on screen.
     // It appears twice -- the headline and the option row -- which is the point:
     // the alternative carries the same engine number, not a restatement.
     expect(screen.getAllByText("400 RWF").length).toBeGreaterThan(0);
-    expect(screen.getByText("Saved in disposal fees for 8 kg")).toBeVisible();
+    expect(screen.getByText("saved in disposal fees")).toBeVisible();
   });
 
   it("answers what waiting costs before it offers the alternatives", async () => {
@@ -514,11 +516,9 @@ describe("Recommendation: the four questions, in order", () => {
     renderAt("b_002");
     await screen.findByRole("button", { name: "Do this" });
 
-    const order = headings();
-    expect(order).toEqual(
-      expect.arrayContaining(["Your best option", "What if you wait?", "Other options"]),
-    );
-    expect(order.indexOf("What if you wait?")).toBeLessThan(order.indexOf("Other options"));
+    const text = document.body.textContent ?? "";
+    expect(text.indexOf("Best move")).toBeLessThan(text.indexOf("What if you wait?"));
+    expect(text.indexOf("What if you wait?")).toBeLessThan(text.indexOf("Other ways to sell"));
 
     // Today, tomorrow, the difference: the three figures and the sentence naming it.
     expect(screen.getByText("Today")).toBeVisible();
@@ -542,7 +542,7 @@ describe("Recommendation: the four questions, in order", () => {
 
     const decision = doThis.closest("section") as HTMLElement;
     expect(within(decision).getByText(/^Take this batch to the processor/)).toBeVisible();
-    expect(within(decision).getByText(/Records the action and its expected value\. Not a sale\./)).toBeVisible();
+    expect(within(decision).getByText(/Records the action\. Not a sale\./)).toBeVisible();
   });
 
   it("keeps the engine's working behind one closed expandable", async () => {
@@ -584,9 +584,84 @@ describe("Recommendation: the four questions, in order", () => {
     // One real option: the screen still names the move and its money, and the
     // banner plus the single refused row are the only two mentions -- no duplicate
     // "only move left" banner on top of them.
-    expect(screen.getByText("Your best option")).toBeVisible();
+    expect(screen.getByText("Best move")).toBeVisible();
     expect(screen.getAllByText("Not suitable for food or feed.")).toHaveLength(2);
     expect(screen.getAllByText("400 RWF").length).toBeGreaterThan(0);
+  });
+});
+
+/**
+ * Correcting and removing live behind one "Batch actions" button, so neither a
+ * trash icon nor a form competes with the recommendation. Removing still asks
+ * first and still says what happens to the history.
+ */
+describe("Recommendation: batch actions", () => {
+  async function openActions(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await screen.findByRole("button", { name: "Batch actions" }));
+    return screen.findByRole("dialog", { name: "Batch actions" });
+  }
+
+  it("asks before removing a batch, and says what happens to a recorded action", async () => {
+    const user = userEvent.setup();
+    serve(overruled, compost);
+    renderAt("b_002");
+
+    const actions = await openActions(user);
+    await user.click(within(actions).getByRole("button", { name: /Remove this batch/ }));
+
+    const sheet = await screen.findByRole("dialog", { name: "Remove batch" });
+    expect(within(sheet).getByText("Remove this batch?")).toBeVisible();
+    expect(within(sheet).getByRole("button", { name: "Keep it" })).toBeVisible();
+
+    await user.click(within(sheet).getByRole("button", { name: "Keep it" }));
+    await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("actually removes the batch when confirmed", async () => {
+    const user = userEvent.setup();
+    const calls: string[] = [];
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (init?.method === "DELETE") {
+        calls.push(url);
+        return { ok: true, status: 204, json: async () => ({}) } as unknown as Response;
+      }
+      if (url.includes("/recommendation")) return reply(true, 200, compost);
+      if (url.endsWith("/batches/b_002")) return reply(true, 200, overruled);
+      return reply(true, 200, {});
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderAt("b_002");
+
+    const actions = await openActions(user);
+    await user.click(within(actions).getByRole("button", { name: /Remove this batch/ }));
+    const sheet = await screen.findByRole("dialog", { name: "Remove batch" });
+    await user.click(within(sheet).getByRole("button", { name: "Remove batch" }));
+
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]).toContain("/batches/b_002");
+  });
+
+  it("shows a removal failure rather than closing silently", async () => {
+    const user = userEvent.setup();
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (init?.method === "DELETE") {
+        return reply(false, 410, { detail: { code: "batch_removed", message: "already removed" } });
+      }
+      if (url.includes("/recommendation")) return reply(true, 200, compost);
+      if (url.endsWith("/batches/b_002")) return reply(true, 200, overruled);
+      return reply(true, 200, {});
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderAt("b_002");
+
+    const actions = await openActions(user);
+    await user.click(within(actions).getByRole("button", { name: /Remove this batch/ }));
+    const sheet = await screen.findByRole("dialog", { name: "Remove batch" });
+    await user.click(within(sheet).getByRole("button", { name: "Remove batch" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/already removed/i);
   });
 });
 

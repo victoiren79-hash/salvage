@@ -35,9 +35,17 @@ export type IconName =
   | "wifi-off"
   | "user"
   | "arrow-right"
-  | "refresh";
+  | "refresh"
+  | "more";
 
 const PATHS: Record<IconName, React.ReactNode> = {
+  more: (
+    <>
+      <circle cx="5.5" cy="12" r="1.1" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="12" r="1.1" fill="currentColor" stroke="none" />
+      <circle cx="18.5" cy="12" r="1.1" fill="currentColor" stroke="none" />
+    </>
+  ),
   refresh: (
     <>
       <path d="M20 11a8 8 0 1 1-2.3-5.7" />

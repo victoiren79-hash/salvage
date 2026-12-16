@@ -140,7 +140,7 @@ describe("app shell", () => {
 
   it("offers settings rather than a way to sign out", () => {
     renderAt("/scan");
-    expect(screen.getByRole("button", { name: "Stall settings" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Settings" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
   });
 

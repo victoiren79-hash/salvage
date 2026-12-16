@@ -14,12 +14,15 @@
  * recognition aid for "which crate is this", and the phone is where that question is
  * asked.
  *
- * Three sizes, because the three places ask different questions:
+ * Sizes, because each place asks a different question:
  *
- * - `thumb` in the list: small, square, "which crate is this".
- * - `preview` on the batch page: larger, "is this the one I meant".
- * - `none` still renders nothing at all when there is no photo: an empty frame would
- *   suggest the app lost one.
+ * - `thumb` in dense rows: small, square, "which crate is this".
+ * - `card` in the stock list: a recognisable square.
+ * - `preview` on older layouts: a larger square.
+ * - `hero` on the batch page: the crate across the top of the screen.
+ *
+ * With no photo it renders nothing at all: an empty frame would suggest the app
+ * lost one.
  */
 
 import { useEffect, useState } from "react";
@@ -33,7 +36,7 @@ const SIZE_CLASS: Record<Size, string> = {
   preview: "h-24 w-24 sm:h-32 sm:w-32",
   // The batch page shows the crate across the top of its header card. No border
   // or radius, because the card supplies both.
-  hero: "h-40 w-full rounded-none border-0 object-cover sm:h-48",
+  hero: "h-52 w-full rounded-none border-0 object-cover sm:h-64",
 };
 
 export function BatchPhoto({
@@ -86,7 +89,7 @@ export function BatchPhoto({
     return (
       <span
         aria-hidden="true"
-        className={`${SIZE_CLASS[size]} shrink-0 animate-pulse rounded-xs bg-sunk ${className}`}
+        className={`${SIZE_CLASS[size]} shrink-0 animate-pulse rounded-[12px] bg-sunk ${className}`}
       />
     );
   }
@@ -94,7 +97,7 @@ export function BatchPhoto({
     <img
       src={url}
       alt={alt}
-      className={`${SIZE_CLASS[size]} shrink-0 rounded-xs border border-rule object-cover ${className}`}
+      className={`${SIZE_CLASS[size]} shrink-0 rounded-[12px] object-cover ${className}`}
     />
   );
 }
