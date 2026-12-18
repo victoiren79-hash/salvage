@@ -4,13 +4,15 @@
 
 **Live app:** <https://salvage-sable.vercel.app> — no setup, no account, no local install needed.
 
+**Built for Arbiter Hacks V1 — Theme Track: Rethinking Waste** (submission deadline Dec 21, 2026, 07:00 GMT+2).
+
 Salvage is a mobile web app for small produce vendors. Photograph a batch of
 produce — **tomato, apple, banana, strawberry or avocado** — and the app
 recognises what it is, estimates how fresh it is, and shows the most profitable
 move before the produce loses value: **sell at full price, discount, sell to a
 processor or feed buyer, or compost**. The number on each option is an expected
 value under stated assumptions, not a guess, and every batch shows what waiting
-another day would cost in RWF.
+another day would cost in **RWF or USD**.
 
 **At a glance**
 
@@ -19,6 +21,7 @@ another day would cost in RWF.
 | Supported produce | Tomato, apple, banana, strawberry, avocado |
 | Freshness stages | Fresh, deteriorating, severely deteriorated |
 | Moves priced | Full price, 10% / 20% / 30% discount, processor, feed, compost |
+| Currency | **RWF** is the unit of record; the top-bar **RWF / USD** switch converts every displayed amount to USD at the API's dated, published rate. |
 | Stack | FastAPI · ONNX Runtime · SQLite · React 19 · TypeScript · Vite · Tailwind CSS v4 |
 | Demo | [salvage-sable.vercel.app](https://salvage-sable.vercel.app) — no sign-up; open it and scan a photo. |
 
@@ -150,10 +153,11 @@ Photo -> the photo check reads it and selects a condition
   the simulation. It says first that the simulation benchmarks an earlier design
   and that the vendor-confirmed workflow has not been simulated.
 
-Every stored amount is in Rwandan francs; the top-right switch displays amounts
-in RWF or converts them to USD at the dated, published rate the API serves.
-Discount and full-price options carry the per-kg price computed from the
-vendor's own selling price.
+Every stored amount is in Rwandan francs (**RWF**), the unit of record. The
+top-bar **RWF / USD** switch converts every displayed amount — expected net
+values, waiting costs, break-even figures, stock totals and Impact — to **USD**
+at the dated, published rate the API serves. Discount and full-price options
+carry the per-kg price computed from the vendor's own selling price.
 
 ## What is in the repo
 
@@ -270,6 +274,16 @@ frontend path described in [`docs/deploy.md`](docs/deploy.md). The single-projec
 Vercel demo is the path already published; no local configuration is needed to
 use it.
 
+## Arbiter Hacks V1
+
+Salvage was built for **Arbiter Hacks V1** in the **Theme Track: Rethinking
+Waste**. The track asks for a project whose primary purpose reduces, sorts or
+recycles waste, plus one paragraph stating the specific waste problem targeted
+and how success would be measured. That paragraph is in
+[`docs/theme-paragraph.md`](docs/theme-paragraph.md); the broader writeup is in
+[`docs/writeup.md`](docs/writeup.md), and the live demo is
+[**salvage-sable.vercel.app**](https://salvage-sable.vercel.app).
+
 ## Reproduce the numbers
 
 ```bash
@@ -304,7 +318,9 @@ evaluation artifacts are committed: `ml/artifacts/eval.json` (condition model),
 
 **Nothing in this section is measured.** No vendor has used the app. These are
 outcomes of the seeded simulation under the placeholder assumptions in `config/`,
-and they belong with what the simulation does not show.
+and they belong with what the simulation does not show. They are stated in **RWF**
+(the unit of record); every figure in the live app can be viewed in **RWF or
+USD** with the top-bar switch.
 
 They are not a result for the app as it now works, either. The simulated arm is
 the **earlier design**, in which the engine used the photo check's probability
