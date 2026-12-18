@@ -1,10 +1,51 @@
 # Deploying Salvage
 
-Two pieces: the **API** (FastAPI + ONNX, needs a Python container) and the
-**web app** (static Vite build). The **How SALVAGE works** page reads committed
-JSON, so it works even if the API is asleep or broken.
+Two pieces: the **API** (FastAPI + ONNX) and the **web app** (static Vite
+build). The **How SALVAGE works** page reads committed JSON, so it works even if
+the API is unavailable.
 
-## 1. API on Render (free)
+## Published demo (one Vercel project)
+
+The app is live at **<https://salvage-sable.vercel.app>**. One Vercel project
+runs both pieces through [Vercel Services](https://vercel.com/docs/services):
+
+| Service | Root | Entrypoint | What it serves |
+|---|---|---|---|
+| `web` | `web/` | Vite | The frontend, with SPA rewrites for `/scan`, `/stock`, `/batch/*`, `/method` |
+| `api` | `.` | `vercel_app:app` (`vercel_app.py`) | The same FastAPI app as `api/app/main.py`, mounted under `/api` |
+
+The frontend's production build uses the same-origin `/api` base URL
+automatically (see `web/src/api/client.ts`), so there is no CORS configuration
+or `VITE_API_URL` to set for this path. Root `requirements.txt` lists the Python
+service dependencies and `.python-version` pins Python 3.12.
+
+Vercel Functions write only to `/tmp`, which is wiped on a cold start. For the
+demo, a private Vercel Blob store (`salvage-state`) keeps a SQLite snapshot in
+sync: `vercel_state.py` restores it before the app starts, checks the ETag
+before each request, and uploads a consistent backup after every mutating
+request. `BLOB_READ_WRITE_TOKEN` is connected to the project. This shared store
+is intended for demo traffic; use a normal SQLite volume or real database for a
+multi-writer production deployment.
+
+Redeploy after logging in to Vercel (the checkout is linked to the project):
+
+```bash
+npx vercel deploy --prod --yes --project salvage
+```
+
+To recreate the Blob link on another Vercel account:
+
+```bash
+npx vercel link --yes --scope <team> --project salvage
+npx vercel blob create-store salvage-state --access private --region iad1 --yes
+npx vercel deploy --prod --yes --project salvage
+```
+
+## Alternative: split Render + Vercel
+
+If you prefer a long-running container for the API instead of Vercel Functions:
+
+### 1. API on Render (free)
 
 1. Push this repo to GitHub (it is already public).
 2. Render dashboard → **New → Blueprint** → pick the repo. It reads `render.yaml`:
@@ -22,7 +63,7 @@ JSON, so it works even if the API is asleep or broken.
 "Waking up the server…" note while it retries; opening the stall retries too.
 The **How SALVAGE works** page never depends on the API.
 
-## 2. Web app on Vercel (free)
+## 2. Web app on Vercel (free, split mode)
 
 1. Vercel → **New Project** → import the same repo.
 2. Set **Root Directory** to `web`. `web/vercel.json` sets the build command,
@@ -34,7 +75,8 @@ The **How SALVAGE works** page never depends on the API.
 
 ## 3. Verify from a phone
 
-- Open the Vercel URL on mobile data (not Wi-Fi) from a cold start.
+- Open <https://salvage-sable.vercel.app> (or the split deployment URL) on mobile
+  data (not Wi-Fi) from a cold start.
 - The app must land on **Scan** with no sign-in form. Add a batch by hand (or
   upload a real photo); the local model runs only on the vendor's photo.
 - Confirm a condition, add the batch, open its recommendation, tap **Do this**,
@@ -45,8 +87,9 @@ The **How SALVAGE works** page never depends on the API.
 
 | Where | Variable | Purpose |
 |---|---|---|
-| Render | `SALVAGE_CORS_ORIGINS` | Comma-separated origins allowed to call the API. |
-| Vercel | `VITE_API_URL` | API base URL baked into the web build. |
+| Vercel (single project) | `BLOB_READ_WRITE_TOKEN` | Connected by the `salvage-state` Blob store; lets `vercel_state.py` sync the demo SQLite snapshot across cold starts. Not needed for local runs. |
+| Render (split mode) | `SALVAGE_CORS_ORIGINS` | Comma-separated origins allowed to call the API. |
+| Vercel (split mode) | `VITE_API_URL` | API base URL baked into the web build. Not needed for the single-project Vercel Services deployment, which uses `/api`. |
 | Render | `PORT` | Set by the host; the container binds to it. |
 | Render | `SALVAGE_DATA_DIR` | Directory holding the SQLite file. Defaults to `/app/data`; attach a disk there for durability across restarts. |
 | Render | `SALVAGE_DEMO_RESET_TOKEN` | Optional. Enables `POST /demo/reset`, which then requires the same value in an `X-Demo-Token` header. **Leave it unset on a public deployment**: the endpoint is disabled (503) and cannot clear the starter stock. |

@@ -20,8 +20,10 @@ npm run build      # type-check + production build into dist/
 
 ## Configuration
 
-`VITE_API_URL` — base URL of the Salvage backend (default
-`http://localhost:8000`). Copy `.env.example` to `.env` to change it.
+`VITE_API_URL` — base URL of the Salvage backend. Development defaults to
+`http://localhost:8000`; production builds default to the same-origin `/api`
+(used by the single-project Vercel deployment). Copy `.env.example` to `.env`
+to override locally.
 
 ## Folder layout
 

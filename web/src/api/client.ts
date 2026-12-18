@@ -1,6 +1,8 @@
 import { authHeaders } from "./session";
 
-export const API_BASE_URL: string = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
+const defaultBaseUrl = import.meta.env.PROD ? "/api" : "http://localhost:8000";
+
+export const API_BASE_URL: string = import.meta.env.VITE_API_URL ?? defaultBaseUrl;
 
 export class ApiError extends Error {
   readonly code: string;

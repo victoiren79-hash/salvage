@@ -1,0 +1,14 @@
+# Never upload local state or build outputs to Vercel.
+.git/
+.vercel/
+.venv/
+.env*
+ml/.venv/
+data/
+ml/runs/
+web/node_modules/
+web/dist/
+.zcode/
+.probe/
+*.log
+DEVPOST.md

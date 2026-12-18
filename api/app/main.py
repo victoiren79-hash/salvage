@@ -94,7 +94,9 @@ def create_app(*, database: Path | None = None) -> FastAPI:
     if _flags(os.environ.get("SALVAGE_SEED_STOCK")):
         starter.seed_starter_stock(startup, app.state.config, now=datetime.now(UTC))
 
-    artifacts = Path(__file__).resolve().parents[2] / "ml" / "artifacts"
+    artifacts = Path(
+        os.environ.get("SALVAGE_ARTIFACTS_DIR", str(Path(__file__).resolve().parents[2] / "ml" / "artifacts"))
+    )
     app.state.inference = PhotoClassifier.load(artifacts)
     scanning = app.state.config.assumptions.scan
     app.state.human_check_below = scanning.human_check_below_confidence

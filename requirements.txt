@@ -1,0 +1,12 @@
+# Vercel Python service dependencies. Keep in sync with api/requirements.txt;
+# the Docker/local setup uses that file, while Vercel Services installs this
+# root list for the FastAPI service.
+fastapi>=0.115
+starlette>=0.40
+pydantic>=2.7
+uvicorn[standard]>=0.30
+python-multipart>=0.0.9
+onnxruntime>=1.18
+numpy>=1.26
+pillow>=10.0
+vercel-blob>=0.5.0

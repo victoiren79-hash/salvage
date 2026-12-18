@@ -2,6 +2,8 @@
 
 **Turn tomorrow's waste into today's income.**
 
+**Live app:** <https://salvage-sable.vercel.app> — no setup, no account, no local install needed.
+
 Salvage is a mobile web app for small produce vendors. Photograph a batch of
 produce — **tomato, apple, banana, strawberry or avocado** — and the app
 recognises what it is, estimates how fresh it is, and shows the most profitable
@@ -18,7 +20,7 @@ another day would cost in RWF.
 | Freshness stages | Fresh, deteriorating, severely deteriorated |
 | Moves priced | Full price, 10% / 20% / 30% discount, processor, feed, compost |
 | Stack | FastAPI · ONNX Runtime · SQLite · React 19 · TypeScript · Vite · Tailwind CSS v4 |
-| Demo | No sign-up. Open the app, scan a photo, confirm the condition, see the move. |
+| Demo | [salvage-sable.vercel.app](https://salvage-sable.vercel.app) — no sign-up; open it and scan a photo. |
 
 > **Honesty first.** This is a hackathon prototype. The aggregate savings on the
 > **How SALVAGE works** page come from a **seeded simulation** and are labelled
@@ -172,6 +174,10 @@ ml/
 api/               FastAPI service (ONNX inference at /scan), SQLite, openapi.json
 web/               React + TypeScript + Vite + Tailwind mobile web app
 docs/              writeup, theme paragraph, evaluation report, deploy and data-ownership notes
+vercel.json        one-project Vercel Services config (web + FastAPI)
+vercel_app.py      Vercel ASGI entrypoint mounting the API under /api
+vercel_state.py    private-Blob SQLite snapshot sync for the hosted demo
+requirements.txt   Python dependencies for the Vercel API service
 ```
 
 ## Run it
@@ -239,10 +245,30 @@ asleep.
 
 ## Deploy
 
-The repository includes deployment configuration for a Render API and a Vercel
-frontend (`render.yaml`, `web/vercel.json`); step-by-step instructions are in
-[`docs/deploy.md`](docs/deploy.md). No public demo URL is live in the repository
-yet.
+The app is live at **<https://salvage-sable.vercel.app>** as a single Vercel project using
+[Vercel Services](https://vercel.com/docs/services):
+
+- `web` service: the Vite frontend (`web/`), built by `npm run build`.
+- `api` service: the FastAPI + ONNX API served through `vercel_app.py` and
+  mounted at `/api` on the same domain; production builds use the relative
+  `/api` base URL automatically.
+- `vercel_state.py`: the hosted demo keeps SQLite in `/tmp`, which Vercel
+  functions lose on a cold start, so a private Vercel Blob store keeps a
+  consistent snapshot in sync across instances. The connected store is
+  `salvage-state` (`BLOB_READ_WRITE_TOKEN` is set on the project).
+
+The configuration is in `vercel.json` and the Python service dependencies are in
+the root `requirements.txt`. After logging in to Vercel, redeploy from this
+checkout with:
+
+```bash
+npx vercel deploy --prod --yes --project salvage
+```
+
+`render.yaml` and `web/vercel.json` remain for the split Render API + Vercel
+frontend path described in [`docs/deploy.md`](docs/deploy.md). The single-project
+Vercel demo is the path already published; no local configuration is needed to
+use it.
 
 ## Reproduce the numbers
 
@@ -415,7 +441,10 @@ upload path as a vendor photo.
   the one starter stall; it accepts no caller input, so it cannot be pointed at
   another stall. On a public deployment every visitor shares that stall and the
   actions recorded in it — that is fine for sample stock, and it is stated here
-  rather than discovered. A deployment that needs private stalls can set
+  rather than discovered. The hosted Vercel demo also syncs its SQLite snapshot
+  to a private Blob object so sessions and batches survive function cold starts;
+  that is a single shared demo store (last write wins under concurrent edits),
+  not private per-vendor storage. A deployment that needs private stalls can set
   `SALVAGE_STARTER_STALL=0` and use the account API.
 - **The account API is optional, and its limits are real.** A vendor can register
   a stall name and a password (PBKDF2-HMAC-SHA256, 600,000 iterations) and get a

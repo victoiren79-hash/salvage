@@ -33,6 +33,7 @@ Thumbs.db
 .vscode/
 *.log
 .zcode/
+.vercel/
 
 # Model checkpoints are reproducible; the deployed artifacts are committed.
 ml/runs/
