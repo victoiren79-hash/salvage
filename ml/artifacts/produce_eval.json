@@ -1,0 +1,133 @@
+{
+  "accuracy": 0.9761,
+  "balanced_accuracy": 0.9801,
+  "test_images": 712,
+  "per_produce": {
+    "tomato": {
+      "n": 154,
+      "recall": 1.0
+    },
+    "apple": {
+      "n": 222,
+      "recall": 0.9459
+    },
+    "banana": {
+      "n": 216,
+      "recall": 0.9815
+    },
+    "strawberry": {
+      "n": 37,
+      "recall": 0.973
+    },
+    "avocado": {
+      "n": 83,
+      "recall": 1.0
+    }
+  },
+  "produce": [
+    "tomato",
+    "apple",
+    "banana",
+    "strawberry",
+    "avocado"
+  ],
+  "feedback_photos": {
+    "tomato_fresh.jpg": {
+      "true": "tomato",
+      "predicted": "tomato",
+      "confidence": 0.73,
+      "source": "vendor_feedback"
+    },
+    "apple_fresh.jpg": {
+      "true": "apple",
+      "predicted": "apple",
+      "confidence": 0.995,
+      "source": "vendor_feedback"
+    },
+    "apple_deteriorating.jpg": {
+      "true": "apple",
+      "predicted": "apple",
+      "confidence": 0.998,
+      "source": "vendor_feedback"
+    },
+    "apple_rotten.jpg": {
+      "true": "apple",
+      "predicted": "apple",
+      "confidence": 0.726,
+      "source": "vendor_feedback"
+    },
+    "apple_moldy.jpg": {
+      "true": "apple",
+      "predicted": "apple",
+      "confidence": 0.991,
+      "source": "vendor_feedback"
+    },
+    "fresh_tomato.jpg": {
+      "true": "tomato",
+      "predicted": "tomato",
+      "confidence": 1.0,
+      "source": "visual_audit"
+    },
+    "fresh_apple.jpg": {
+      "true": "apple",
+      "predicted": "apple",
+      "confidence": 0.993,
+      "source": "visual_audit"
+    },
+    "fresh_banana.jpg": {
+      "true": "banana",
+      "predicted": "banana",
+      "confidence": 1.0,
+      "source": "visual_audit"
+    },
+    "fresh_strawberry.jpg": {
+      "true": "strawberry",
+      "predicted": "strawberry",
+      "confidence": 0.993,
+      "source": "visual_audit"
+    },
+    "fresh_avocado.jpg": {
+      "true": "avocado",
+      "predicted": "avocado",
+      "confidence": 1.0,
+      "source": "visual_audit"
+    },
+    "fresh.jpg": {
+      "true": "tomato",
+      "predicted": "tomato",
+      "confidence": 0.96,
+      "source": "bundled_sample"
+    },
+    "deteriorating.jpg": {
+      "true": "banana",
+      "predicted": "banana",
+      "confidence": 0.836,
+      "source": "bundled_sample"
+    },
+    "severe.jpg": {
+      "true": "tomato",
+      "predicted": "tomato",
+      "confidence": 0.991,
+      "source": "bundled_sample"
+    },
+    "banana_overripe.jpg": {
+      "true": "banana",
+      "predicted": "banana",
+      "confidence": 0.829,
+      "source": "field_test"
+    },
+    "tomato_moldy.jpg": {
+      "true": "tomato",
+      "predicted": "tomato",
+      "confidence": 0.991,
+      "source": "field_test"
+    },
+    "apple_fresh_basket.jpg": {
+      "true": "apple",
+      "predicted": "apple",
+      "confidence": 0.998,
+      "source": "field_test"
+    }
+  },
+  "note": "Held-out rows from the produce manifest: tomato January batch, apple/banana session split, avocado/strawberry source-photo split. Trained on strongly augmented manifest rows plus weighed curated field photos in ml/feedback/ (vendors, bundled samples and the reported failing scans)."
+}

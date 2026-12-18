@@ -13,6 +13,7 @@ from ..inference import ImageTooLargeError, InferenceError
 from ..schemas import (
     ActIn,
     ActOut,
+    BatchClearOut,
     BatchEventOut,
     BatchHistoryOut,
     BatchIn,
@@ -22,6 +23,7 @@ from ..schemas import (
     RecommendationOut,
 )
 from ..service import (
+    _option_out,
     money_at_risk,
     price_what_if,
     recommendation_out,
@@ -120,7 +122,7 @@ def _enriched(batch: Batch, store: Store, config: Config) -> BatchOut:
     from ..service import best_move
 
     top, loss = best_move(config, out)
-    out.best_move = _option_out(top) if top is not None else None
+    out.best_move = _option_out(top, out.effective_sale_price_rwf_per_kg) if top is not None else None
     out.loss_if_wait_1d_rwf = round(loss, 2) if loss is not None else None
     return out
 
@@ -191,6 +193,17 @@ def create_batch(
         except InferenceError:
             api_error(422, "photo_unreadable", "That photo could not be stored. Try a different one.")
     return _enriched(store.create(payload, photo_jpeg=photo_jpeg), store, config)
+
+
+@router.delete(
+    "",
+    response_model=BatchClearOut,
+    operation_id="clear_stock",
+    summary="Remove every live batch in this stall. Recorded actions on them are reversed, so Impact clears too.",
+)
+def clear_stock(store: Store = Depends(get_store)) -> BatchClearOut:
+    removed = store.remove_all(reason="stock cleared by the vendor")
+    return BatchClearOut(removed=removed)
 
 
 @router.get(
@@ -361,12 +374,6 @@ def act_on_batch(
     except BatchAlreadyHandled:
         # A concurrent request marked it between the check above and the write.
         api_error(409, "batch_already_handled", f"{batch_id} is already marked as handled.")
-
-
-def _option_out(option):
-    from ..service import _option_out as convert
-
-    return convert(option)
 
 
 @router.patch(

@@ -15,7 +15,7 @@ router = APIRouter(tags=["scan"])
 MAX_PHOTO_BYTES = 5 * 1024 * 1024
 ALLOWED_CONTENT_TYPES = ("image/jpeg", "image/png", "image/webp")
 
-MODEL_VERSION = "mobilenet_v3_small-tomato-v1"
+MODEL_VERSION = "mobilenet_v3_small-produce-v2"
 
 
 @router.post(
@@ -63,7 +63,7 @@ async def scan_photo(
         # audit measured /health stalling 543 ms behind one scan. A thread is enough:
         # Pillow and onnxruntime release the GIL around their native work, and the
         # rate limit from Phase 3 is what bounds how many of these can run at once.
-        probs = await run_in_threadpool(classifier.predict, data)
+        probs, produce, produce_confidence = await run_in_threadpool(classifier.classify, data)
     except ImageTooLargeError:
         api_error(
             413,
@@ -89,5 +89,7 @@ async def scan_photo(
         confidence=assessment.confidence,
         needs_human_check=assessment.needs_human_check,
         note=assessment.note,
+        produce=produce,  # type: ignore[arg-type]  # labels come from the committed produce labels
+        produce_confidence=produce_confidence,
         model_version=MODEL_VERSION,
     )

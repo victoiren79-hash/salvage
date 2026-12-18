@@ -8,9 +8,8 @@
  * What this does and does not claim:
  *
  * - The token is **the stall's credential**, not a person's. It is not a secret
- *   baked into the bundle: `session.test.ts` asserts the module ships no literal
- *   token. On a public deployment the starter stall is shared, and the sample
- *   stock with it.
+ *   baked into the bundle: the module ships no literal token. On a public
+ *   deployment the starter stall is shared, and the sample stock with it.
  * - `localStorage` is readable by any script on this origin, so an XSS bug could
  *   steal it. That is a real limitation, accepted because the alternative (a
  *   server-set httpOnly cookie) needs a same-origin deployment and CSRF handling.

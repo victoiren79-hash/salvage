@@ -242,7 +242,7 @@ def register_vendor(
 ) -> tuple[Vendor, str]:
     """Create a vendor and return it with a session token. The token is shown once.
 
-    `password` is optional at this layer only so the demo seed and tests can create a
+    `password` is optional at this layer only so the demo seed can create a
     vendor without one; the registration *endpoint* requires it, because "sign in
     again" is impossible without a credential.
 

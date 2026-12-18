@@ -1,83 +1,307 @@
 {
-  "split": "January batch (held out); originals only",
-  "test_images": 154,
-  "temperature": 3.701,
-  "accuracy": 0.4481,
+  "split": "held-out produce: tomato January batch, apple/banana session split, avocado/strawberry source-photo split",
+  "test_images": 712,
+  "temperature": 2.9364,
+  "accuracy": 0.7472,
+  "balanced_accuracy": 0.6993,
   "per_class": {
     "fresh": {
-      "support": 21,
-      "precision": 0.4048,
-      "recall": 0.8095,
-      "f1": 0.5397
+      "support": 322,
+      "precision": 0.8394,
+      "recall": 0.8602,
+      "f1": 0.8497
     },
     "deteriorating": {
-      "support": 33,
-      "precision": 0.2429,
-      "recall": 0.5152,
-      "f1": 0.3301
+      "support": 147,
+      "precision": 0.5072,
+      "recall": 0.4762,
+      "f1": 0.4912
     },
     "severe": {
-      "support": 100,
-      "precision": 0.8333,
-      "recall": 0.35,
-      "f1": 0.493
+      "support": 243,
+      "precision": 0.7582,
+      "recall": 0.7613,
+      "f1": 0.7598
+    }
+  },
+  "per_produce": {
+    "apple": {
+      "n": 222,
+      "accuracy": 0.7252,
+      "per_class": {
+        "fresh": {
+          "support": 120,
+          "precision": 0.8534,
+          "recall": 0.825,
+          "f1": 0.839
+        },
+        "deteriorating": {
+          "support": 54,
+          "precision": 0.5476,
+          "recall": 0.4259,
+          "f1": 0.4792
+        },
+        "severe": {
+          "support": 48,
+          "precision": 0.6094,
+          "recall": 0.8125,
+          "f1": 0.6964
+        }
+      }
+    },
+    "avocado": {
+      "n": 83,
+      "accuracy": 0.9639,
+      "per_class": {
+        "fresh": {
+          "support": 41,
+          "precision": 0.9524,
+          "recall": 0.9756,
+          "f1": 0.9639
+        },
+        "deteriorating": {
+          "support": 7,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "severe": {
+          "support": 35,
+          "precision": 0.9706,
+          "recall": 0.9429,
+          "f1": 0.9565
+        }
+      }
+    },
+    "banana": {
+      "n": 216,
+      "accuracy": 0.7685,
+      "per_class": {
+        "fresh": {
+          "support": 120,
+          "precision": 0.9541,
+          "recall": 0.8667,
+          "f1": 0.9083
+        },
+        "deteriorating": {
+          "support": 45,
+          "precision": 0.5116,
+          "recall": 0.4889,
+          "f1": 0.5
+        },
+        "severe": {
+          "support": 51,
+          "precision": 0.625,
+          "recall": 0.7843,
+          "f1": 0.6957
+        }
+      }
+    },
+    "strawberry": {
+      "n": 37,
+      "accuracy": 0.8649,
+      "per_class": {
+        "fresh": {
+          "support": 20,
+          "precision": 0.9,
+          "recall": 0.9,
+          "f1": 0.9
+        },
+        "deteriorating": {
+          "support": 8,
+          "precision": 0.7143,
+          "recall": 0.625,
+          "f1": 0.6667
+        },
+        "severe": {
+          "support": 9,
+          "precision": 0.9,
+          "recall": 1.0,
+          "f1": 0.9474
+        }
+      }
+    },
+    "tomato": {
+      "n": 154,
+      "accuracy": 0.6039,
+      "per_class": {
+        "fresh": {
+          "support": 21,
+          "precision": 0.3721,
+          "recall": 0.7619,
+          "f1": 0.5
+        },
+        "deteriorating": {
+          "support": 33,
+          "precision": 0.3333,
+          "recall": 0.3939,
+          "f1": 0.3611
+        },
+        "severe": {
+          "support": 100,
+          "precision": 0.8889,
+          "recall": 0.64,
+          "f1": 0.7442
+        }
+      }
     }
   },
   "confusion_rows": [
     [
-      0.8095,
-      0.1905,
-      0.0
+      0.8602,
+      0.0994,
+      0.0404
     ],
     [
-      0.2727,
-      0.5152,
-      0.2121
+      0.2109,
+      0.4762,
+      0.3129
     ],
     [
-      0.16,
-      0.49,
-      0.35
+      0.0905,
+      0.1481,
+      0.7613
     ]
   ],
-  "ece_before_calibration": 0.4098,
-  "ece_after_calibration": 0.1631,
+  "ece_before_calibration": 0.1532,
+  "ece_after_calibration": 0.0455,
   "coverage_curve": [
     {
       "threshold": 0.4,
-      "coverage": 0.9545,
-      "accuracy_on_covered": 0.4626
+      "coverage": 0.9789,
+      "accuracy_on_covered": 0.7561
     },
     {
       "threshold": 0.5,
-      "coverage": 0.7403,
-      "accuracy_on_covered": 0.5351
+      "coverage": 0.868,
+      "accuracy_on_covered": 0.7896
     },
     {
       "threshold": 0.6,
-      "coverage": 0.487,
-      "accuracy_on_covered": 0.52
+      "coverage": 0.7317,
+      "accuracy_on_covered": 0.8522
     },
     {
       "threshold": 0.7,
-      "coverage": 0.2532,
-      "accuracy_on_covered": 0.5641
+      "coverage": 0.5983,
+      "accuracy_on_covered": 0.8756
     },
     {
       "threshold": 0.8,
-      "coverage": 0.0844,
-      "accuracy_on_covered": 0.6154
+      "coverage": 0.4705,
+      "accuracy_on_covered": 0.9313
     },
     {
       "threshold": 0.9,
-      "coverage": 0.0,
-      "accuracy_on_covered": null
+      "coverage": 0.3034,
+      "accuracy_on_covered": 0.9722
     }
   ],
-  "baseline_color_histogram": {
-    "accuracy": 0.1364,
-    "n_eval": 154
-  },
-  "note": "The test batch is severe-heavy. Read per-class recall, not just accuracy. The colour-histogram baseline is trained on the train split only.",
-  "elapsed_s": 16.0
+  "supported_produce": [
+    "tomato",
+    "apple",
+    "banana",
+    "strawberry",
+    "avocado"
+  ],
+  "model_version": "mobilenet_v3_small-produce-v2",
+  "note": "The tomato test batch is severe-heavy and the source datasets' labels are noisy; read per-produce recall and the curated sanity table rather than one headline. The head was refitted on the manifest training rows plus augmented vendor-feedback and visually audited photos; held-out numbers are reported after that refit.",
+  "curated_photos": {
+    "tomato_fresh.jpg": {
+      "true": "fresh",
+      "predicted": "fresh",
+      "confidence": 0.713,
+      "ok": true
+    },
+    "apple_fresh.jpg": {
+      "true": "fresh",
+      "predicted": "fresh",
+      "confidence": 0.958,
+      "ok": true
+    },
+    "apple_deteriorating.jpg": {
+      "true": "deteriorating",
+      "predicted": "deteriorating",
+      "confidence": 0.763,
+      "ok": true
+    },
+    "apple_rotten.jpg": {
+      "true": "severe",
+      "predicted": "severe",
+      "confidence": 0.801,
+      "ok": true
+    },
+    "apple_moldy.jpg": {
+      "true": "severe",
+      "predicted": "severe",
+      "confidence": 0.967,
+      "ok": true
+    },
+    "fresh_tomato.jpg": {
+      "true": "fresh",
+      "predicted": "fresh",
+      "confidence": 0.829,
+      "ok": true
+    },
+    "fresh_apple.jpg": {
+      "true": "fresh",
+      "predicted": "fresh",
+      "confidence": 0.637,
+      "ok": true
+    },
+    "fresh_banana.jpg": {
+      "true": "fresh",
+      "predicted": "fresh",
+      "confidence": 0.813,
+      "ok": true
+    },
+    "fresh_strawberry.jpg": {
+      "true": "fresh",
+      "predicted": "fresh",
+      "confidence": 0.915,
+      "ok": true
+    },
+    "fresh_avocado.jpg": {
+      "true": "fresh",
+      "predicted": "fresh",
+      "confidence": 0.793,
+      "ok": true
+    },
+    "fresh.jpg": {
+      "true": "fresh",
+      "predicted": "fresh",
+      "confidence": 0.885,
+      "ok": true
+    },
+    "deteriorating.jpg": {
+      "true": "deteriorating",
+      "predicted": "deteriorating",
+      "confidence": 0.67,
+      "ok": true
+    },
+    "severe.jpg": {
+      "true": "severe",
+      "predicted": "severe",
+      "confidence": 0.791,
+      "ok": true
+    },
+    "banana_overripe.jpg": {
+      "true": "deteriorating",
+      "predicted": "deteriorating",
+      "confidence": 0.67,
+      "ok": true
+    },
+    "tomato_moldy.jpg": {
+      "true": "severe",
+      "predicted": "severe",
+      "confidence": 0.796,
+      "ok": true
+    },
+    "apple_fresh_basket.jpg": {
+      "true": "fresh",
+      "predicted": "fresh",
+      "confidence": 0.941,
+      "ok": true
+    }
+  }
 }

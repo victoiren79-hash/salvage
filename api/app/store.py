@@ -53,6 +53,7 @@ class Batch:
     ai_stage: StageName | None
     ai_confidence: float | None
     needs_human_check: bool | None
+    produce: str | None = None
     confirmed_at: datetime | None = None
     handled_at: datetime | None = None
     handled_strategy: str | None = None
@@ -74,6 +75,7 @@ class Batch:
             sale_price_rwf_per_kg=self.sale_price_rwf_per_kg,
             effective_sale_price_rwf_per_kg=price.per_kg,
             sale_price_source=price.source,
+            produce=self.produce,  # type: ignore[arg-type]  # stored from ProduceName or null
             source=self.source,
             confirmed_stage=self.confirmed_stage,
             confirmed_at=self.confirmed_at,
@@ -108,6 +110,7 @@ def _to_batch(record: dict) -> Batch:
         ai_stage=record["ai_stage"],
         ai_confidence=record["ai_confidence"],
         needs_human_check=record["needs_human_check"],
+        produce=record["produce"],
         confirmed_at=record["confirmed_at"],
         handled_at=record["handled_at"],
         handled_strategy=record["handled_strategy"],
@@ -122,8 +125,8 @@ class Store:
     In production the store is constructed per request from the authenticated
     vendor, on that request's connection. The constructor also accepts a
     connection factory and opens a *per-thread* connection when given one, which is
-    what lets the concurrency tests drive one store from many threads the way
-    separate requests would.
+    what lets callers drive one store from many threads the way separate requests
+    would.
     """
 
     def __init__(
@@ -274,6 +277,13 @@ class Store:
         repository.remove_batch(
             self._connection, self.vendor_id, batch.batch_id, reason=reason, now=self.now()
         )
+
+    def remove_all(self, *, reason: str) -> int:
+        """Remove every live batch, including handled and unconfirmed ones, and return how many."""
+        live = [*self.list_sorted(), *self.unconfirmed()]
+        for batch in live:
+            self.remove(batch, reason=reason)
+        return len(live)
 
     def mark_handled(
         self,

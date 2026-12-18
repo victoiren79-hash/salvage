@@ -1,15 +1,9 @@
 /**
  * The application shell.
  *
- * There is no sign-up. The first request opens the stall, so a visitor lands on
- * the work rather than a form. The shell has no settings surface: the only
- * choices a vendor makes are about the batch in front of them, and they are made
- * on the screen that needs them. Money is shown in the currency the stall
- * records in — Rwandan francs — so there is no display currency to switch.
- *
- * Two frames, chosen structurally rather than by CSS: a phone gets a quiet top
- * bar and a bottom tab bar; a desktop gets one ruled left rail. Only one
- * navigation landmark exists at a time.
+ * A dark stall after hours: a soft sidebar on desktop, a raised scan button in
+ * the phone tab bar. There is no settings surface and no fake control. The only
+ * choices are about the batch in front of the vendor.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -18,6 +12,13 @@ import { Link, Outlet, useLocation } from "react-router";
 import { useServerWarmup, WarmupNotice } from "../lib/warmup";
 import { SESSION_EXPIRED_EVENT, apiPost } from "../api/client";
 import { clearSession, readSession, saveSession, type Session } from "../api/session";
+import type { Currency } from "../api/types";
+import {
+  CurrencyProvider,
+  readDisplayCurrency,
+  rememberDisplayCurrency,
+  useCurrencySettings,
+} from "../lib/currency";
 import { Icon, type IconName } from "../design/Icon";
 import { Button } from "../design/Button";
 
@@ -25,11 +26,9 @@ type Tab = {
   to: string;
   label: string;
   icon: IconName;
-  /** Routes that keep this tab marked as the section the vendor is in. */
   owns?: (pathname: string) => boolean;
 };
 
-/** A batch's page belongs to Stock, so Stock stays marked while it is open. */
 const inStock = (pathname: string) => pathname === "/stock" || pathname.startsWith("/batch/");
 
 const TABS: Tab[] = [
@@ -38,12 +37,54 @@ const TABS: Tab[] = [
   { to: "/impact", label: "Impact", icon: "ledger" },
 ];
 
+/**
+ * The phone bar keeps the raised scan action in the middle. The DOM order stays
+ * Scan, Stock, Impact (so it reads sensibly to a screen reader); CSS moves Stock
+ * to the left and Impact to the right.
+ */
+const phoneOrder = (to: string) => (to === "/stock" ? "order-1" : to === "/scan" ? "order-2" : "order-3");
+
+const CURRENCIES: Currency[] = ["RWF", "USD"];
+
+/** The two display currencies, always visible in the top right. */
+function CurrencySwitch({
+  value,
+  onChange,
+}: {
+  value: Currency;
+  onChange: (currency: Currency) => void;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label="Display currency"
+      className="inline-flex shrink-0 items-center rounded-full border border-white/10 bg-white/[0.045] p-0.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]"
+    >
+      {CURRENCIES.map((option) => {
+        const current = value === option;
+        return (
+          <button
+            key={option}
+            type="button"
+            aria-pressed={current}
+            onClick={() => onChange(option)}
+            className={`inline-flex min-h-11 items-center rounded-full px-3 text-[0.75rem] font-semibold transition-all duration-200 ${
+              current
+                ? "bg-[linear-gradient(140deg,#F8CD80,#E2A34B)] text-[#1a1208] shadow-[0_6px_16px_-6px_rgba(240,180,92,0.7)]"
+                : "text-ink-3 hover:text-ink"
+            }`}
+          >
+            {option}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 type StallSession = { vendor_id: string; name: string; token: string };
 
-/** Match the desktop breakpoint in JS so the document contains one navigation. */
 function useIsDesktop() {
-  // Read the breakpoint before the first paint, so a desktop does not flash the
-  // phone frame and then replace it.
   const [desktop, setDesktop] = useState(() => window.matchMedia?.("(min-width: 1024px)").matches ?? false);
   useEffect(() => {
     const query = window.matchMedia?.("(min-width: 1024px)");
@@ -56,27 +97,28 @@ function useIsDesktop() {
   return desktop;
 }
 
-/** The wordmark: a stamped leaf block and the name. No second asset. */
 export function Wordmark({ compact = false }: { compact?: boolean }) {
   return (
-    <span className="inline-flex items-center gap-2.5">
+    <span className="inline-flex items-center gap-3">
       <span
         aria-hidden="true"
-        className="flex h-8 w-8 shrink-0 items-center justify-center border border-tomato bg-tomato text-paper"
+        className={`relative flex shrink-0 items-center justify-center rounded-[16px] bg-[linear-gradient(140deg,#F8CD80_0%,#DFA14A_55%,#A96B25_100%)] text-[#1a1208] shadow-[0_12px_30px_-8px_rgba(240,180,92,0.6),inset_0_1px_0_rgba(255,255,255,0.45)] ${
+          compact ? "h-9 w-9 rounded-[13px]" : "h-11 w-11"
+        }`}
       >
-        <Icon name="leaf" size={17} strokeWidth={2.2} />
+        <Icon name="leaf" size={22} strokeWidth={2.2} />
       </span>
       <span className="flex flex-col">
         <span
-          className={`font-display leading-none font-medium tracking-[-0.035em] text-ink ${
-            compact ? "text-[1.375rem]" : "text-[1.625rem]"
+          className={`font-display leading-none font-semibold tracking-[-0.02em] text-ink ${
+            compact ? "text-[1.3rem]" : "text-[1.45rem]"
           }`}
         >
           Salvage
         </span>
         {compact ? null : (
-          <span className="mt-1 text-[0.6875rem] font-semibold uppercase tracking-[0.16em] text-ink-3">
-            Market ledger
+          <span className="mt-1 text-[0.6875rem] font-medium tracking-[0.02em] text-ink-3">
+            Rescue produce value
           </span>
         )}
       </span>
@@ -89,34 +131,50 @@ function RailTab({ tab, current }: { tab: Tab; current: boolean }) {
     <Link
       to={tab.to}
       aria-current={current ? "page" : undefined}
-      className={`group flex min-h-12 items-center gap-3 border-l-2 py-2 pl-3 pr-2 transition-colors ${
-        current ? "border-tomato text-ink" : "border-transparent text-ink-2 hover:border-rule-strong hover:text-ink"
+      className={`group relative flex min-h-12 items-center gap-3 rounded-[15px] px-4 text-[0.9rem] font-semibold transition-all duration-200 ${
+        current ? "bg-white/[0.065] text-ink" : "text-ink-2 hover:bg-white/[0.035] hover:text-ink"
       }`}
     >
-      <Icon
-        name={tab.icon}
-        size={17}
-        strokeWidth={current ? 2.2 : 1.8}
-        className={current ? "text-tomato-ink" : "text-ink-3 group-hover:text-ink-2"}
-      />
-      <span className="font-display text-[1.25rem] leading-none">{tab.label}</span>
+      {current ? (
+        <span
+          aria-hidden="true"
+          className="absolute -left-[22px] top-[22%] bottom-[22%] w-[3px] rounded-full bg-[linear-gradient(180deg,#F8CD80,#C78632)] shadow-[0_0_14px_rgba(240,180,92,0.55)]"
+        />
+      ) : null}
+      <Icon name={tab.icon} size={20} strokeWidth={current ? 2.1 : 1.9} className={current ? "text-brand" : ""} />
+      {tab.label}
     </Link>
   );
 }
 
 function MobileTab({ tab, current }: { tab: Tab; current: boolean }) {
+  if (tab.to === "/scan") {
+    return (
+      <Link
+        to={tab.to}
+        aria-current={current ? "page" : undefined}
+        className={`relative flex flex-col items-center justify-center gap-1 text-[0.6875rem] font-semibold ${phoneOrder(tab.to)}`}
+      >
+        <span
+          className={`-mt-7 flex h-[3.6rem] w-[3.6rem] items-center justify-center rounded-[20px] bg-[linear-gradient(140deg,#F8CD80,#DFA14A_55%,#B97A2E)] text-[#1a1208] shadow-[0_16px_34px_-8px_rgba(240,180,92,0.65),inset_0_1px_0_rgba(255,255,255,0.45)] transition-transform duration-200 ${
+            current ? "-translate-y-0.5" : ""
+          }`}
+        >
+          <Icon name="scan" size={24} strokeWidth={2.2} />
+        </span>
+        <span className={current ? "text-brand" : "text-ink-3"}>{tab.label}</span>
+      </Link>
+    );
+  }
   return (
     <Link
       to={tab.to}
       aria-current={current ? "page" : undefined}
-      className={`relative flex min-h-[3.5rem] flex-1 flex-col items-center justify-center gap-1 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] transition-colors ${
-        current ? "text-ink" : "text-ink-3"
-      }`}
+      className={`flex min-h-[3.5rem] flex-col items-center justify-center gap-1 text-[0.6875rem] font-semibold transition-colors ${phoneOrder(
+        tab.to,
+      )} ${current ? "text-brand" : "text-ink-3"}`}
     >
-      {current ? (
-        <span aria-hidden="true" className="absolute inset-x-4 top-0 h-0.5 bg-tomato" />
-      ) : null}
-      <Icon name={tab.icon} size={20} strokeWidth={current ? 2.2 : 1.8} />
+      <Icon name={tab.icon} size={22} strokeWidth={current ? 2.2 : 1.9} />
       {tab.label}
     </Link>
   );
@@ -130,12 +188,15 @@ export function TabShell() {
   const warmup = useServerWarmup();
   const queryClient = useQueryClient();
   const { pathname } = useLocation();
+  const [chosenCurrency, setChosenCurrency] = useState<Currency | null>(readDisplayCurrency);
+  const currencySettings = useCurrencySettings(session !== null);
+  const currency = chosenCurrency ?? currencySettings.data?.currency ?? "RWF";
 
-  /**
-   * Enter the stall. No form, no token to paste: the server mints a token for the
-   * stall it already owns and the app keeps it. A server restart rotates that
-   * token, so a 401 also comes back here rather than showing a sign-in screen.
-   */
+  const chooseCurrency = useCallback((next: Currency) => {
+    setChosenCurrency(next);
+    rememberDisplayCurrency(next);
+  }, []);
+
   const enterStall = useCallback(async () => {
     if (booting.current) return;
     booting.current = true;
@@ -156,7 +217,6 @@ export function TabShell() {
     if (session === null) void enterStall();
   }, [session, enterStall]);
 
-  /** A stale token is not a wall: drop it and walk back into the stall. */
   useEffect(() => {
     function onExpired() {
       clearSession();
@@ -172,8 +232,8 @@ export function TabShell() {
       <div className="relative z-10 flex min-h-dvh flex-col items-center justify-center gap-8 px-6">
         <Wordmark />
         {bootError ? (
-          <div role="alert" className="flex max-w-sm flex-col items-center gap-4 text-center">
-            <p className="text-[0.9375rem] leading-relaxed text-ink-2">
+          <div role="alert" className="card flex max-w-sm flex-col items-center gap-4 px-6 py-6 text-center">
+            <p className="text-[0.9rem] leading-relaxed text-ink-2">
               Could not open the stall. The server may still be waking up.
             </p>
             <Button variant="primary" size="lg" onClick={() => void enterStall()} icon="refresh">
@@ -181,8 +241,11 @@ export function TabShell() {
             </Button>
           </div>
         ) : (
-          <p role="status" className="flex items-center gap-2.5 text-[0.75rem] font-semibold uppercase tracking-[0.1em] text-ink-3">
-            <span className="h-1.5 w-1.5 animate-pulse bg-tomato" aria-hidden="true" />
+          <p
+            role="status"
+            className="inline-flex items-center gap-2.5 rounded-full border border-white/10 bg-white/[0.04] px-4 py-2 text-[0.75rem] font-medium text-ink-2"
+          >
+            <span className="h-2 w-2 animate-pulse rounded-full bg-brand shadow-[0_0_10px_rgba(240,180,92,0.7)]" aria-hidden="true" />
             Opening your stall
           </p>
         )}
@@ -192,62 +255,66 @@ export function TabShell() {
 
   const current = (tab: Tab) => (tab.owns ? tab.owns(pathname) : pathname === tab.to);
   const page = (
-    <main
-      id="main"
-      className={`flex-1 ${desktop ? "mx-auto w-full max-w-[74rem] px-10 pt-10 pb-20" : "px-4 pt-5 pb-[calc(5.5rem+env(safe-area-inset-bottom))]"}`}
-    >
-      <WarmupNotice state={warmup} />
-      <Outlet />
-    </main>
+    <CurrencyProvider settings={currencySettings.data} currency={chosenCurrency ?? undefined}>
+      <main
+        id="main"
+        className={`flex-1 ${desktop ? "mx-auto w-full max-w-[68rem] px-[3.25rem] pt-3 pb-20" : "px-5 pt-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))]"}`}
+      >
+        <WarmupNotice state={warmup} />
+        <Outlet />
+      </main>
+    </CurrencyProvider>
   );
 
   return (
     <>
       {desktop ? (
-        <div className="relative z-10 flex min-h-dvh">
-          <aside className="fixed inset-y-0 left-0 z-30 hidden w-[16.5rem] flex-col border-r border-rule bg-paper px-5 py-7 lg:flex">
-            <Link to="/scan" className="inline-flex w-fit" aria-label="Salvage, go to Scan">
+        <div className="relative z-10 mx-auto grid min-h-dvh w-full max-w-[1460px] lg:grid-cols-[17rem_minmax(0,1fr)]">
+          <aside className="sticky top-0 flex h-dvh flex-col gap-1.5 border-r border-white/[0.06] px-5 py-8">
+            <Link to="/scan" className="mb-7 inline-flex w-fit px-2" aria-label="Salvage, go to Scan">
               <Wordmark />
             </Link>
 
-            <nav aria-label="Main" className="mt-12 flex flex-col gap-0.5">
+            <nav aria-label="Main" className="flex flex-col gap-1">
               {TABS.map((tab) => (
                 <RailTab key={tab.to} tab={tab} current={current(tab)} />
               ))}
             </nav>
 
-            <div className="mt-auto flex flex-col gap-5 border-t border-rule pt-5">
-              <div>
-                <p className="eyebrow text-ink-3">The record</p>
-                <p className="mt-1.5 text-[0.75rem] leading-relaxed text-ink-2">
-                  Every amount is in Rwandan francs. Recorded actions are estimates, not sales.
-                </p>
-              </div>
+            <div className="mt-auto flex flex-col gap-4">
               <Link
                 to="/method"
-                className="inline-flex min-h-11 items-center gap-1.5 text-[0.75rem] font-semibold uppercase tracking-[0.07em] text-ink-2 transition-colors hover:text-tomato-ink"
+                className="rounded-[20px] border border-leaf/15 bg-[linear-gradient(160deg,rgba(116,214,161,0.1),rgba(116,214,161,0.03))] p-4 transition-colors hover:border-leaf/25"
               >
-                <Icon name="info" size={14} strokeWidth={2} />
-                How this works
+                <span className="flex items-center gap-2 text-[0.8125rem] font-semibold text-leaf-ink">
+                  <Icon name="info" size={15} strokeWidth={2} />
+                  How this works
+                </span>
+                <span className="mt-1.5 block text-[0.75rem] leading-relaxed text-ink-2">
+                  The model, the decision rule, and the simulated benchmark.
+                </span>
               </Link>
-              <p className="text-[0.6875rem] font-semibold uppercase tracking-[0.14em] text-ink-3">
-                RWF · Unit of record
+              <p className="px-2 text-[0.6875rem] font-medium text-ink-3">
+                Amounts in {currency === "USD" ? "US dollars" : "Rwandan francs"} · estimates, not sales
               </p>
             </div>
           </aside>
 
-          <div className="flex min-h-dvh w-full flex-col lg:pl-[16.5rem]">{page}</div>
+          <div className="flex min-h-dvh w-full flex-col">
+            <div className="mx-auto flex w-full max-w-[68rem] shrink-0 justify-end px-[3.25rem] pt-4">
+              <CurrencySwitch value={currency} onChange={chooseCurrency} />
+            </div>
+            {page}
+          </div>
         </div>
       ) : (
         <div className="relative z-10 flex min-h-dvh flex-col">
-          <header className="sticky top-0 z-30 border-b border-rule bg-paper">
-            <div className="flex h-14 items-center justify-between gap-3 px-4">
+          <header className="px-5 pt-3 pb-2">
+            <div className="flex min-h-11 items-center justify-between">
               <Link to="/scan" className="inline-flex min-h-11 items-center" aria-label="Salvage, go to Scan">
                 <Wordmark compact />
               </Link>
-              <span className="px-1 text-[0.6875rem] font-semibold uppercase tracking-[0.12em] text-ink-3">
-                RWF
-              </span>
+              <CurrencySwitch value={currency} onChange={chooseCurrency} />
             </div>
           </header>
 
@@ -255,9 +322,9 @@ export function TabShell() {
 
           <nav
             aria-label="Main"
-            className="fixed inset-x-0 bottom-0 z-40 border-t border-rule bg-paper px-2 pb-[env(safe-area-inset-bottom)]"
+            className="bar-blur fixed inset-x-0 bottom-0 z-40 border-t border-white/[0.06] px-3 pb-[env(safe-area-inset-bottom)] pt-1"
           >
-            <div className="mx-auto flex w-full max-w-md items-stretch">
+            <div className="mx-auto grid w-full max-w-md grid-cols-3 items-stretch">
               {TABS.map((tab) => (
                 <MobileTab key={tab.to} tab={tab} current={current(tab)} />
               ))}

@@ -2,8 +2,8 @@
 
 ## The problem
 
-A small tomato vendor in Kigali buys a few crates at dawn and hopes to sell them
-before they soften. Every day the stock sits, value leaks: a tomato that sells
+A small produce vendor in Kigali buys a few crates at dawn and hopes to sell them
+before they soften. Every day the stock sits, value leaks: produce that sells
 at full price on Monday sells at a discount on Wednesday and is binned on
 Thursday. The loss is not only the rotten fruit. It is the **value that
 disappears while the vendor waits and does not know which batch needs attention
@@ -17,19 +17,27 @@ third. The decision is the hard part, and it is where we put the engineering.
 
 A mobile-first web app with three navigation tabs — **Scan**, **Stock** and
 **Impact** — plus a recommendation screen opened from a batch in Stock, and a
-**How SALVAGE works** page for the technical reader. There is no sign-up: the app
-opens a working stall on the first request. The stall starts empty, and a judge
-who wants the three example batches loads them from Stock in one tap; scanning
-the bundled photo is the other path to a real recommendation in two taps.
+**How SALVAGE works** page for the technical reader. There is no sign-up and no
+settings screen: the app opens a working stall on the first request. The stall
+starts empty with no sample stock. A batch is added from Scan by uploading a
+photo, by choosing one of three bundled sample photos that run through the same
+real photo check, or by hand if the check is unavailable. The photo check
+recognises tomato, apple, banana, strawberry and avocado, estimates the
+condition, and the vendor can override it. The top-right switch shows every
+figure in RWF or USD; RWF is the unit of record and USD is a display conversion
+at the API's dated, published rate.
 
-1. **Scan** — photograph a batch (or tap **Try a sample**, which runs the real
-   model on a bundled photograph) and get the photo check's **estimate**, a
-   confidence bar and a one-line observation. Nothing is added until the vendor
-   confirms a condition; the estimate and the confirmation are kept side by side.
-   Low confidence says *The AI is not sure* instead of guessing.
+1. **Scan** — photograph a batch (or pick a sample photo, or enter the condition
+   by hand when the check is unavailable) and get the photo check's **reading**,
+   the recognised produce, a confidence ring and a one-line observation. The
+   model selects the condition: a confident reading uses its named stage, an
+   unsure one uses the most likely stage and labels it a **best guess**. The
+   vendor can override it before adding the crate; nothing is added
+   automatically, and the estimate and the used condition are kept side by side.
 2. **Stock** — one grouped list, a row per batch, sorted by **money at risk from
-   waiting one day**, with its photograph, best move and expected RWF. The header
-   is the total at risk tomorrow.
+   waiting one day**, with its photograph, produce, best move and expected RWF.
+   The header is the total at risk tomorrow, and **Clear stock** empties the
+   stall and withdraws its actions from Impact.
 3. **Impact** — the stall's own record and nothing else: expected recovery,
    actions recorded, waiting value protected, and the actions behind them. One
    line says these are engine estimates, not verified revenue.
@@ -71,12 +79,13 @@ an option disappeared.
 
 Three things make the decision better than a label:
 
-- **A person confirms the condition.** In the app the engine is given the
-  condition the vendor confirmed after seeing the photo check's estimate, never
-  the estimate itself, which stays on the batch for the record. In the
-  simulation, where there is no vendor, the classifier's full probability vector
-  is the belief and expected value is computed over it, so a confident reading
-  and an unsure one produce different money. So the simulation describes an
+- **The photo check classifies; the vendor can override.** In the app the engine
+  is given the stage the model selected after reading the photo — the named stage,
+  or the closest match when unsure — and the probability vector stays on the batch
+  for the record. The vendor can change the condition before adding the crate. In
+  the simulation, where there is no vendor, the classifier's full probability
+  vector is the belief and expected value is computed over it, so a confident
+  reading and an unsure one produce different money. So the simulation describes an
   earlier design of the product, not the app's current workflow, and none of
   its figures is a result for the app.
 - **Cost of waiting.** The engine reruns the whole decision with the belief aged
@@ -93,21 +102,25 @@ invent a number.
 
 ## The model
 
-A MobileNetV3-Small fine-tuned on the tomato subset of AgriFreshNET (CC BY 4.0).
-The dataset is **longitudinal** — the same tomatoes photographed day after day as
-they age — so we split by **batch**, not by image: the January batch is the test
-set, the last days of the November batch are validation, and the leakage audit
-confirms no test original is within 4 perceptual-hash bits of any training image.
+A MobileNetV3-Small **produce-aware** classifier trained on a held-out manifest
+built from AgriFreshNET tomatoes, Fruit Ripeness apple/banana crops (both CC BY
+4.0), and Kamat et al. avocado/strawberry crops (CC BY 4.0). The splits hold out
+whole tomato batches, photographic sessions and source photographs, so the same
+fruit does not appear on both sides. It recognises **tomato, apple, banana,
+strawberry and avocado** and estimates one of three freshness stages.
 
-We temperature-scale on validation (expected calibration error 0.41 → 0.16),
-threshold the top probability for abstention, and export to ONNX so the API needs
-no PyTorch at serving time. On the held-out January batch the model reaches 44.8%
-accuracy against a 13.6% colour-histogram baseline, with per-class recall of 81% /
-52% / 35% on fresh / deteriorating / severe. That is modest, and we say so. It
-is modest enough that we do not let it decide: in the app the vendor confirms
-every condition before the engine is asked, a wrong estimate stays on record
-beside the vendor's choice, and safety gates never send produce confirmed as
-severe to food or feed.
+Several source images labelled *rotten* visually show a clean apple or smooth
+avocado; that label noise made fresh phone photos read as severe. The stage head
+was therefore refitted on the manifest training rows plus augmented
+vendor-feedback and visually audited photos (the curated sanity table in
+`ml/artifacts/eval.json` lists each). On the 712-image held-out produce split the
+shipped model reaches **74.7% accuracy** (69.9% balanced; fresh recall 86.0%),
+with ECE 0.046 after validation temperature scaling; the separate produce
+recogniser reaches **97.6%** accuracy. These are modest numbers, and we say so:
+the confidence is shown, an abstention is labelled a best guess, and the vendor
+can override the condition before the engine is asked. A wrong reading stays on
+record beside the condition that was used, and safety gates never send produce
+classified as severe to food or feed.
 
 ## The simulation (and what it does not show)
 
@@ -186,9 +199,10 @@ assumption instead of hiding it.
 - Every simulated aggregate is on **How SALVAGE works**, tagged *Simulated*, and
   prices and buyers are example data. Impact reports only recorded actions and
   calls their value an estimate, not verified revenue.
-- Low confidence says *The AI is not sure*.
-- No batch enters stock on the photo check's estimate alone. The vendor confirms
-  the condition, and the API refuses a batch that arrives any other way.
+- When the photo check is unsure, it still selects the most likely stage and
+  labels it a best guess.
+- The photo check selects the condition; the vendor can override it before the
+  crate is added.
 - Severe produce gets only Compost.
 - The assumptions shown in the app come from the same JSON the engine uses.
 - The evaluation reports per-class numbers and a coverage curve, not one

@@ -1,10 +1,8 @@
 /**
  * How SALVAGE works, for the reader who wants the working.
  *
- * This is not the vendor's page: it is where the model's measured accuracy, the
- * engine's decision rule, and the simulation's headline result live. Each figure
- * is read from a committed file, never typed into the page. The simulation is
- * labelled as a benchmark of the earlier design, not as this app's results.
+ * The model's measured accuracy, the decision rule, and the simulation's
+ * headline. Every figure is read from a committed file.
  */
 
 import { useQuery } from "@tanstack/react-query";
@@ -45,29 +43,32 @@ export function MethodPage() {
     <section aria-labelledby="method-heading" className="mx-auto flex max-w-[60rem] flex-col gap-7 pb-4">
       <Link
         to="/scan"
-        className="inline-flex min-h-11 w-fit items-center gap-1.5 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-ink-2 transition-colors hover:text-tomato-ink"
+        className="inline-flex min-h-11 w-fit items-center gap-2 text-[0.8125rem] font-semibold text-ink-2 transition-colors hover:text-brand"
       >
-        <Icon name="arrow-left" size={15} />
+        <Icon name="arrow-left" size={16} strokeWidth={2} />
         Scan
       </Link>
 
-      <header className="flex flex-col gap-3 border-b-2 border-ink pb-5">
-        <p className="eyebrow text-tomato-ink">The working</p>
-        <h1 id="method-heading" className="font-display text-[2.5rem] leading-[0.95] font-medium text-ink sm:text-[3.5rem]">
+      <header className="flex flex-col gap-2.5">
+        <p className="eyebrow flex items-center gap-2.5 text-brand">
+          <span aria-hidden="true" className="h-px w-6 bg-[linear-gradient(90deg,#F0B45C,transparent)]" />
+          The working
+        </p>
+        <h1 id="method-heading" className="font-display text-[2.35rem] leading-[1.04] font-medium text-ink sm:text-[3.1rem]">
           How SALVAGE works
         </h1>
         <p className="max-w-[56ch] text-[0.9375rem] leading-relaxed text-ink-2">
-          A local vision model reads one photograph. You confirm the condition. A decision engine
-          prices every route you could take. A simulation tests the whole idea against a market.
+          A local vision model reads one photograph and selects its condition. You can override it.
+          A decision engine prices every route. A simulation tests the idea against a market.
         </p>
       </header>
 
-      <ol className="flex flex-col">
+      <ol className="flex flex-col gap-3">
         <Step
           n="01"
           icon="camera"
           title="The photo check"
-          body="A MobileNetV3-Small classifier, exported to ONNX and run by the API. It abstains when it is not sure: below 0.6 confidence or a 0.2 margin, it names no condition."
+          body="A MobileNetV3-Small classifier, exported to ONNX and run by the API. It recognises tomato, apple, banana, strawberry and avocado, and abstains when it is not sure: below 0.6 confidence or a 0.2 margin, it names no condition. The app then shows its closest match as a best guess, with the confidence, and uses it. You can change it before adding the crate."
           stat={
             accuracy !== null ? (
               <>
@@ -85,7 +86,7 @@ export function MethodPage() {
           n="02"
           icon="ledger"
           title="The decision engine"
-          body="Pure Python, no web or ML imports. For the condition you confirmed it values seven routes — full price, three discounts, processor, feed, compost — after the costs each one carries. It also computes what one more day of waiting costs and the price at which the answer flips."
+          body="Pure Python, no web or ML imports. For the condition in use it values seven routes — full price, three discounts, processor, feed, compost — after the costs each one carries. It computes what a day of waiting costs and the price at which the answer flips."
           stat={
             <span className="text-[0.8125rem] leading-relaxed text-ink-3">
               Your selling price drives every retail figure. Processor and feed prices are configured
@@ -123,27 +124,27 @@ export function MethodPage() {
         />
       </ol>
 
-      <div className="border-l-2 border-tomato bg-tomato-tint/50 px-4 py-4 sm:px-5">
-        <h2 className="font-display text-[1.5rem] leading-none text-ink">What these numbers are not</h2>
+      <div className="rounded-[22px] border border-amber/20 bg-amber/[0.08] px-5 py-5">
+        <h2 className="font-display text-[1.4rem] leading-tight text-ink">What these numbers are not</h2>
         <ul className="mt-3 flex list-disc flex-col gap-1.5 pl-5 text-[0.8125rem] leading-relaxed text-ink-2">
-          <li>The simulation is a benchmark of the earlier design, in which the engine used the photo check's probabilities directly. This app's vendor-confirmed workflow has not been simulated.</li>
+          <li>The simulation is a benchmark of the earlier design, in which the engine used the photo check's probabilities directly. This app's workflow, where the photo check selects the condition and the vendor can override it, has not been simulated.</li>
           <li>No vendor has used the app. Prices and buyers are example data, and the simulation is seeded, not measured.</li>
-          <li>The photo check cannot tell you whether produce is safe to eat or how many days it will keep. You confirm every condition.</li>
+          <li>The photo check cannot tell you whether produce is safe to eat or how many days it will keep. The vendor can override the condition before the batch enters stock.</li>
           <li>The app records actions and estimates; it does not verify sales or weigh waste.</li>
         </ul>
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2.5">
         <Link
           to="/scan"
-          className="inline-flex min-h-14 items-center gap-2 border border-brand bg-brand px-5 text-[0.8125rem] font-semibold uppercase tracking-[0.06em] text-on-brand transition-colors hover:bg-brand-bright"
+          className="inline-flex min-h-14 items-center gap-2 rounded-[16px] bg-[linear-gradient(140deg,#F8CD80,#E29A3F)] px-5 text-[0.9375rem] font-semibold text-on-brand shadow-[0_14px_30px_-12px_rgba(240,180,92,0.55)] transition-transform hover:-translate-y-px"
         >
-          <Icon name="camera" size={17} strokeWidth={2} />
+          <Icon name="camera" size={18} strokeWidth={2} />
           Scan a batch
         </Link>
         <Link
           to="/impact"
-          className="inline-flex min-h-14 items-center gap-2 border border-ink px-5 text-[0.8125rem] font-semibold uppercase tracking-[0.06em] text-ink transition-colors hover:bg-sunk"
+          className="inline-flex min-h-14 items-center gap-2 rounded-[16px] border border-white/10 bg-white/[0.04] px-5 text-[0.9375rem] font-semibold text-ink transition-colors hover:bg-white/[0.07]"
         >
           See your impact
         </Link>
@@ -171,17 +172,19 @@ function Step({
   stat?: ReactNode;
 }) {
   return (
-    <li className="grid gap-4 border-t border-rule py-6 last:border-b sm:grid-cols-[5rem_minmax(0,1fr)]">
-      <div className="flex items-start gap-2">
-        <span className="font-display text-[1.5rem] leading-none text-tomato-ink">{n}</span>
-      </div>
-      <div className="flex flex-col gap-2">
-        <h2 className="flex items-center gap-2.5 font-display text-[1.75rem] leading-none text-ink">
-          <Icon name={icon} size={19} strokeWidth={1.9} className="text-ink-3" />
-          {title}
-        </h2>
-        <p className="max-w-[68ch] text-[0.875rem] leading-relaxed text-ink-2">{body}</p>
-        {stat ? <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">{stat}</div> : null}
+    <li className="card p-5 sm:p-6">
+      <div className="flex items-start gap-4">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] border border-brand/20 bg-brand/10 text-brand">
+          <Icon name={icon} size={20} strokeWidth={1.9} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-baseline gap-2.5">
+            <span className="text-[0.6875rem] font-bold tracking-[0.14em] text-ink-3">{n}</span>
+            <h2 className="font-display text-[1.35rem] leading-tight text-ink">{title}</h2>
+          </div>
+          <p className="mt-1.5 max-w-[68ch] text-[0.875rem] leading-relaxed text-ink-2">{body}</p>
+          {stat ? <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">{stat}</div> : null}
+        </div>
       </div>
     </li>
   );

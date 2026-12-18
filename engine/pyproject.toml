@@ -11,14 +11,10 @@ dependencies = []
 license = "MIT"
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "hypothesis>=6", "ruff>=0.8", "mypy>=1.13"]
+dev = ["ruff>=0.8", "mypy>=1.13"]
 
 [tool.setuptools.packages.find]
 include = ["salvage_engine*"]
-
-[tool.pytest.ini_options]
-testpaths = ["tests"]
-addopts = "-q"
 
 [tool.ruff]
 line-length = 120

@@ -5,6 +5,9 @@
 
 export type Stage = "fresh" | "deteriorating" | "severe";
 
+/** The produce types the photo check can recognise. */
+export type Produce = "tomato" | "apple" | "banana" | "strawberry" | "avocado";
+
 export type Strategy =
   | "full_price"
   | "discount_10"
@@ -32,6 +35,8 @@ export interface Option {
   net_value: number;
   allowed: boolean;
   reason: string | null;
+  /** For retail options: the per-kg price after the discount, from the vendor's price. */
+  unit_price_rwf_per_kg?: number | null;
   buyer_id: string | null;
 }
 
@@ -47,6 +52,8 @@ export interface Batch {
   effective_sale_price_rwf_per_kg?: number;
   /** Whose price that was: the batch's, the vendor's saved default, or the example. */
   sale_price_source?: "vendor" | "vendor_default" | "example";
+  /** The produce type the photo check recognised, when one was recorded. */
+  produce?: Produce | null;
   /** "ai_scan": a photo check, then the vendor confirmed a condition. "manual": the vendor's own entry. */
   source: BatchSource;
   /** The condition the vendor confirmed. Every recommendation uses this one. Null when it was never confirmed. */
@@ -198,6 +205,9 @@ export interface ScanResult {
   confidence: number;
   needs_human_check: boolean;
   note: string;
+  /** The produce the recogniser saw, or null when it was not available. */
+  produce?: Produce | null;
+  produce_confidence?: number | null;
   model_version: string | null;
 }
 

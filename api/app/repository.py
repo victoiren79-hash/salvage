@@ -70,6 +70,7 @@ def _row_to_batch(row: sqlite3.Row) -> dict:
         "needs_human_check": None if row["needs_human_check"] is None else bool(row["needs_human_check"]),
         "handled_at": datetime.fromisoformat(row["handled_at"]) if row["handled_at"] else None,
         "handled_strategy": row["handled_strategy"],
+        "produce": row["produce"],
         "is_demo": bool(row["is_demo"]),
         "removed": bool(row["removed"]),
     }
@@ -172,8 +173,8 @@ def create_batch(
             INSERT INTO batches (
                 batch_id, vendor_id, qty_kg, sale_price_rwf_per_kg, mold_flag, created_on, source,
                 confirmed_stage, confirmed_at, stage_probs, ai_stage, ai_confidence,
-                needs_human_check, handled_at, handled_strategy, is_demo, removed, photo_jpeg
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 0, 0, ?)
+                needs_human_check, handled_at, handled_strategy, is_demo, removed, photo_jpeg, produce
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 0, 0, ?, ?)
             """,
             (
                 batch_id,
@@ -190,6 +191,7 @@ def create_batch(
                 values["ai_confidence"],
                 values["needs_human_check"],
                 photo_jpeg,
+                payload.produce,
             ),
         )
         _append_event(
@@ -202,6 +204,7 @@ def create_batch(
                 "qty_kg": payload.qty_kg,
                 "confirmed_stage": payload.confirmed_stage,
                 "source": values["source"],
+                "produce": payload.produce,
             },
         )
         row = connection.execute(

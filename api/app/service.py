@@ -70,13 +70,20 @@ def context_for(
     )
 
 
-def _option_out(option: Option) -> OptionOut:
+def _option_out(option: Option, normal_price: float | None = None) -> OptionOut:
+    unit_price = None
+    assumptions = option.assumptions_used or {}
+    if normal_price is not None and option.strategy.startswith(("full_price", "discount_")):
+        raw_discount = assumptions.get("discount_pct")
+        discount = float(raw_discount) if isinstance(raw_discount, (int, float)) else 0.0
+        unit_price = round(normal_price * (1.0 - discount / 100.0), 2)
     return OptionOut(
         strategy=option.strategy,  # type: ignore[arg-type]  # engine ids are the API's literal values
         label=option.label or option.strategy,
         net_value=round(option.net_value, 2),
         allowed=option.allowed,
         reason=option.reason,
+        unit_price_rwf_per_kg=unit_price,
         buyer_id=option.buyer_id,
     )
 
@@ -89,11 +96,16 @@ def recommendation_out(
     sale_price: dict[str, object] | None = None,
 ) -> RecommendationOut:
     by_day = {point.days: point for point in recommendation.cost_of_waiting.points}
+    normal_price = None
+    if sale_price:
+        per_kg = sale_price.get("per_kg")
+        if isinstance(per_kg, (int, float)):
+            normal_price = float(per_kg)
     return RecommendationOut(
         batch_id=batch_id,
-        top=_option_out(recommendation.top),
+        top=_option_out(recommendation.top, normal_price),
         explanation=recommendation.explanation,
-        options=[_option_out(option) for option in recommendation.options],
+        options=[_option_out(option, normal_price) for option in recommendation.options],
         cost_of_waiting=CostOfWaitingOut(
             today=round(by_day[0].best_value, 2),
             wait_1d=round(by_day[1].best_value, 2),

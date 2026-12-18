@@ -174,7 +174,7 @@ class RateLimiter:
             return limit.retry_after(entry.tokens)
 
     def reset(self) -> None:
-        """Forget every bucket. For tests, and for a deliberate operator reset."""
+        """Forget every bucket, for a deliberate operator reset."""
         with self._lock:
             self._buckets.clear()
 
@@ -198,7 +198,7 @@ class RateLimiter:
 
 
 limiter = RateLimiter()
-"""The process-wide limiter the routes use. `reset()` exists for tests."""
+"""The process-wide limiter the routes use."""
 
 
 def client_ip(scope: Scope) -> str:

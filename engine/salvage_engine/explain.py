@@ -1,8 +1,8 @@
 """Explanation sentences, built only from computed values.
 
 A template fills in numbers that already exist in the recommendation data, so a
-sentence cannot invent facts. A test pins that: every number in the sentence
-must appear in the option data.
+sentence cannot invent facts: every number in the sentence must appear in the
+option data.
 """
 
 from __future__ import annotations

@@ -1,11 +1,14 @@
 /**
  * Money, formatted one way.
  *
- * **RWF is the unit of record and the only currency the app shows.** There is no
- * currency switch: a vendor in Kigali reads francs, and a second display currency
- * would be a setting that changes nothing about the produce. The server still
- * supports USD conversion at its dated, published rate, and `formatRwf` can render
- * it; that path exists for the API and its tests, not for a screen.
+ * **RWF is the unit of record; USD is a conversion of it.** Every stored amount is
+ * in francs. The top-bar switch changes how amounts are shown, never what is
+ * stored: USD figures are derived at the dated, published rate the server sends
+ * with `GET /currency`.
+ *
+ * The display choice is a browser preference, kept in localStorage so it survives
+ * a reload without writing to the shared stall's account. The server's own
+ * `currency` setting is the starting point when this browser has no preference.
  *
  * Every figure goes through `formatRwf`, so two screens cannot disagree about an
  * amount. A recorded action can pass the rate it was recorded under, so history
@@ -13,6 +16,8 @@
  */
 
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { apiGet } from "../api/client";
 import type { Currency, CurrencySettings } from "../api/types";
 
 /** The rate a conversion uses. `rwfPerUsd` is RWF for one US dollar. */
@@ -44,6 +49,26 @@ export type FormatOptions = {
 
 const DEFAULT_CURRENCY: Currency = "RWF";
 
+/** The browser-level display preference, not the stall's account setting. */
+export const DISPLAY_CURRENCY_KEY = "salvage.display.currency";
+
+export function readDisplayCurrency(): Currency | null {
+  try {
+    const value = window.localStorage.getItem(DISPLAY_CURRENCY_KEY);
+    return value === "RWF" || value === "USD" ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+export function rememberDisplayCurrency(currency: Currency): void {
+  try {
+    window.localStorage.setItem(DISPLAY_CURRENCY_KEY, currency);
+  } catch {
+    // A browser with storage disabled still gets the choice for this visit.
+  }
+}
+
 const CurrencyContext = createContext<CurrencyState>({
   currency: DEFAULT_CURRENCY,
   rate: null,
@@ -51,7 +76,7 @@ const CurrencyContext = createContext<CurrencyState>({
   format: (value) => formatRwf(value, "RWF", null),
 });
 
-/** Render an RWF amount in `currency` at `rate`. Exported for tests and for code outside React. */
+/** Render an RWF amount in `currency` at `rate`. Exported for reuse across the app. */
 export function formatRwf(
   value: number | null | undefined,
   currency: Currency,
@@ -86,12 +111,15 @@ export function formatRwf(
  */
 export function CurrencyProvider({
   settings,
+  currency: chosen,
   children,
 }: {
   settings: CurrencySettings | undefined;
+  /** The browser's display choice, when it has one. */
+  currency?: Currency;
   children: ReactNode;
 }) {
-  const currency: Currency = settings?.currency ?? DEFAULT_CURRENCY;
+  const currency: Currency = chosen ?? settings?.currency ?? DEFAULT_CURRENCY;
   const rate: Rate | null = settings
     ? {
         rwf_per_usd: settings.rate.rwf_per_usd,
@@ -123,4 +151,20 @@ export function CurrencyProvider({
 /** The formatting function alone, which is what every call site needs. */
 export function useMoney(): CurrencyState["format"] {
   return useContext(CurrencyContext).format;
+}
+
+/** The display currency and rate, for screens with an amount input. */
+export function useCurrency(): CurrencyState {
+  return useContext(CurrencyContext);
+}
+
+/** The rate and choice, for the shell's currency switch. One cached request. */
+export function useCurrencySettings(enabled = true) {
+  return useQuery({
+    queryKey: ["currency"],
+    queryFn: () => apiGet<CurrencySettings>("/currency"),
+    enabled,
+    staleTime: 5 * 60_000,
+    retry: 0,
+  });
 }

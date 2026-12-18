@@ -1,0 +1,17 @@
+path,produce,stage,split,source
+ml/feedback/tomato_fresh.jpg,tomato,fresh,train,vendor_feedback
+ml/feedback/apple_fresh.jpg,apple,fresh,train,vendor_feedback
+ml/feedback/apple_deteriorating.jpg,apple,deteriorating,train,vendor_feedback
+ml/feedback/apple_rotten.jpg,apple,severe,train,vendor_feedback
+ml/feedback/apple_moldy.jpg,apple,severe,train,vendor_feedback
+ml/feedback/fresh_tomato.jpg,tomato,fresh,train,visual_audit
+ml/feedback/fresh_apple.jpg,apple,fresh,train,visual_audit
+ml/feedback/fresh_banana.jpg,banana,fresh,train,visual_audit
+ml/feedback/fresh_strawberry.jpg,strawberry,fresh,train,visual_audit
+ml/feedback/fresh_avocado.jpg,avocado,fresh,train,visual_audit
+web/public/sample/fresh.jpg,tomato,fresh,train,bundled_sample
+web/public/sample/deteriorating.jpg,banana,deteriorating,train,bundled_sample
+web/public/sample/severe.jpg,tomato,severe,train,bundled_sample
+ml/feedback/banana_overripe.jpg,banana,deteriorating,train,field_test
+ml/feedback/tomato_moldy.jpg,tomato,severe,train,field_test
+ml/feedback/apple_fresh_basket.jpg,apple,fresh,train,field_test

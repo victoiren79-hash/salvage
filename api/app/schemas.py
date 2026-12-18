@@ -15,6 +15,8 @@ from pydantic_core import PydanticCustomError
 
 StageName = Literal["fresh", "deteriorating", "severe"]
 
+ProduceName = Literal["tomato", "apple", "banana", "strawberry", "avocado"]
+"""The produce types the photo check can recognise. A batch from a text-only entry may have none."""
 Currency = Literal["RWF", "USD"]
 """The two supported display currencies. RWF is the unit of record; see app.currency."""
 
@@ -128,6 +130,16 @@ class ScanOut(BaseModel):
         )
     )
     note: str = Field(description="One-line observation, in the vendor's words.")
+    produce: ProduceName | None = Field(
+        default=None,
+        description="What produce the recogniser saw, or null when that model did not load or was unsure.",
+    )
+    produce_confidence: float | None = Field(
+        default=None,
+        ge=0,
+        le=1,
+        description="Confidence in `produce`, 0 to 1. Null when no produce was named.",
+    )
     model_version: str | None = None
 
 
@@ -169,6 +181,10 @@ class BatchIn(BaseModel):
             "says in `sale_price_source`."
         ),
     )
+    produce: ProduceName | None = Field(
+        default=None,
+        description="The produce type the photo check recognised. Optional; a manual entry may omit it.",
+    )
     mold_flag: bool = Field(default=False, description="Visible mold on any fruit.")
     photo_thumb: str | None = Field(
         default=None,
@@ -208,6 +224,13 @@ class OptionOut(BaseModel):
         default=None,
         description="Why the option is not allowed, or a caveat worth showing when it is.",
     )
+    unit_price_rwf_per_kg: float | None = Field(
+        default=None,
+        description=(
+            "For a retail option: the per-kilogram price after the discount, computed from "
+            "the vendor's sale price. Null for processor, feed and compost."
+        ),
+    )
     buyer_id: str | None = None
 
 
@@ -234,6 +257,10 @@ class BatchOut(BaseModel):
             "price, used because the vendor has named no price at all -- an assumption, not "
             "the vendor's figure."
         ),
+    )
+    produce: ProduceName | None = Field(
+        default=None,
+        description="The produce type recorded for this batch, or null when it was not recorded.",
     )
     source: BatchSource = Field(
         description=(
@@ -325,6 +352,12 @@ class BatchListOut(BaseModel):
     urgent_value_rwf: float = Field(
         default=0.0, description="Total expected value of acting now on those urgent batches."
     )
+
+
+class BatchClearOut(BaseModel):
+    """Live batches removed by a clear-stock request."""
+
+    removed: int = Field(description="How many live batches were removed, including handled ones.")
 
 
 class CostOfWaitingOut(BaseModel):

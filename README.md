@@ -3,7 +3,8 @@
 **Turn tomorrow's waste into today's income.**
 
 Salvage is a mobile web app for small produce vendors. You photograph a batch of
-tomatoes; the app estimates how fresh it is, **you confirm the condition**, and it
+produce — tomatoes, apples, bananas, strawberries or avocados; the app estimates
+how fresh it is and recognises what it is, **you confirm the condition**, and it
 tells you the most profitable move *before* the produce loses its value: sell at
 full price, discount, sell to a processor or feed buyer, or compost. The number it
 puts on each option is an expected value under stated assumptions, not a guess,
@@ -12,10 +13,10 @@ and every screen shows what waiting another day would cost in RWF.
 > **Honesty first.** This is a hackathon prototype. The aggregate savings on the
 > **How SALVAGE works** page come from a **seeded simulation** and are labelled
 > *Simulated*. Prices and buyers are **example data**. The photo check is a
-> **visual estimate**, not a food-safety assessment, and it never decides alone:
-> the vendor confirms every batch's condition before it enters stock. The model
-> is honest about when it is unsure. The app opens straight into a working stall;
-> there is no sign-up.
+> **visual estimate**, not a food-safety assessment. SALVAGE's model selects each
+> batch's condition; the vendor can override it before the batch enters stock.
+> The app shows the confidence and whether the condition was a best guess. The
+> app opens straight into a working stall; there is no sign-up.
 
 ## Why the decision matters more than the label
 
@@ -56,10 +57,10 @@ py -3.11 -m venv .venv
 .venv/Scripts/python.exe -m pip install -e ./engine -e ./sim
 .venv/Scripts/python.exe -m pip install -r ./api/requirements.txt
 
-# 2. Serve the API (needs ml/artifacts/model.onnx, which is committed)
+# 2. Serve the API (needs ml/artifacts/model.onnx and produce.onnx, committed)
 #    No token or account is needed. The web app opens the starter stall on its
-#    first request. The stall starts empty: the samples load only if you ask
-#    for them from Stock.
+#    first request. The stall starts empty; Scan offers three sample photos
+#    that run through the real photo check.
 cd api
 SALVAGE_DATA_DIR=../data .venv/Scripts/python.exe -m uvicorn app.main:app --port 8000
 
@@ -71,52 +72,50 @@ npm run dev          # http://localhost:5173
 
 The SQLite file is created under `SALVAGE_DATA_DIR` on first start, so stock and
 recorded decisions survive a restart. `SALVAGE_DB_PATH=:memory:` gives a
-throwaway database instead (that is what the tests use).
+throwaway database instead.
 
 The first request from the web app is `POST /stall/session`. It returns a token
 for the starter stall. No name or password is involved, and the endpoint takes no
 caller input, so it cannot be pointed at another stall. The stall opens **empty**:
-a visitor sees only produce they added. The three sample batches are loaded only
-when the empty Stock screen offers **Or load 3 sample batches**, which calls
-`POST /stall/sample`; they can be removed one at a time like any other batch. On a
-public deployment every visitor shares that starter stall, so stock loaded there
-is public, and so are the actions recorded against it. `SALVAGE_SEED_STOCK=1`
-loads the samples at startup for a local run. The account API still exists for a
-deployment that needs private stalls; it is documented below and is not the app's
-front door.
+a visitor sees only produce they added, and no screen offers sample or demo stock.
+Scan does offer three bundled sample photographs (fresh, deteriorating, severely
+deteriorated) which are fetched and posted to the real `/scan` endpoint, exactly
+like an uploaded photo. `POST /stall/sample` remains an authenticated API fixture,
+and `SALVAGE_SEED_STOCK=1` can seed a local database at startup, but the app calls
+neither. On a public deployment every visitor shares that starter stall, so
+whatever is added there is public, and so are the actions recorded against it.
+The account API still exists for a deployment that needs private stalls; it is
+documented below and is not the app's front door.
 
-`api/requirements.txt` is the single runtime dependency list: the `Dockerfile`,
-this step and the clean-environment test all read it, so a package the API
-imports cannot be installed locally but missing in the image.
+`api/requirements.txt` is the single runtime dependency list: the `Dockerfile`
+and this step both read it, so a package the API imports cannot be installed
+locally but missing in the image.
 
 The **How SALVAGE works** page (`/method`) reads `web/public/sim/*.json`, so the
 simulation figures render even when the API is asleep.
 
-## Tests
+## Submission kit
 
-```bash
-cd engine && ../.venv/Scripts/python.exe -m pytest      # 149 tests
-cd sim    && ../.venv/Scripts/python.exe -m pytest      #  46 tests
-cd api    && ../.venv/Scripts/python.exe -m pytest      # 485 tests
-cd web    && npm run test                                # 143 tests
-```
-
-The API suite needs `httpx` for Starlette's `TestClient`. It is a test-only
-package and is deliberately not in `api/requirements.txt`, so the runtime image
-does not install it; the local `.venv` above has it.
+[DEVPOST.md](DEVPOST.md) contains the ready-to-paste Devpost story, built-with
+tags, try-it-out links, a 3-minute demo video script, and the screenshot shot
+list.
 
 ## Screens
 
 Three tabs: **Scan**, **Stock**, **Impact**. There is no sign-in screen and no
 settings screen: the app opens the starter stall and lands on Scan. Scan takes a
-photo (or a bundled sample), runs the real model, and keeps the vendor's
-confirmation, the weight and the selling price on the same screen — no dialog to
-open for two numbers. Stock is one grouped list, a row per batch, sorted by the
-money at risk from waiting, with the best move and what it is worth; it is empty
-until the vendor adds something. Impact is the stall's own record and nothing
-else: expected recovery, actions recorded, waiting value protected, and the
-actions behind them. Every amount is in Rwandan francs; there is no display
-currency to choose.
+photo (upload, camera, or one of three real sample photographs), or lets the
+vendor enter the condition by hand, and keeps the confirmation, the weight and
+the selling price on the same screen — no dialog to open for two numbers. Stock
+is one grouped list, a row per batch, sorted by the money at risk from waiting,
+with the best move and what it is worth; it is empty until the vendor adds
+something, and **Clear stock** removes every batch and refreshes Impact too.
+Impact is the stall's own record and nothing else: expected recovery, actions
+recorded, waiting value protected, and the actions behind them. Every stored
+amount is in Rwandan francs; the top-right switch shows those amounts in RWF or
+converts them to USD at the dated, published rate the API serves. Discount and
+full-price options carry the per-kg price computed by the engine from the
+vendor's own selling price, not a fixed example figure.
 
 The simulation is not on Impact. It lives on **How SALVAGE works** (`/method`),
 linked from Scan and Impact, together with the model's measured accuracy and the
@@ -137,8 +136,13 @@ size), but no screen calls it.
 # data: download + verify + split (deterministic; the test split is frozen)
 .venv/Scripts/python.exe -m ml.prepare_data
 
-# evaluation and artifacts (uses the committed checkpoint)
-.venv/Scripts/python.exe -m ml.evaluate
+# multi-produce manifest, stage model, produce recogniser and the re-fitted head
+# (the external datasets live under data/external; see "Data credit")
+.venv/Scripts/python.exe -m ml.prepare_produce --force
+.venv/Scripts/python.exe -m ml.train_produce --epochs 8
+.venv/Scripts/python.exe -m ml.finetune_stage_market --epochs 2 --accept
+.venv/Scripts/python.exe -m ml.train_produce_type
+.venv/Scripts/python.exe -m ml.train_produce_head
 
 # the simulation: 1,000 vendor-runs, sensitivity, misspecification, model worth.
 # About six minutes, because every open batch is decided again each day.
@@ -156,11 +160,13 @@ outcomes of the seeded simulation under the placeholder assumptions in
 [what the simulation does not show](#what-the-simulation-does-not-show).
 
 They are not a result for the app as it now works, either. The simulated arm is
-the **earlier design**, in which the engine used the photo check's
-probabilities directly and no vendor took part. The app now gives the engine
-the condition the vendor confirms, and no run simulates that, because how often
-a vendor confirms correctly has never been measured. The results are kept as a
-benchmark of the earlier design, and the How SALVAGE works page says so first.
+the **earlier design**, in which the engine used the photo check's probability
+vector directly and no vendor took part. The app now gives the engine the photo
+check's chosen condition — the named stage, or the closest match when unsure — and
+the vendor can override it. No run simulates that exact workflow: how often a
+vendor overrides a wrong classification has never been measured. The results are
+kept as a benchmark of the earlier design, and the How SALVAGE works page says so
+first.
 
 | | Baseline: sell and bin | Rule of thumb: discount when soft | **Earlier design** |
 |---|---|---|---|
@@ -241,52 +247,61 @@ and the engine's estimate of their value. The prototype has no recorded vendor
 revenue and no measured waste, and Impact says so in one line rather than a page
 of caveats.
 
-## The vendor confirms every condition
-
-A photo check's estimate never decides anything on its own:
+## The photo check decides; the vendor can override
 
 ```
-Photo -> the photo check's estimate -> the vendor confirms a condition
-       -> the batch enters actionable stock -> the engine recommends
-       -> the vendor records the action -> it appears in the session ledger
+Photo -> the photo check reads it and selects a condition
+      -> the app fills the condition and adds the crate on one tap
+      -> the batch enters actionable stock -> the engine recommends
+      -> the vendor records the action -> it appears in the session ledger
 ```
+
+The app does the classification. A confident photo check uses its named stage; an
+unsure one uses the highest-probability stage and labels it a **best guess**. The
+vendor does not choose from a list: the condition is already selected, with its
+confidence and the model's reading on screen. They can change it before adding
+the crate, and the estimate stays on the batch either way. If the photo check is
+unavailable, the vendor can enter a condition by hand; that is the only manual
+path.
 
 The last step is a record, not a sale. Tapping an option on the Recommendation
 screen, or on a batch in Stock, posts one action to `POST /batches/{id}/act`,
 marks the batch handled, and adds an entry to the session ledger on Impact. The
 entry carries the engine's estimate of what that option is worth for the
-confirmed condition; the app does not check that the action was carried out and
-records no sale. Nothing in the workflow is built on the photo check's estimate.
+condition used; the app does not check that the action was carried out and
+records no sale.
 
-The Scan screen shows the estimate and how sure the photo check is, and explains
-that it is a visual estimate, not a food-safety assessment. No condition is
-preselected: nothing is added until the vendor taps one. If the vendor confirms
-a different condition, both are kept: the estimate stays on the batch, and the
-engine is given the vendor's choice. If the photo check is unavailable, the
-vendor enters the condition by hand, and the batch is recorded as a manual entry
-with no estimate attached.
+`POST /batches` still requires `confirmed_stage`; the app fills it from the photo
+check's condition. The probabilities and the stage that was used are stored
+separately, so the estimate remains on record. A stored batch that has no stage
+at all, which only a record written before this rule existed can be, is refused
+by the recommendation and action endpoints and is left out of every total.
 
-This is enforced by the API, not only by the screen. `POST /batches` refuses a
-photo check's estimate that arrives without `confirmed_stage` (422,
-`batch_unconfirmed`). The engine is handed the confirmed condition and nothing
-about the estimate. A stored batch that has no confirmation, which only a record
-written before this rule existed can be, is refused by the recommendation and
-action endpoints as well, and is left out of every total.
-
-One consequence worth knowing: in the app the engine no longer hedges its advice
-with the model's uncertainty. It answers for the condition the vendor confirmed,
-so the advice is only as good as that confirmation.
+One consequence worth knowing: the engine answers for the condition the photo
+check selected, so the advice is only as good as the model's classification. The
+app shows the confidence on the result and lets the vendor override a wrong
+reading before it enters stock.
 
 ## The model
 
-A MobileNetV3-Small fine-tuned on the tomato subset of **AgriFreshNET**, with
-temperature calibration (ECE 0.41 → 0.16) and a confidence threshold that turns
-"not sure" into a clear warning (*"The AI is not sure. Look at the tomatoes and
-choose the condition yourself"*) rather than a guess. On a held-out January
-batch it reaches **44.8% accuracy** against a **13.6%** colour-histogram
-baseline — modest, because the test batch is a different set of real tomatoes
-months later. Read the per-class numbers and the coverage curve, not one
-accuracy figure: [docs/eval-report.md](docs/eval-report.md).
+A MobileNetV3-Small **produce-aware** classifier, exported to ONNX and run by the
+API. It recognises **tomato, apple, banana, strawberry and avocado** and estimates
+one of three freshness stages for each (fresh, deteriorating, severely
+deteriorated). The stage head was refitted on the held-out manifest training rows
+plus augmented vendor-feedback and visually audited photos, because several source
+images labelled *rotten* visually show a clean red apple or smooth avocado and
+made fresh phone photos read as severe. On the 712-image held-out produce split
+the shipped model reaches **74.7% accuracy** (69.9% balanced; fresh recall 86.0%)
+with ECE 0.046 after temperature calibration. The separate produce recogniser
+reaches **97.6%** accuracy on the same held-out rows. Read the per-produce numbers,
+the noisy-label caveat, the curated sanity table and the coverage curve in
+[docs/eval-report.md](docs/eval-report.md); one headline is not the claim.
+
+The serving path normalizes a dark phone photo toward the training brightness
+before resizing; a confidence and margin test marks an unsure reading as a
+**best guess** rather than presenting it as certain. The app shows the recognised
+produce and the confidence, and the vendor can override the condition before the
+batch enters stock.
 
 The engine never consumes a bare label. In the **simulation** it consumes the
 model's whole **probability vector**, so a soft or uncertain reading changes the
@@ -298,36 +313,52 @@ are kept on the batch for the record.
 
 ## Data credit
 
-The tomato images come from the **AgriFreshNET Freshness and Shelf-Life Image
-Dataset**:
+- **Tomato:** the **AgriFreshNET Freshness and Shelf-Life Image Dataset** —
+  Risdin, F.; Salauddin, H.; Tufa, T. A.; Hossain, M. J. (2026), Mendeley Data,
+  V1, doi: 10.17632/42m5tb7yv9.1, **CC BY 4.0**. `ml/prepare_data.py` verifies
+  the archive's SHA-256 before extracting anything.
+- **Apple and banana:** the derived **Fruit Ripeness 12 clases** crops (from
+  *Fruit Ripeness* by Muhammad's Workspace on Roboflow Universe, derived by
+  Carlosmg23), **CC BY 4.0**.
+- **Avocado and strawberry:** Kamat et al., *Data in Brief* 60 (2025) 111663,
+  **CC BY 4.0**, bounding-box crops split by source photograph.
+- **Market feedback:** the small photos under `ml/feedback/` are vendor-supplied
+  test photos, visually audited reference images from the datasets above, the
+  three bundled sample photographs, and the three field scans reported on
+  2026-12-18 (overripe banana, mouldy tomato basket, fresh red apples), used to
+  correct the produce and stage heads. The curated sanity table in
+  `ml/artifacts/eval.json` lists what the shipped model reads for each.
 
-> Risdin, F.; Salauddin, H.; Tufa, T. A.; Hossain, M. J. (2026), *AgriFreshNET
-> Freshness and Shelf-Life Image Dataset*, Mendeley Data, V1,
-> doi: 10.17632/42m5tb7yv9.1. Licence: **CC BY 4.0**.
-
-The dataset is not vendored here; download it from
-<https://data.mendeley.com/datasets/42m5tb7yv9/1>. `ml/prepare_data.py` verifies
-the archive's SHA-256 before extracting anything.
-
-`web/public/sample/tomatoes.jpg` is one photograph from this dataset, included
-under the same CC BY 4.0 licence so **Try a sample** can run the real model
-without asking a visitor for a file.
+The external datasets are not vendored here (download steps are in the repo's
+data scripts and docs). The three bundled samples (`web/public/sample/fresh.jpg`,
+`deteriorating.jpg`, `severe.jpg`) are 1600px JPEG resizes of the field photos:
+a basket of fresh tomatoes (Pexels photo by Izafi), the overripe banana bunch and
+the mouldy tomato basket (also tracked in `ml/feedback/`). They replaced the
+earlier 512px dataset crops. The Scan screen posts them to the real model through
+the same upload path as a vendor photo.
 
 ## Limitations (stated, not hidden)
 
-- The model is trained on a small **longitudinal** dataset: the same tomatoes
-  photographed over days. The split is held out by **batch** for that reason,
-  and the test batch is a different set of tomatoes. Real market photos differ
-  from the dataset's lighting and backgrounds. The app is built to work when the
-  model is wrong: the vendor confirms every condition and may enter it by hand,
-  and a wrong estimate stays on record beside the vendor's choice instead of
-  being acted on.
-- Prices, buyers, transport and handling costs are **example data**.
+- The stage model is trained on several small, noisy datasets: the label *rotten*
+  sometimes covers fruit that still photographs healthy (an apple with a few
+  speckles, a dark ripe avocado). The split is held out by batch/session/source
+  photograph, and the
+  [evaluation report](docs/eval-report.md) reports per-produce recall rather than
+  hiding the noise in one average. Real market photos differ from the datasets'
+  lighting and backgrounds; the curated vendor-feedback photos are checked
+  separately. The app is built to work when the model is wrong: it selects a
+  condition, shows the confidence, labels an unsure reading a best guess, and
+  lets the vendor override it before adding stock. A wrong reading stays on
+  record beside the condition that was used. Produce outside the five supported
+  types is not recognised reliably.
+- Prices, buyers, transport and handling costs are **example data** and are not
+  per-produce; the vendor's own selling price drives retail figures.
 - All savings are **simulated** from stated assumptions, not measured from real
   vendors. They describe the earlier design, in which the engine used the photo
-  check's probabilities directly. The app's workflow, where the vendor confirms
-  the condition, has not been simulated: how often a vendor confirms correctly
-  has not been measured, so any such run would rest on an invented number. The
+  check's probabilities directly. The app's workflow, where the photo check
+  selects the condition and the vendor can override it, has not been simulated:
+  how often a vendor overrides a wrong classification has not been measured, so
+  any such run would rest on an invented number. The
   simulation, the sensitivity table and the misspecification test are all in
   `sim/` so anyone can rerun or challenge them.
 - The simulation's world model is **lenient**: buyers pay flat prices without
@@ -350,9 +381,9 @@ without asking a visitor for a file.
   multi-device session manager, and the token lives in `localStorage`, so an XSS
   bug on the app's origin could read it. An httpOnly cookie would be safer and
   needs a same-origin deploy plus CSRF handling. Details in `docs/deploy.md`.
-- No marketplace, no multi-produce support, no offline mode, no payment or
-  sale-confirmation flow: the app records an expected value, never what a buyer
-  actually paid. Those are listed under what we would build next.
+- No marketplace, no offline mode, no payment or sale-confirmation flow: the app
+  records an expected value, never what a buyer actually paid. Those are listed
+  under what we would build next.
 - **Abuse limits are per process, not distributed.** Registration and scanning are
   rate-limited per client, and request bodies are capped, but the counters live in
   one process's memory. Run two API workers and the effective limit doubles; put a
@@ -368,9 +399,10 @@ without asking a visitor for a file.
    design, not a result of the app. Impact carries only recorded actions and
    labels their value as an estimate, not verified revenue.
 3. Prices and buyers are labelled example data, with their source shown.
-4. Low confidence says *The AI is not sure*, never a guess.
-5. No batch enters stock on the photo check's estimate alone. The vendor
-   confirms the condition, and only that reaches the engine.
+4. When the photo check is unsure, it still selects the closest match and labels
+   it a best guess, with its confidence shown.
+5. The photo check selects the condition; the vendor can override it before the
+   batch enters stock, and only the condition that is used reaches the engine.
 6. Severely spoiled produce only ever gets **Compost**.
 7. The assumptions sheet in the app reads the **same config files** the engine
    uses.

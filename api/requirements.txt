@@ -1,7 +1,6 @@
 # Runtime dependencies of the Salvage API. This is the single list both the
 # Dockerfile and the local setup install, so a package missing here breaks
-# `docker build` and the clean-environment test alike, rather than only the
-# deployed container.
+# `docker build` and local setup alike, rather than only the deployed container.
 #
 # `app.inference` imports Pillow at module scope to decode uploads, and
 # `app.inference` is imported by `app.main`, so a missing Pillow stops the whole

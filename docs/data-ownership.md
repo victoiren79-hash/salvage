@@ -32,7 +32,7 @@ and each query names which one it means. That is why the primary key is
    (tokens issued before sessions existed).
 3. It returns a `Vendor` — a `vendor_id` and a display name. **Nothing else.** No
    endpoint accepts a vendor id from the caller; a `vendor_id` field in a request body
-   or an `X-Vendor-Id` header is ignored, and `test_two_vendors.py` proves it.
+   or an `X-Vendor-Id` header is ignored.
 4. Routes construct a `Store` for that `vendor_id` (`routes/batches.py:get_store`),
    and every repository call takes the vendor id and filters on it
    (`api/app/repository.py`).
@@ -46,8 +46,8 @@ path where a row is selected, updated or deleted without it.
 The web app has no sign-in form. On first load it calls `POST /stall/session`,
 which takes no caller input and returns a token for the one **starter stall**.
 That token is a normal bearer token from then on: it resolves to one `vendor_id`,
-and every query is scoped to it. The stall starts empty; the three sample batches
-are created only when the empty Stock screen calls `POST /stall/sample`.
+and every query is scoped to it. The stall starts empty, and each batch is
+created by the visitor from Scan; no screen loads sample stock.
 
 The starter stall is deliberately shared by every visitor on a public deployment.
 It contains only what a visitor loads or adds, and whatever actions they record;
@@ -62,7 +62,7 @@ types this token.
 
 ## What a vendor cannot do
 
-Every attempt is a test in `api/tests/test_two_vendors.py`:
+The API enforces these rules:
 
 - Read another stall's batch, recommendation, photo or history — **404**.
 - Correct or remove another stall's batch — **404**, and the owner's row is unchanged.
@@ -114,6 +114,7 @@ explain.
 - **No rate limit at the edge.** The throttles are in-process token buckets, so two
   workers have two budgets. A public deployment should also limit at the proxy;
   `docs/deploy.md` says so.
-- **The sample batches belong to the starter stall.** A registered account starts
-  empty, and the samples are not reachable from a real account. On a public
-  deployment those batches are shared with every visitor who loads them.
+- **The sample endpoint is an API fixture.** A registered account starts empty,
+  and `POST /stall/sample` refuses any stall except the starter one. The app
+  never calls it; it exists for building a known starting stock when exercising
+  the API.

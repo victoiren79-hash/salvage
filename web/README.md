@@ -1,6 +1,6 @@
 # Salvage web
 
-Mobile-first React frontend for Salvage: it tells a small tomato vendor which
+Mobile-first React frontend for Salvage: it tells a small produce vendor which
 batch to act on first and what the most profitable move is.
 
 ## Stack
@@ -14,7 +14,6 @@ shell (Scan · Stock · Impact).
 ```bash
 npm install
 npm run dev        # dev server on http://localhost:5173
-npm run test       # vitest, watchless
 npm run typecheck  # tsc -b
 npm run build      # type-check + production build into dist/
 ```
@@ -28,11 +27,12 @@ npm run build      # type-check + production build into dist/
 
 ```
 web/src/
-  app/        App.tsx  routes.tsx  theme.css  TabShell.tsx  NotFoundPage.tsx
-  api/        client.ts  types.ts (hand-written until generated from openapi.json)
-  components/ EmptyState.tsx
-  features/   scan/  stock/  impact/   (recommend/ comes with the decision screen)
-  test/       setup.ts
+  app/        App.tsx  theme.css  TabShell.tsx  NotFoundPage.tsx
+  api/        client.ts  types.ts  session.ts
+  components/ BatchPhoto.tsx  ConditionNote.tsx  OptionCard.tsx
+  design/     Button  ConditionStamp  Dialog  Feedback  Field  Icon  Type
+  features/   scan/  stock/  impact/  recommend/  method/
+  lib/        currency.tsx  format.ts  stage.ts  warmup.tsx
 ```
 
 ## Conventions

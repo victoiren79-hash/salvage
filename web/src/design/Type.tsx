@@ -1,9 +1,8 @@
 /**
  * Typography and surface primitives.
  *
- * Two voices: Newsreader for display and every figure, Archivo for interface
- * text. A page title is 36–56px, a section label is 10px uppercase, and money
- * is the largest thing on the screen that earns it.
+ * Fraunces for display and every figure; Inter for interface text. Money is the
+ * largest thing on the screen that earns it.
  */
 
 import type { ReactNode } from "react";
@@ -22,7 +21,7 @@ export function PageTitle({
   return (
     <header className="flex flex-col gap-2 md:flex-row md:items-end md:justify-between md:gap-6">
       <div className="min-w-0">
-        <h1 id={id} className="font-display text-[2.25rem] leading-[0.98] font-medium text-ink md:text-[3rem]">
+        <h1 id={id} className="font-display text-[2.25rem] leading-[1.05] font-medium text-ink md:text-[3rem]">
           {children}
         </h1>
         {lead ? <p className="mt-2 max-w-[52ch] text-[0.9375rem] leading-relaxed text-ink-2">{lead}</p> : null}
@@ -44,18 +43,18 @@ export function SectionHead({
   className?: string;
 }) {
   return (
-    <div className={`flex items-baseline justify-between gap-4 border-b border-ink pb-1.5 ${className}`}>
-      <h2 id={id} className="eyebrow text-ink">
+    <div className={`flex items-baseline justify-between gap-4 ${className}`}>
+      <h2 id={id} className="eyebrow text-ink-3">
         {children}
       </h2>
-      {aside ? <div className="shrink-0 text-[0.6875rem] font-medium text-ink-3">{aside}</div> : null}
+      {aside ? <div className="shrink-0 text-[0.75rem] font-medium text-ink-3">{aside}</div> : null}
     </div>
   );
 }
 
 /** A label above a value. */
 export function FieldLabel({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <span className={`eyebrow block text-ink-3 ${className}`}>{children}</span>;
+  return <span className={`block text-[0.75rem] font-medium text-ink-3 ${className}`}>{children}</span>;
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -88,19 +87,13 @@ export function Figure({
     onBrand: "text-on-brand",
   } as const;
   return (
-    <span className={`figure tabular leading-none ${sizes[size]} ${tones[tone]} ${className}`}>
-      {children}
-    </span>
+    <span className={`figure tabular leading-none ${sizes[size]} ${tones[tone]} ${className}`}>{children}</span>
   );
 }
 
 /** A small unit that follows a figure: "kg", "/kg", "RWF". */
 export function Unit({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return (
-    <span className={`font-sans text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-ink-3 ${className}`}>
-      {children}
-    </span>
-  );
+  return <span className={`font-sans text-[0.75rem] font-medium text-ink-3 ${className}`}>{children}</span>;
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -119,15 +112,15 @@ export function Panel({
   as?: "div" | "section" | "aside" | "article";
 }) {
   const tones = {
-    surface: "bg-surface border-rule",
-    sunken: "bg-sunk border-transparent",
-    brand: "bg-brand border-brand text-on-brand",
-    plain: "bg-transparent border-transparent",
+    surface: "border-white/10 bg-white/[0.045]",
+    sunken: "border-transparent bg-white/[0.035]",
+    brand: "border-brand/20 bg-brand/10 text-ink",
+    plain: "border-transparent bg-transparent",
   } as const;
-  return <Tag className={`rounded-[4px] border ${tones[tone]} ${className}`}>{children}</Tag>;
+  return <Tag className={`rounded-[22px] border backdrop-blur-md ${tones[tone]} ${className}`}>{children}</Tag>;
 }
 
-/** A calm inline note. The tone changes the surface, never the body colour. */
+/** A calm inline note. */
 export function Note({
   children,
   tone = "neutral",
@@ -138,22 +131,20 @@ export function Note({
   className?: string;
 }) {
   const tones = {
-    neutral: "bg-sunk text-ink-2",
-    caution: "bg-amber-tint/80 text-ink-2",
-    serious: "bg-brick-tint/70 text-ink-2",
-    brand: "bg-brand-tint/80 text-ink-2",
+    neutral: "bg-white/[0.04] text-ink-2",
+    caution: "bg-amber/10 text-ink-2",
+    serious: "bg-brick/10 text-ink-2",
+    brand: "bg-brand/10 text-ink-2",
   } as const;
   return (
-    <div className={`border-l-2 px-3.5 py-3 text-[0.8125rem] leading-relaxed ${
-      tone === "neutral" ? "border-rule-strong" : tone === "caution" ? "border-amber" : tone === "serious" ? "border-brick" : "border-brand"
-    } ${tones[tone]} ${className}`}>
+    <div className={`rounded-[16px] px-4 py-3 text-[0.8125rem] leading-relaxed ${tones[tone]} ${className}`}>
       {children}
     </div>
   );
 }
 
 export function DefinitionList({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <dl className={`flex flex-col gap-3 ${className}`}>{children}</dl>;
+  return <dl className={`flex flex-col gap-1 ${className}`}>{children}</dl>;
 }
 
 export function Definition({
@@ -171,7 +162,7 @@ export function Definition({
     serious: "text-brick-ink",
   } as const;
   return (
-    <div className="grid gap-x-4 gap-y-1 border-t border-rule pt-2.5 md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
+    <div className="grid gap-x-4 gap-y-1 border-t border-white/[0.06] py-2.5 first:border-t-0 md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
       <dt className={`text-[0.8125rem] leading-snug font-semibold ${marks[tone]}`}>{term}</dt>
       <dd className="text-[0.8125rem] leading-relaxed text-ink-2">{children}</dd>
     </div>

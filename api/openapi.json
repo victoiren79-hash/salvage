@@ -195,6 +195,21 @@
         "title": "ActOut",
         "type": "object"
       },
+      "BatchClearOut": {
+        "description": "Live batches removed by a clear-stock request.",
+        "properties": {
+          "removed": {
+            "description": "How many live batches were removed, including handled ones.",
+            "title": "Removed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "removed"
+        ],
+        "title": "BatchClearOut",
+        "type": "object"
+      },
       "BatchEventOut": {
         "description": "One thing that happened to a batch, in order.\n\nCorrections append a `batch_corrected` event carrying what changed and why;\nthe previous value is in the event, so the history reads without diffing\nsnapshots. An action is never deleted: a corrected action appends a reversal.",
         "properties": {
@@ -287,6 +302,25 @@
             ],
             "description": "Optional JPEG data URL of the batch. The server decodes it with the same limits as the photo check, re-encodes a 256px thumbnail (dropping EXIF), stores only that, and never returns the bytes here: see `has_photo`.",
             "title": "Photo Thumb"
+          },
+          "produce": {
+            "anyOf": [
+              {
+                "enum": [
+                  "tomato",
+                  "apple",
+                  "banana",
+                  "strawberry",
+                  "avocado"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The produce type the photo check recognised. Optional; a manual entry may omit it.",
+            "title": "Produce"
           },
           "qty_kg": {
             "description": "Quantity in kilograms.",
@@ -548,6 +582,25 @@
             ],
             "description": "True when the photo check's confidence was below the configured threshold. Null for a manual entry.",
             "title": "Needs Human Check"
+          },
+          "produce": {
+            "anyOf": [
+              {
+                "enum": [
+                  "tomato",
+                  "apple",
+                  "banana",
+                  "strawberry",
+                  "avocado"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The produce type recorded for this batch, or null when it was not recorded.",
+            "title": "Produce"
           },
           "qty_kg": {
             "title": "Qty Kg",
@@ -1164,6 +1217,18 @@
             ],
             "title": "Strategy",
             "type": "string"
+          },
+          "unit_price_rwf_per_kg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a retail option: the per-kilogram price after the discount, computed from the vendor's sale price. Null for processor, feed and compost.",
+            "title": "Unit Price Rwf Per Kg"
           }
         },
         "required": [
@@ -1346,6 +1411,39 @@
             "description": "One-line observation, in the vendor's words.",
             "title": "Note",
             "type": "string"
+          },
+          "produce": {
+            "anyOf": [
+              {
+                "enum": [
+                  "tomato",
+                  "apple",
+                  "banana",
+                  "strawberry",
+                  "avocado"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What produce the recogniser saw, or null when that model did not load or was unsure.",
+            "title": "Produce"
+          },
+          "produce_confidence": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Confidence in `produce`, 0 to 1. Null when no produce was named.",
+            "title": "Produce Confidence"
           },
           "reading": {
             "description": "'reading': the model is confident and one stage clearly leads, so `top_stage` is named (still an estimate). 'inconclusive': no stage is named, `top_stage` is null, and the vendor must decide from looking at the produce.",
@@ -1778,6 +1876,53 @@
   "openapi": "3.1.0",
   "paths": {
     "/batches": {
+      "delete": {
+        "operationId": "clear_stock",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchClearOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove every live batch in this stall. Recorded actions on them are reversed, so Impact clears too.",
+        "tags": [
+          "batches"
+        ]
+      },
       "get": {
         "operationId": "list_batches",
         "parameters": [

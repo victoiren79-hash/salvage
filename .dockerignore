@@ -8,5 +8,5 @@ web/node_modules
 web/dist
 .git
 **/__pycache__
-**/.pytest_cache
-**/.hypothesis
+**/.mypy_cache
+**/.ruff_cache

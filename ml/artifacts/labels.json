@@ -9,6 +9,14 @@
     "deteriorating": "Deteriorating",
     "severe": "Severely deteriorated"
   },
+  "produce": [
+    "tomato",
+    "apple",
+    "banana",
+    "strawberry",
+    "avocado"
+  ],
+  "model_version": "mobilenet_v3_small-produce-v2",
   "size": 224,
   "mean": [
     0.485,
@@ -22,5 +30,5 @@
   ],
   "input_name": "photo",
   "output_name": "probs",
-  "temperature": 3.701
+  "temperature": 2.9364
 }

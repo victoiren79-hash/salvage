@@ -1,22 +1,8 @@
 /**
  * One dialog, used by every confirmation and sheet in the product.
  *
- * The four hand-written `fixed inset-0` blocks this replaces shared a real defect:
- * no focus trap, no Escape handling, no scroll lock, and no return of focus to the
- * control that opened them. A keyboard user could tab out of an open dialog onto
- * the page behind it, and a screen reader was never told the dialog had opened.
- *
- * What this does:
- *  · `role="dialog"` + `aria-modal` + `aria-labelledby` pointing at the title.
- *  · Focus moves to the first focusable element on open (or the panel itself).
- *  · Tab and Shift+Tab cycle inside the dialog only.
- *  · Escape closes it, unless `dismissible` is false (a request in flight).
- *  · Focus returns to whatever opened it on close.
- *  · Body scroll is locked while open, without shifting the layout.
- *  · The backdrop is clickable, and a click there closes it only when dismissible.
- *
- * Shape: a centred panel on desktop, a bottom sheet on mobile. It is the same
- * component at both sizes, so there is one behaviour to test and one to fix.
+ * `role="dialog"` + focus trap + Escape + scroll lock + focus return. Shape: a
+ * soft glass panel on desktop, a rounded bottom sheet on mobile.
  */
 
 import { useCallback, useEffect, useId, useRef, type ReactNode } from "react";
@@ -43,21 +29,11 @@ export function Dialog({
 }: {
   open: boolean;
   onClose: () => void;
-  /** The visible heading. */
   title: ReactNode;
-  /**
-   * The accessible name, when it must differ from the visible heading.
-   *
-   * A sheet titled "Remove this batch?" is still, to someone navigating by dialog
-   * name, the "Remove batch" sheet — that is the terminology the rest of the app
-   * and its tests use for it. Splitting the two lets the heading be a question
-   * (`?`) while the landmark name stays a stable noun phrase.
-   */
   ariaLabel?: string;
   description?: ReactNode;
   children?: ReactNode;
   footer?: ReactNode;
-  /** False while a request is in flight: Escape and the backdrop stop closing it. */
   dismissible?: boolean;
   size?: "sm" | "md";
 }) {
@@ -70,7 +46,6 @@ export function Dialog({
     if (dismissible) onClose();
   }, [dismissible, onClose]);
 
-  // Remember what opened the dialog, move focus in, and restore it on close.
   useEffect(() => {
     if (!open) return;
     opener.current = document.activeElement as HTMLElement | null;
@@ -82,13 +57,10 @@ export function Dialog({
     return () => {
       const back = opener.current;
       opener.current = null;
-      // The opener can be gone by the time the dialog closes (a row that was
-      // removed, a list that re-rendered). Focus the document rather than throw.
       if (back && document.contains(back)) back.focus({ preventScroll: true });
     };
   }, [open]);
 
-  // Scroll lock without a layout shift: pad by the width the scrollbar occupied.
   useEffect(() => {
     if (!open) return;
     const { body } = document;
@@ -103,7 +75,6 @@ export function Dialog({
     };
   }, [open]);
 
-  // Escape and the focus trap.
   useEffect(() => {
     if (!open) return;
     function onKeyDown(event: KeyboardEvent) {
@@ -142,12 +113,11 @@ export function Dialog({
   return (
     <div
       className="fixed inset-0 z-50 flex items-end justify-center md:items-center md:p-6"
-      // A click on the backdrop closes; a click inside the panel must not bubble here.
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) close();
       }}
     >
-      <div aria-hidden="true" className="absolute inset-0 animate-fade bg-ink/35" />
+      <div aria-hidden="true" className="absolute inset-0 animate-fade bg-black/55 backdrop-blur-[6px]" />
       <div
         ref={panel}
         role="dialog"
@@ -156,15 +126,14 @@ export function Dialog({
         aria-labelledby={ariaLabel ? undefined : titleId}
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
-        className={`animate-rise relative flex w-full flex-col border-t-2 border-tomato bg-surface shadow-[0_-10px_50px_-10px_rgba(23,33,26,0.35)] outline-none md:border md:border-rule md:border-t-2 md:border-t-tomato md:shadow-[0_30px_80px_-30px_rgba(23,33,26,0.45)] ${
+        className={`animate-rise relative flex w-full flex-col overflow-hidden rounded-t-[26px] border border-white/10 bg-[#141a13]/95 shadow-[0_-24px_70px_-20px_rgba(0,0,0,0.8)] outline-none backdrop-blur-2xl md:rounded-[26px] md:shadow-[0_40px_100px_-30px_rgba(0,0,0,0.9)] ${
           size === "sm" ? "md:max-w-[28rem]" : "md:max-w-[34rem]"
         } max-h-[92dvh]`}
       >
-        {/* The sheet's grab rail, on mobile only. Purely decorative. */}
-        <div aria-hidden="true" className="mx-auto mt-2 h-0.5 w-10 bg-rule-strong md:hidden" />
-        <div className="flex items-start justify-between gap-4 px-5 pt-4 pb-3 md:px-6">
+        <div aria-hidden="true" className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-white/15 md:hidden" />
+        <div className="flex items-start justify-between gap-4 px-6 pt-4 pb-3">
           <div className="min-w-0">
-            <h2 id={titleId} className="font-display text-[1.625rem] leading-[1.05] font-medium text-ink">
+            <h2 id={titleId} className="font-display text-[1.65rem] leading-[1.08] font-medium text-ink">
               {title}
             </h2>
             {description ? (
@@ -178,19 +147,19 @@ export function Dialog({
             onClick={close}
             disabled={!dismissible}
             aria-label="Close"
-            className="-mr-2 -mt-1.5 inline-flex h-11 w-11 shrink-0 items-center justify-center text-ink-3 transition-colors hover:text-ink disabled:opacity-30"
+            className="-mr-2 -mt-1 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-3 transition-colors hover:bg-white/[0.06] hover:text-ink disabled:opacity-30"
           >
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
               <path d="M6 6l12 12M18 6 6 18" />
             </svg>
           </button>
         </div>
         {children ? (
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 md:px-6">{children}</div>
+          <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-5">{children}</div>
         ) : null}
         {footer ? (
           <div
-            className="border-t border-rule bg-surface px-5 pt-4 md:px-6"
+            className="border-t border-white/[0.07] bg-black/10 px-6 pt-4"
             style={{ paddingBottom: "calc(1rem + env(safe-area-inset-bottom))" }}
           >
             {footer}

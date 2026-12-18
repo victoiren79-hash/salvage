@@ -3,8 +3,6 @@ __pycache__/
 *.py[cod]
 .venv/
 venv/
-.pytest_cache/
-.hypothesis/
 .mypy_cache/
 .ruff_cache/
 *.egg-info/
@@ -34,9 +32,7 @@ Thumbs.db
 .idea/
 .vscode/
 *.log
+.zcode/
 
 # Model checkpoints are reproducible; the deployed artifacts are committed.
 ml/runs/
-
-# Scratch directory used while diagnosing a report; never committed.
-.probe/

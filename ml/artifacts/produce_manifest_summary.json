@@ -1,0 +1,364 @@
+{
+  "rows": 5216,
+  "counts": [
+    {
+      "split": "test",
+      "produce": "apple",
+      "stage": "deteriorating",
+      "n": 54
+    },
+    {
+      "split": "test",
+      "produce": "apple",
+      "stage": "fresh",
+      "n": 120
+    },
+    {
+      "split": "test",
+      "produce": "apple",
+      "stage": "severe",
+      "n": 48
+    },
+    {
+      "split": "test",
+      "produce": "avocado",
+      "stage": "deteriorating",
+      "n": 7
+    },
+    {
+      "split": "test",
+      "produce": "avocado",
+      "stage": "fresh",
+      "n": 41
+    },
+    {
+      "split": "test",
+      "produce": "avocado",
+      "stage": "severe",
+      "n": 35
+    },
+    {
+      "split": "test",
+      "produce": "banana",
+      "stage": "deteriorating",
+      "n": 45
+    },
+    {
+      "split": "test",
+      "produce": "banana",
+      "stage": "fresh",
+      "n": 120
+    },
+    {
+      "split": "test",
+      "produce": "banana",
+      "stage": "severe",
+      "n": 51
+    },
+    {
+      "split": "test",
+      "produce": "strawberry",
+      "stage": "deteriorating",
+      "n": 8
+    },
+    {
+      "split": "test",
+      "produce": "strawberry",
+      "stage": "fresh",
+      "n": 20
+    },
+    {
+      "split": "test",
+      "produce": "strawberry",
+      "stage": "severe",
+      "n": 9
+    },
+    {
+      "split": "test",
+      "produce": "tomato",
+      "stage": "deteriorating",
+      "n": 33
+    },
+    {
+      "split": "test",
+      "produce": "tomato",
+      "stage": "fresh",
+      "n": 21
+    },
+    {
+      "split": "test",
+      "produce": "tomato",
+      "stage": "severe",
+      "n": 100
+    },
+    {
+      "split": "train",
+      "produce": "apple",
+      "stage": "deteriorating",
+      "n": 253
+    },
+    {
+      "split": "train",
+      "produce": "apple",
+      "stage": "fresh",
+      "n": 450
+    },
+    {
+      "split": "train",
+      "produce": "apple",
+      "stage": "severe",
+      "n": 225
+    },
+    {
+      "split": "train",
+      "produce": "avocado",
+      "stage": "deteriorating",
+      "n": 32
+    },
+    {
+      "split": "train",
+      "produce": "avocado",
+      "stage": "fresh",
+      "n": 179
+    },
+    {
+      "split": "train",
+      "produce": "avocado",
+      "stage": "severe",
+      "n": 177
+    },
+    {
+      "split": "train",
+      "produce": "banana",
+      "stage": "deteriorating",
+      "n": 213
+    },
+    {
+      "split": "train",
+      "produce": "banana",
+      "stage": "fresh",
+      "n": 450
+    },
+    {
+      "split": "train",
+      "produce": "banana",
+      "stage": "severe",
+      "n": 240
+    },
+    {
+      "split": "train",
+      "produce": "cucumber",
+      "stage": "deteriorating",
+      "n": 40
+    },
+    {
+      "split": "train",
+      "produce": "cucumber",
+      "stage": "fresh",
+      "n": 40
+    },
+    {
+      "split": "train",
+      "produce": "cucumber",
+      "stage": "severe",
+      "n": 40
+    },
+    {
+      "split": "train",
+      "produce": "orange",
+      "stage": "deteriorating",
+      "n": 40
+    },
+    {
+      "split": "train",
+      "produce": "orange",
+      "stage": "fresh",
+      "n": 40
+    },
+    {
+      "split": "train",
+      "produce": "orange",
+      "stage": "severe",
+      "n": 40
+    },
+    {
+      "split": "train",
+      "produce": "papaya",
+      "stage": "deteriorating",
+      "n": 40
+    },
+    {
+      "split": "train",
+      "produce": "papaya",
+      "stage": "fresh",
+      "n": 40
+    },
+    {
+      "split": "train",
+      "produce": "papaya",
+      "stage": "severe",
+      "n": 40
+    },
+    {
+      "split": "train",
+      "produce": "pineapple",
+      "stage": "deteriorating",
+      "n": 40
+    },
+    {
+      "split": "train",
+      "produce": "pineapple",
+      "stage": "fresh",
+      "n": 40
+    },
+    {
+      "split": "train",
+      "produce": "pineapple",
+      "stage": "severe",
+      "n": 40
+    },
+    {
+      "split": "train",
+      "produce": "strawberry",
+      "stage": "deteriorating",
+      "n": 48
+    },
+    {
+      "split": "train",
+      "produce": "strawberry",
+      "stage": "fresh",
+      "n": 121
+    },
+    {
+      "split": "train",
+      "produce": "strawberry",
+      "stage": "severe",
+      "n": 46
+    },
+    {
+      "split": "train",
+      "produce": "tomato",
+      "stage": "deteriorating",
+      "n": 209
+    },
+    {
+      "split": "train",
+      "produce": "tomato",
+      "stage": "fresh",
+      "n": 426
+    },
+    {
+      "split": "train",
+      "produce": "tomato",
+      "stage": "severe",
+      "n": 97
+    },
+    {
+      "split": "val",
+      "produce": "apple",
+      "stage": "deteriorating",
+      "n": 54
+    },
+    {
+      "split": "val",
+      "produce": "apple",
+      "stage": "fresh",
+      "n": 120
+    },
+    {
+      "split": "val",
+      "produce": "apple",
+      "stage": "severe",
+      "n": 48
+    },
+    {
+      "split": "val",
+      "produce": "avocado",
+      "stage": "deteriorating",
+      "n": 9
+    },
+    {
+      "split": "val",
+      "produce": "avocado",
+      "stage": "fresh",
+      "n": 48
+    },
+    {
+      "split": "val",
+      "produce": "avocado",
+      "stage": "severe",
+      "n": 48
+    },
+    {
+      "split": "val",
+      "produce": "banana",
+      "stage": "deteriorating",
+      "n": 46
+    },
+    {
+      "split": "val",
+      "produce": "banana",
+      "stage": "fresh",
+      "n": 120
+    },
+    {
+      "split": "val",
+      "produce": "banana",
+      "stage": "severe",
+      "n": 52
+    },
+    {
+      "split": "val",
+      "produce": "strawberry",
+      "stage": "deteriorating",
+      "n": 13
+    },
+    {
+      "split": "val",
+      "produce": "strawberry",
+      "stage": "fresh",
+      "n": 50
+    },
+    {
+      "split": "val",
+      "produce": "strawberry",
+      "stage": "severe",
+      "n": 29
+    },
+    {
+      "split": "val",
+      "produce": "tomato",
+      "stage": "deteriorating",
+      "n": 50
+    },
+    {
+      "split": "val",
+      "produce": "tomato",
+      "stage": "fresh",
+      "n": 120
+    },
+    {
+      "split": "val",
+      "produce": "tomato",
+      "stage": "severe",
+      "n": 51
+    }
+  ],
+  "produce": [
+    "apple",
+    "avocado",
+    "banana",
+    "strawberry",
+    "tomato"
+  ],
+  "sources": {
+    "agrifreshnet": "CC BY 4.0, doi:10.17632/42m5tb7yv9.1",
+    "fruit_ripeness": "CC BY 4.0, Roboflow Fruit Ripeness by Muhammad's Workspace; derived by Carlosmg23",
+    "avocado_strawberry": "CC BY 4.0, Kamat et al., Data in Brief 60 (2025) 111663"
+  },
+  "caps": {
+    "train_per_produce_stage": 450,
+    "eval_per_produce_stage": 120,
+    "extra_train_per_stage": 40
+  }
+}

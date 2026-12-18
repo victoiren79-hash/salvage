@@ -44,6 +44,19 @@ export function signedPercent(value: number, digits = 0): string {
   return `${sign}${value.toFixed(digits)}%`;
 }
 
+export const PRODUCE_LABEL: Record<string, string> = {
+  tomato: "Tomato",
+  apple: "Apple",
+  banana: "Banana",
+  strawberry: "Strawberry",
+  avocado: "Avocado",
+};
+
+/** Lower-case produce name for a sentence; falls back to "produce" when unknown. */
+export function produceName(produce: string | null | undefined): string {
+  return produce && PRODUCE_LABEL[produce] ? PRODUCE_LABEL[produce].toLowerCase() : "produce";
+}
+
 export const STAGE_LABEL: Record<string, string> = {
   fresh: "Fresh",
   deteriorating: "Deteriorating",

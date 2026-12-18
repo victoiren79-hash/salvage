@@ -15,9 +15,8 @@ COPY ml/artifacts /app/ml/artifacts
 COPY api /app/api
 
 # Runtime dependencies come from api/requirements.txt, the same file the README
-# and the clean-environment test use. Keeping one list means a package the app
-# imports cannot be missing here only: `tests/test_runtime_dependencies.py`
-# installs this exact list into a fresh environment and imports app.main.
+# and local setup use. Keeping one list means a package the app imports cannot
+# be missing here only.
 RUN pip install --no-cache-dir \
         -e /app/engine \
         -e /app/sim \

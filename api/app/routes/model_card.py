@@ -10,10 +10,10 @@ and by an honest statement of what the number means.
 * the two abstention thresholds in force (`config/assumptions.json`);
 * one sentence saying what the photo check is not.
 
-Nothing here is typed by hand except the sentence. A test compares every figure to
-the file it came from, so the endpoint cannot drift into advertising an accuracy
-the measurement does not support. The endpoint is deliberately public: the accuracy
-of a model that a vendor is being asked to trust is not a secret.
+Every figure is read from the file it came from, so the endpoint cannot drift
+into advertising an accuracy the measurement does not support. The endpoint is
+deliberately public: the accuracy of a model that a vendor is being asked to
+trust is not a secret.
 """
 
 from __future__ import annotations
@@ -36,9 +36,9 @@ ARTIFACTS = Path(__file__).resolve().parents[3] / "ml" / "artifacts"
 STATEMENT = (
     "The photo check is a visual estimate, not a food-safety assessment: it does not "
     "establish whether the produce is safe to eat, and it does not predict how long it "
-    "will keep. It names a stage only when its confidence is high enough; otherwise it "
-    "says it cannot assess the produce and asks you to decide. Either way, you confirm "
-    "the condition of every batch before it enters stock."
+    "will keep. It names a stage only when its confidence is high enough; otherwise "
+    "the screen uses its closest match as a best guess, with that confidence shown. "
+    "You can change the condition before the batch enters stock."
 )
 
 
@@ -87,7 +87,7 @@ def card_for(config: Config) -> ModelCard:
             "human_check_below_confidence": scanning.human_check_below_confidence,
             "min_margin": scanning.min_margin,
         },
-        model_version="mobilenet_v3_small-tomato-v1",
+        model_version="mobilenet_v3_small-produce-v2",
     )
 
 

@@ -27,7 +27,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 """Bumped whenever a migration is added to `_MIGRATIONS`."""
 
 DEFAULT_DATA_DIR = Path(__file__).resolve().parents[2] / "data"
@@ -278,6 +278,16 @@ _MIGRATIONS: list[tuple[int, list[str]]] = [
             "DELETE FROM batches WHERE is_demo = 1",
         ],
     ),
+    (
+        9,
+        # Which produce the photo check recognised: tomato, apple, banana,
+        # strawberry or avocado. Null for batches written before the recogniser
+        # existed and for manual entries; the screens fall back to generic
+        # "produce" rather than guessing.
+        [
+            "ALTER TABLE batches ADD COLUMN produce TEXT",
+        ],
+    ),
 ]
 
 
@@ -371,8 +381,8 @@ def in_memory_uri() -> str:
     """A fresh shared-cache in-memory database name.
 
     Unique per app, because a fixed name would make two apps in one process share
-    a database: tests would leak rows into each other, and a second `create_app()`
-    would see the first one's vendors.
+    a database: rows would leak between them, and a second `create_app()` would
+    see the first one's vendors.
     """
     return f"file:salvage-{uuid.uuid4().hex}?mode=memory&cache=shared"
 

@@ -1,10 +1,8 @@
 /**
  * Form primitives.
  *
- * Ledger fields: a label in small caps, a number written on a ruled line, and a
- * message slot that always exists so validation never moves the form under the
- * vendor's finger. The message is wired to the control three ways:
- * `aria-describedby`, `aria-invalid` and `role="alert"`.
+ * Soft filled fields on glass, with a clear label and a message slot that always
+ * exists so validation never moves the form under the vendor's finger.
  */
 
 import {
@@ -28,12 +26,9 @@ export function Field({
 }: {
   label: ReactNode;
   hint?: ReactNode;
-  /** A message, or undefined. When present it replaces the hint and is announced. */
   error?: ReactNode;
-  /** Exactly one control. It receives `aria-describedby` and `aria-invalid`. */
   children: ReactNode;
   htmlFor?: string;
-  /** A unit rendered inside the control's right edge, e.g. "kg". */
   suffix?: ReactNode;
 }) {
   const messageId = useId();
@@ -47,19 +42,19 @@ export function Field({
     : children;
 
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-1.5">
       <label htmlFor={htmlFor} className="flex flex-col gap-1.5">
-        <span className="eyebrow text-ink-3">{label}</span>
+        <span className="pl-1 text-[0.8125rem] font-medium text-ink-2">{label}</span>
         <span className="relative flex items-center">
           {control}
           {suffix ? (
-            <span className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-0.5 pb-0.5">
+            <span className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-4">
               {suffix}
             </span>
           ) : null}
         </span>
       </label>
-      <div id={messageId} className="min-h-[1.0625rem]">
+      <div id={messageId} className="min-h-[1.0625rem] pl-1">
         {hasError ? (
           <p role="alert" className="flex items-start gap-1.5 text-[0.75rem] leading-snug font-medium text-brick-ink">
             <Icon name="alert" size={13} strokeWidth={2.2} className="mt-[2px] shrink-0" />
@@ -83,10 +78,12 @@ export function Input({
     <input
       ref={ref}
       className={
-        "min-h-[3.25rem] w-full rounded-none border-0 border-b bg-transparent px-0.5 pb-1 font-sans text-[1.125rem] font-medium text-ink " +
-        "transition-[border-color,background-color] placeholder:font-normal placeholder:text-ink-3/60 " +
-        "focus:outline-none focus:ring-0 disabled:opacity-50 " +
-        (invalid ? "border-brick bg-brick-tint/30" : "border-rule-strong focus:border-tomato") +
+        "min-h-[3.5rem] w-full rounded-[15px] border bg-white/[0.045] px-4 font-sans text-[1rem] font-medium text-ink " +
+        "transition-[border-color,background-color,box-shadow] placeholder:font-normal placeholder:text-ink-3/60 " +
+        "hover:bg-white/[0.06] focus:outline-none focus:ring-4 " +
+        (invalid
+          ? "border-brick/40 bg-brick/10 focus:border-brick/60 focus:ring-brick/10"
+          : "border-white/10 focus:border-brand/40 focus:bg-white/[0.07] focus:ring-brand/10") +
         " " +
         className
       }
@@ -95,10 +92,7 @@ export function Input({
   );
 }
 
-/**
- * A selection chip. It reports state through `aria-pressed` and shows that state
- * with a filled surface **and** a check glyph, so a selection is never colour alone.
- */
+/** A soft pill. State is shown with fill, text, and a check. */
 export function Choice({
   pressed,
   children,
@@ -121,27 +115,24 @@ export function Choice({
       onClick={onClick}
       disabled={disabled}
       className={
-        "inline-flex min-h-11 items-center gap-1.5 rounded-[3px] border px-3.5 text-[0.75rem] " +
-        "font-semibold uppercase tracking-[0.06em] transition-[background-color,color,border-color] duration-150 " +
+        "inline-flex min-h-11 items-center gap-1.5 rounded-full border px-4 text-[0.8125rem] " +
+        "font-semibold transition-[background-color,color,border-color] duration-200 " +
         "disabled:cursor-not-allowed disabled:opacity-40 " +
         (pressed
-          ? "border-ink bg-ink text-paper "
-          : "border-rule-strong bg-transparent text-ink-2 hover:border-ink hover:text-ink ") +
+          ? "border-brand/40 bg-brand/15 text-brand shadow-[0_0_20px_-8px_rgba(240,180,92,0.5)]"
+          : "border-white/10 bg-white/[0.04] text-ink-2 hover:border-white/20 hover:text-ink") +
+        " " +
         className
       }
     >
       {icon}
       {children}
-      {pressed ? <Icon name="check" size={13} strokeWidth={2.6} className="ml-0.5 shrink-0" /> : null}
+      {pressed ? <Icon name="check" size={13} strokeWidth={2.8} className="ml-0.5 shrink-0" /> : null}
     </button>
   );
 }
 
-/**
- * A checkbox row: label on the left, a drawn square on the right, the whole row
- * clickable. The native checkbox is present and focusable but visually replaced,
- * so the platform's semantics and the design agree.
- */
+/** A pill switch: label on the left, the switch on the right. */
 export function Toggle({
   checked,
   onChange,
@@ -156,11 +147,24 @@ export function Toggle({
   return (
     <label className="flex min-h-12 cursor-pointer items-center justify-between gap-4 py-2">
       <span className="min-w-0">
-        <span className="block text-[0.875rem] font-semibold text-ink">{label}</span>
+        <span className="block text-[0.875rem] font-medium text-ink">{label}</span>
         {hint ? <span className="mt-0.5 block text-[0.75rem] leading-snug text-ink-3">{hint}</span> : null}
       </span>
-      <span className="relative inline-flex h-6 w-6 shrink-0 items-center justify-center border border-rule-strong bg-surface">
-        {checked ? <Icon name="check" size={15} strokeWidth={2.6} className="text-brand" /> : null}
+      <span className="relative inline-flex h-7 w-12 shrink-0 items-center">
+        <span
+          aria-hidden="true"
+          className={`absolute inset-0 rounded-full border transition-colors duration-200 ${
+            checked ? "border-brand/40 bg-brand/25" : "border-white/10 bg-white/10"
+          }`}
+        />
+        <span
+          aria-hidden="true"
+          className={`absolute top-1/2 h-[1.3rem] w-[1.3rem] -translate-y-1/2 rounded-full transition-all duration-200 ${
+            checked
+              ? "left-[1.5rem] bg-brand shadow-[0_0_12px_rgba(240,180,92,0.5)]"
+              : "left-[0.2rem] bg-[#8a938b]"
+          }`}
+        />
         <input
           type="checkbox"
           checked={checked}

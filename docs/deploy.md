@@ -35,8 +35,8 @@ The **How SALVAGE works** page never depends on the API.
 ## 3. Verify from a phone
 
 - Open the Vercel URL on mobile data (not Wi-Fi) from a cold start.
-- The app must land on **Scan** with no sign-in form. Tap **Try a sample**; the
-  real model runs on the bundled photo.
+- The app must land on **Scan** with no sign-in form. Add a batch by hand (or
+  upload a real photo); the local model runs only on the vendor's photo.
 - Confirm a condition, add the batch, open its recommendation, tap **Do this**,
   then check Impact.
 - Open **How SALVAGE works** before the API has woken up: its figures must render.
@@ -52,8 +52,8 @@ The **How SALVAGE works** page never depends on the API.
 | Render | `SALVAGE_DEMO_RESET_TOKEN` | Optional. Enables `POST /demo/reset`, which then requires the same value in an `X-Demo-Token` header. **Leave it unset on a public deployment**: the endpoint is disabled (503) and cannot clear the starter stock. |
 | Render | `SALVAGE_ALLOW_ANONYMOUS` | Legacy, **not needed by the web app**. When `1`, a request with no token resolves to the starter stall. Leave unset: the app opens the stall with an explicit token, and an anonymous path only widens access. |
 | Render | `SALVAGE_STARTER_STALL` | Optional. Defaults to open. Set `0` on a deployment that wants the account API instead of the public starter stall; `POST /stall/session` then answers 403. |
-| Render | `SALVAGE_SEED_STOCK` | Optional, local only. When `1`, the starter stall is seeded with the three sample batches at startup. Leave unset on a public deployment; the empty Stock screen loads the samples on request instead. |
-| Render | `SALVAGE_DB_PATH` | Optional. Overrides the database **file**; `:memory:` gives a throwaway database (used by tests). |
+| Render | `SALVAGE_SEED_STOCK` | Optional, local only. When `1`, the starter stall is seeded with three example batches at startup. Leave unset on a public deployment; the app itself never loads sample stock. |
+| Render | `SALVAGE_DB_PATH` | Optional. Overrides the database **file**; `:memory:` gives a throwaway database. |
 
 ## The front door: no account
 
@@ -64,10 +64,12 @@ caller input, and returns a token for the one **starter stall**:
 {"vendor_id": "v_demo", "name": "Mukamana stall", "token": "slv_..."}
 ```
 
-The stall starts empty. The three sample batches are loaded only when the visitor
-taps **Or load 3 sample batches** on the empty Stock screen; that calls
-`POST /stall/sample`, which is idempotent and refuses any stall other than the
-starter one. A quick tour therefore never looks like stock the visitor added.
+The stall starts empty. Scan offers three bundled sample photographs (fresh
+tomato, deteriorating banana, severely deteriorated tomato) that are fetched
+as static files and posted to the real `/scan` endpoint; the vendor can always
+upload their own photo instead. `POST /stall/sample` remains an authenticated
+API fixture that seeds three stock rows, is idempotent, and refuses any stall
+other than the starter one; no screen calls it.
 
 The token is stored in the browser's `localStorage` under
 `salvage.vendor.token`, and every later call sends it as a Bearer token. The
@@ -141,16 +143,17 @@ recreates batches. It is destructive, so it is gated:
 - set it → the request must carry `X-Demo-Token: <the same value>`, or it is 403.
 
 For local work, export any value you like. For a public deployment, leave it
-unset: a vendor who wants the sample inventory gone removes those batches one at
-a time from Stock, which is a normal, non-destructive operation.
+unset: a vendor who wants the sample inventory gone uses **Clear stock** in
+Stock, which removes every live batch and withdraws its actions from Impact.
 
 ## Notes
 
-- The Docker image installs only `onnxruntime`, not PyTorch: the model ships as
-  a single self-contained `model.onnx` (~6 MB).
+- The Docker image installs only `onnxruntime`, not PyTorch: the two models ship
+  as self-contained `model.onnx` (stage classifier, ~6 MB) and `produce.onnx`
+  (produce recogniser, ~4 MB) under `ml/artifacts/`.
 - Runtime dependencies come from `api/requirements.txt`, the same file local
-  setup uses; a clean-environment test installs it and imports `app.main`, so a
-  package missing there fails a test rather than the container.
+  setup uses; the Docker image installs exactly this list, so a package missing
+  there breaks the image build rather than only local setup.
 - `data/` is never in the image; inference needs only `ml/artifacts/`. The SQLite
   database is created under `SALVAGE_DATA_DIR` on first start.
 - `sim/run_all.py` is not run in production: `/simulate` runs a reduced,

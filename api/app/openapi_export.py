@@ -4,8 +4,9 @@ From the api/ directory:
 
     python -m app.openapi_export
 
-A test fails if the committed file differs from what the app generates, so the
-frontend's generated types can never silently drift from the real contract.
+The committed file is the contract the frontend's generated types are written
+against. Regenerate it whenever routes or schemas change so those types cannot
+silently drift from the real API.
 """
 
 from __future__ import annotations
