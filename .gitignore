@@ -36,3 +36,6 @@ Thumbs.db
 
 # Model checkpoints are reproducible; the deployed artifacts are committed.
 ml/runs/
+
+# Local submission notes, kept out of the public repository.
+DEVPOST.md

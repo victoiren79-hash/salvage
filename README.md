@@ -19,7 +19,6 @@ another day would cost in RWF.
 | Moves priced | Full price, 10% / 20% / 30% discount, processor, feed, compost |
 | Stack | FastAPI · ONNX Runtime · SQLite · React 19 · TypeScript · Vite · Tailwind CSS v4 |
 | Demo | No sign-up. Open the app, scan a photo, confirm the condition, see the move. |
-| Submission kit | [DEVPOST.md](DEVPOST.md) — story, demo-video script, screenshot shot list |
 
 > **Honesty first.** This is a hackathon prototype. The aggregate savings on the
 > **How SALVAGE works** page come from a **seeded simulation** and are labelled
@@ -173,7 +172,6 @@ ml/
 api/               FastAPI service (ONNX inference at /scan), SQLite, openapi.json
 web/               React + TypeScript + Vite + Tailwind mobile web app
 docs/              writeup, theme paragraph, evaluation report, deploy and data-ownership notes
-DEVPOST.md         Devpost story, built-with tags, demo-video script and screenshot shot list
 ```
 
 ## Run it
@@ -239,13 +237,7 @@ locally but missing in the image. The **How SALVAGE works** page (`/method`)
 reads `web/public/sim/*.json`, so simulation figures render even when the API is
 asleep.
 
-## Submission kit
-
-[DEVPOST.md](DEVPOST.md) contains the ready-to-paste Devpost story
-(Inspiration → What's next), **Built with** tags, **Try it out** links, a
-**Project Media** screenshot shot list and a **2:55 demo-video script** with what
-not to say. It also includes notes on how the strongest reference submissions
-framed their entries and how this copy applies the same approach.
+## Deploy
 
 The repository includes deployment configuration for a Render API and a Vercel
 frontend (`render.yaml`, `web/vercel.json`); step-by-step instructions are in
