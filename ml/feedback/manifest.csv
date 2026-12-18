@@ -15,3 +15,6 @@ web/public/sample/severe.jpg,tomato,severe,train,bundled_sample
 ml/feedback/banana_overripe.jpg,banana,deteriorating,train,field_test
 ml/feedback/tomato_moldy.jpg,tomato,severe,train,field_test
 ml/feedback/apple_fresh_basket.jpg,apple,fresh,train,field_test
+ml/feedback/apple_fresh_market.jpg,apple,fresh,train,field_test
+ml/feedback/apple_spoiled_market.jpg,apple,severe,train,field_test
+ml/feedback/banana_deteriorating_market.jpg,banana,deteriorating,train,field_test

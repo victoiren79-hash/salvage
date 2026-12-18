@@ -68,20 +68,24 @@ the decision engine and the files in `config/`.
 ## Verified on the field photos that failed before
 
 The shipped models were checked on the exact photos that exposed the earlier
-problems. These are the three bundled samples on **Scan** plus a separate apple
-crate. The three scan samples were posted through the browser-compressed upload
-path a vendor photo uses; the apple crate was checked on the direct serving path.
+problems: the three bundled samples on **Scan**, the separate apple crate, and
+three later field photos (fresh apples, spoiled apples and deteriorating
+bananas). All were run through the browser-compressed 800px JPEG upload path a
+vendor photo uses.
 
 | Photo | Earlier result | Shipped result |
 |---|---|---|
 | `deteriorating.jpg` — overripe banana bunch | tomato / fresh | **banana / deteriorating**, flagged **Best guess** (800px upload: stage ≈ 0.59, produce ≈ 0.82) |
-| `severe.jpg` — mouldy tomato basket | apple / deteriorating, with discount advice | **tomato / severe** (800px upload: stage ≈ 0.77, produce ≈ 0.99), **Compost only** |
-| `fresh.jpg` — basket of fresh tomatoes | apple / severely deteriorated (96%) | **tomato / fresh** (800px upload: stage ≈ 0.82, produce ≈ 0.96) |
-| `apple_fresh_basket.jpg` — fresh apple crate | checked separately | **apple / fresh** (stage ≈ 0.94, direct serving check) |
+| `severe.jpg` — mouldy tomato basket | apple / deteriorating, with discount advice | **tomato / severe** (800px upload: stage ≈ 0.75, produce ≈ 0.98), **Compost only** |
+| `fresh.jpg` — basket of fresh tomatoes | apple / severely deteriorated (96%) | **tomato / fresh** (800px upload: stage ≈ 0.84, produce ≈ 0.96) |
+| `apple_fresh_basket.jpg` — fresh apple crate | checked separately | **apple / fresh** (800px upload: stage ≈ 0.96, produce ≈ 1.00) |
+| `apple_fresh_market.jpg` — fresh apples field photo | apple / severely deteriorated (≈ 0.89) | **apple / fresh** (800px upload: stage ≈ 0.78, produce ≈ 1.00) |
+| `apple_spoiled_market.jpg` — spoiled apples field photo | apple / fresh (top stage, 0.55) | **apple / severe** (800px upload: stage ≈ 0.70, produce ≈ 1.00), **Compost only** |
+| `banana_deteriorating_market.jpg` — deteriorating bananas field photo | tomato / deteriorating (produce 0.96) | **banana / deteriorating** (800px upload: stage ≈ 0.97, produce ≈ 0.99) |
 
 On the direct serving path (before browser compression) the three sample photos
-read `deteriorating.jpg` 0.670, `severe.jpg` 0.791 and `fresh.jpg` 0.885 for the
-stage. All **16 curated photos** in `ml/feedback/` read their true condition and
+read `deteriorating.jpg` 0.674, `severe.jpg` 0.761 and `fresh.jpg` 0.884 for the
+stage. All **19 curated photos** in `ml/feedback/` read their true condition and
 produce. They are included in training as sanity checks, not held-out evidence;
 the held-out numbers are the evidence below.
 
@@ -95,8 +99,8 @@ runtime.
 
 | Model | What it does | Held-out result (712 images) |
 |---|---|---|
-| `ml/artifacts/produce.onnx` | Produce recogniser: MobileNetV3-Small ImageNet features with a standardised linear head | **97.6% accuracy** (98.0% balanced); recall: tomato 1.00, apple 0.95, banana 0.98, strawberry 0.97, avocado 1.00 |
-| `ml/artifacts/model.onnx` | Condition model: produce-aware MobileNetV3-Small backbone with a calibrated three-stage head | **74.7% accuracy**, **69.9% balanced**; fresh recall **86.0%**, severe 76.1%, deteriorating 47.6%; ECE **0.046** after temperature calibration |
+| `ml/artifacts/produce.onnx` | Produce recogniser: MobileNetV3-Small ImageNet features with a standardised linear head | **97.8% accuracy** (98.1% balanced); recall: tomato 1.00, apple 0.95, banana 0.99, strawberry 0.97, avocado 1.00 |
+| `ml/artifacts/model.onnx` | Condition model: produce-aware MobileNetV3-Small backbone with a calibrated three-stage head | **75.1% accuracy**, **70.7% balanced**; fresh recall **86.7%**, severe 74.5%, deteriorating 51.0%; ECE **0.008** after temperature calibration |
 
 The manifest combines five produce types from three CC BY 4.0 datasets, split
 by **batch** (tomato January batch held out), **photographic session**
@@ -452,10 +456,11 @@ revenue and no measured waste, and Impact says so.
   **CC BY 4.0**, bounding-box crops split by source photograph.
 - **Market feedback:** the photos under `ml/feedback/` are vendor-supplied test
   photos, visually audited reference images from the datasets above, the three
-  bundled sample photographs, and three field scans reported on 2026-12-18
-  (overripe banana, mouldy tomato basket, fresh red apples), used to correct the
-  produce and stage heads. The curated sanity table in `ml/artifacts/eval.json`
-  lists what the shipped model reads for each.
+  bundled sample photographs, and six field photos (overripe banana, mouldy
+  tomato basket, fresh apple crate, fresh apples, spoiled apples and
+  deteriorating bananas), used to correct the produce and stage heads. The
+  curated sanity table in `ml/artifacts/eval.json` lists what the shipped model
+  reads for each.
 
 The external datasets are not vendored here (download steps are in the repo's
 data scripts and docs). The three bundled samples (`web/public/sample/fresh.jpg`,

@@ -1,27 +1,27 @@
 {
   "split": "held-out produce: tomato January batch, apple/banana session split, avocado/strawberry source-photo split",
   "test_images": 712,
-  "temperature": 2.9364,
-  "accuracy": 0.7472,
-  "balanced_accuracy": 0.6993,
+  "temperature": 3.0401,
+  "accuracy": 0.7514,
+  "balanced_accuracy": 0.7072,
   "per_class": {
     "fresh": {
       "support": 322,
-      "precision": 0.8394,
-      "recall": 0.8602,
-      "f1": 0.8497
+      "precision": 0.8404,
+      "recall": 0.8665,
+      "f1": 0.8532
     },
     "deteriorating": {
       "support": 147,
-      "precision": 0.5072,
-      "recall": 0.4762,
-      "f1": 0.4912
+      "precision": 0.5208,
+      "recall": 0.5102,
+      "f1": 0.5155
     },
     "severe": {
       "support": 243,
-      "precision": 0.7582,
-      "recall": 0.7613,
-      "f1": 0.7598
+      "precision": 0.7669,
+      "recall": 0.7449,
+      "f1": 0.7557
     }
   },
   "per_produce": {
@@ -31,33 +31,33 @@
       "per_class": {
         "fresh": {
           "support": 120,
-          "precision": 0.8534,
-          "recall": 0.825,
-          "f1": 0.839
+          "precision": 0.8522,
+          "recall": 0.8167,
+          "f1": 0.834
         },
         "deteriorating": {
           "support": 54,
-          "precision": 0.5476,
-          "recall": 0.4259,
-          "f1": 0.4792
+          "precision": 0.5556,
+          "recall": 0.463,
+          "f1": 0.5051
         },
         "severe": {
           "support": 48,
-          "precision": 0.6094,
-          "recall": 0.8125,
-          "f1": 0.6964
+          "precision": 0.6129,
+          "recall": 0.7917,
+          "f1": 0.6909
         }
       }
     },
     "avocado": {
       "n": 83,
-      "accuracy": 0.9639,
+      "accuracy": 0.9759,
       "per_class": {
         "fresh": {
           "support": 41,
-          "precision": 0.9524,
+          "precision": 0.9756,
           "recall": 0.9756,
-          "f1": 0.9639
+          "f1": 0.9756
         },
         "deteriorating": {
           "support": 7,
@@ -67,33 +67,33 @@
         },
         "severe": {
           "support": 35,
-          "precision": 0.9706,
-          "recall": 0.9429,
-          "f1": 0.9565
+          "precision": 0.9714,
+          "recall": 0.9714,
+          "f1": 0.9714
         }
       }
     },
     "banana": {
       "n": 216,
-      "accuracy": 0.7685,
+      "accuracy": 0.7824,
       "per_class": {
         "fresh": {
           "support": 120,
-          "precision": 0.9541,
+          "precision": 0.972,
           "recall": 0.8667,
-          "f1": 0.9083
+          "f1": 0.9163
         },
         "deteriorating": {
           "support": 45,
-          "precision": 0.5116,
-          "recall": 0.4889,
-          "f1": 0.5
+          "precision": 0.54,
+          "recall": 0.6,
+          "f1": 0.5684
         },
         "severe": {
           "support": 51,
-          "precision": 0.625,
-          "recall": 0.7843,
-          "f1": 0.6957
+          "precision": 0.6441,
+          "recall": 0.7451,
+          "f1": 0.6909
         }
       }
     },
@@ -123,78 +123,78 @@
     },
     "tomato": {
       "n": 154,
-      "accuracy": 0.6039,
+      "accuracy": 0.5974,
       "per_class": {
         "fresh": {
           "support": 21,
-          "precision": 0.3721,
-          "recall": 0.7619,
-          "f1": 0.5
+          "precision": 0.3878,
+          "recall": 0.9048,
+          "f1": 0.5429
         },
         "deteriorating": {
           "support": 33,
-          "precision": 0.3333,
-          "recall": 0.3939,
-          "f1": 0.3611
+          "precision": 0.3143,
+          "recall": 0.3333,
+          "f1": 0.3235
         },
         "severe": {
           "support": 100,
-          "precision": 0.8889,
-          "recall": 0.64,
-          "f1": 0.7442
+          "precision": 0.8857,
+          "recall": 0.62,
+          "f1": 0.7294
         }
       }
     }
   },
   "confusion_rows": [
     [
-      0.8602,
-      0.0994,
+      0.8665,
+      0.0932,
       0.0404
     ],
     [
-      0.2109,
-      0.4762,
-      0.3129
+      0.2041,
+      0.5102,
+      0.2857
     ],
     [
-      0.0905,
-      0.1481,
-      0.7613
+      0.0947,
+      0.1605,
+      0.7449
     ]
   ],
-  "ece_before_calibration": 0.1532,
-  "ece_after_calibration": 0.0455,
+  "ece_before_calibration": 0.1515,
+  "ece_after_calibration": 0.0077,
   "coverage_curve": [
     {
       "threshold": 0.4,
-      "coverage": 0.9789,
-      "accuracy_on_covered": 0.7561
+      "coverage": 0.9775,
+      "accuracy_on_covered": 0.7586
     },
     {
       "threshold": 0.5,
-      "coverage": 0.868,
-      "accuracy_on_covered": 0.7896
+      "coverage": 0.8694,
+      "accuracy_on_covered": 0.7964
     },
     {
       "threshold": 0.6,
-      "coverage": 0.7317,
-      "accuracy_on_covered": 0.8522
+      "coverage": 0.7289,
+      "accuracy_on_covered": 0.842
     },
     {
       "threshold": 0.7,
-      "coverage": 0.5983,
-      "accuracy_on_covered": 0.8756
+      "coverage": 0.5969,
+      "accuracy_on_covered": 0.8824
     },
     {
       "threshold": 0.8,
-      "coverage": 0.4705,
-      "accuracy_on_covered": 0.9313
+      "coverage": 0.4677,
+      "accuracy_on_covered": 0.9219
     },
     {
       "threshold": 0.9,
-      "coverage": 0.3034,
-      "accuracy_on_covered": 0.9722
+      "coverage": 0.2837,
+      "accuracy_on_covered": 0.9604
     }
   ],
   "supported_produce": [
@@ -210,31 +210,31 @@
     "tomato_fresh.jpg": {
       "true": "fresh",
       "predicted": "fresh",
-      "confidence": 0.713,
+      "confidence": 0.7,
       "ok": true
     },
     "apple_fresh.jpg": {
       "true": "fresh",
       "predicted": "fresh",
-      "confidence": 0.958,
+      "confidence": 0.963,
       "ok": true
     },
     "apple_deteriorating.jpg": {
       "true": "deteriorating",
       "predicted": "deteriorating",
-      "confidence": 0.763,
+      "confidence": 0.794,
       "ok": true
     },
     "apple_rotten.jpg": {
       "true": "severe",
       "predicted": "severe",
-      "confidence": 0.801,
+      "confidence": 0.737,
       "ok": true
     },
     "apple_moldy.jpg": {
       "true": "severe",
       "predicted": "severe",
-      "confidence": 0.967,
+      "confidence": 0.95,
       "ok": true
     },
     "fresh_tomato.jpg": {
@@ -246,61 +246,79 @@
     "fresh_apple.jpg": {
       "true": "fresh",
       "predicted": "fresh",
-      "confidence": 0.637,
+      "confidence": 0.643,
       "ok": true
     },
     "fresh_banana.jpg": {
       "true": "fresh",
       "predicted": "fresh",
-      "confidence": 0.813,
+      "confidence": 0.809,
       "ok": true
     },
     "fresh_strawberry.jpg": {
       "true": "fresh",
       "predicted": "fresh",
-      "confidence": 0.915,
+      "confidence": 0.894,
       "ok": true
     },
     "fresh_avocado.jpg": {
       "true": "fresh",
       "predicted": "fresh",
-      "confidence": 0.793,
+      "confidence": 0.787,
       "ok": true
     },
     "fresh.jpg": {
       "true": "fresh",
       "predicted": "fresh",
-      "confidence": 0.885,
+      "confidence": 0.883,
       "ok": true
     },
     "deteriorating.jpg": {
       "true": "deteriorating",
       "predicted": "deteriorating",
-      "confidence": 0.67,
+      "confidence": 0.674,
       "ok": true
     },
     "severe.jpg": {
       "true": "severe",
       "predicted": "severe",
-      "confidence": 0.791,
+      "confidence": 0.761,
       "ok": true
     },
     "banana_overripe.jpg": {
       "true": "deteriorating",
       "predicted": "deteriorating",
-      "confidence": 0.67,
+      "confidence": 0.674,
       "ok": true
     },
     "tomato_moldy.jpg": {
       "true": "severe",
       "predicted": "severe",
-      "confidence": 0.796,
+      "confidence": 0.768,
       "ok": true
     },
     "apple_fresh_basket.jpg": {
       "true": "fresh",
       "predicted": "fresh",
-      "confidence": 0.941,
+      "confidence": 0.959,
+      "ok": true
+    },
+    "apple_fresh_market.jpg": {
+      "true": "fresh",
+      "predicted": "fresh",
+      "confidence": 0.78,
+      "ok": true
+    },
+    "apple_spoiled_market.jpg": {
+      "true": "severe",
+      "predicted": "severe",
+      "confidence": 0.697,
+      "ok": true
+    },
+    "banana_deteriorating_market.jpg": {
+      "true": "deteriorating",
+      "predicted": "deteriorating",
+      "confidence": 0.961,
       "ok": true
     }
   }

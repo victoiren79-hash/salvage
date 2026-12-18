@@ -20,12 +20,13 @@ The manifest combines five produce types from three CC BY 4.0 sources:
 
 The held-out test rows are 712 images across the five produce types; validation
 (858 rows) is used for temperature scaling and early stopping. Training uses
-3,646 manifest rows plus a curated set in `ml/feedback/`: vendor-supplied phone
-photos, visually audited reference photos, the three bundled sample photographs
-and three field scans reported on 2026-12-18 (an overripe banana bunch, a mouldy
-basket of tomatoes and fresh red apples). The curated photos are repeated with
-market-style augmentation and weighted in the head; they are listed separately
-below and are **not** part of the held-out test set.
+3,646 manifest rows plus 19 curated photos in `ml/feedback/`: vendor-supplied
+phone photos, visually audited reference photos, the three bundled sample
+photographs and six field photos (a fresh apple crate, an overripe banana bunch,
+a mouldy basket of tomatoes, fresh apples, spoiled apples and deteriorating
+bananas). The curated photos are repeated with market-style augmentation and
+weighted in the head; they are listed separately below and are **not** part of
+the held-out test set.
 
 The source labels are noisy: several images filed under *rotten* visually show a
 clean red apple or a smooth avocado, and some *fresh* tomatoes look nearly
@@ -34,42 +35,46 @@ The stage head was refitted on the penultimate features of the produce-aware
 backbone with these curated photos included and weighted eight-fold, because those
 noisy labels otherwise made fresh phone photos of red apples and avocados read as
 severely deteriorated and missed real overripe banana and mouldy tomato scans.
+A later field pass added fresh apples, spoiled apples and deteriorating bananas
+after those three photos were misread; they are in the curated set below and now
+read correctly through the serving path.
 
 ## Headline (held-out, 712 images)
 
 | Measure | Value |
 |---|---|
-| Test accuracy | **74.7%** |
-| Balanced accuracy | **69.9%** |
-| Temperature (fitted on validation) | 2.94 |
-| Expected calibration error, before | 0.153 |
-| Expected calibration error, after | **0.046** |
-| Fresh recall | **86.0%** |
-| Severe recall | **76.1%** |
+| Test accuracy | **75.1%** |
+| Balanced accuracy | **70.7%** |
+| Temperature (fitted on validation) | 3.04 |
+| Expected calibration error, before | 0.152 |
+| Expected calibration error, after | **0.008** |
+| Fresh recall | **86.7%** |
+| Deteriorating recall | **51.0%** |
+| Severe recall | **74.5%** |
 
 Per class (precision / recall):
 
 | Stage | Support | Precision | Recall | F1 |
 |---|---|---|---|---|
-| Fresh | 322 | 0.84 | **0.86** | 0.85 |
-| Deteriorating | 147 | 0.51 | 0.48 | 0.49 |
-| Severely deteriorated | 243 | 0.76 | **0.76** | 0.76 |
+| Fresh | 322 | 0.84 | **0.87** | 0.85 |
+| Deteriorating | 147 | 0.52 | 0.51 | 0.52 |
+| Severely deteriorated | 243 | 0.77 | **0.74** | 0.76 |
 
 Per produce:
 
 | Produce | n | Accuracy | Fresh recall | Deteriorating recall | Severe recall |
 |---|---|---|---|---|---|
-| Tomato | 154 | 60.4% | 0.76 | 0.39 | 0.64 |
-| Apple | 222 | 72.5% | 0.83 | 0.43 | 0.81 |
-| Banana | 216 | 76.9% | 0.87 | 0.49 | 0.78 |
+| Tomato | 154 | 59.7% | 0.90 | 0.33 | 0.62 |
+| Apple | 222 | 72.5% | 0.82 | 0.46 | 0.79 |
+| Banana | 216 | 78.2% | 0.87 | 0.60 | 0.75 |
 | Strawberry | 37 | 86.5% | 0.90 | 0.63 | 1.00 |
-| Avocado | 83 | 96.4% | 0.98 | 1.00 | 0.94 |
+| Avocado | 83 | 97.6% | 0.98 | 1.00 | 0.97 |
 
 The fresh class is the one the app most needs to avoid over-calling as spoiled:
-86.0% of fresh held-out images are read fresh, and in the confusion matrix only
+86.7% of fresh held-out images are read fresh, and in the confusion matrix only
 4.0% of fresh images are read severe. Deteriorating remains the hardest class —
 the boundary between early spoilage and still-fresh is the fuzziest in the source
-data, and recalls around 0.39–0.63 should be read as a weak point rather than
+data, and recalls around 0.33–0.63 should be read as a weak point rather than
 hidden in the average.
 
 ## Produce recogniser
@@ -78,22 +83,23 @@ The separate MobileNetV3-Small recogniser (`ml/artifacts/produce.onnx`) head is
 trained on the same manifest rows through market-style augmentation (random
 crops, flips, rotations, colour jitter, blur and solid-colour borders) plus the
 curated field photos, so it cannot rely on a dataset's background. On all 712
-held-out rows it reaches **97.6% accuracy** (98.0% balanced):
+held-out rows it reaches **97.8% accuracy** (98.1% balanced):
 
 | Produce | n | Recall |
 |---|---|---|
 | Tomato | 154 | 1.00 |
 | Apple | 222 | 0.95 |
-| Banana | 216 | 0.98 |
+| Banana | 216 | 0.99 |
 | Strawberry | 37 | 0.97 |
 | Avocado | 83 | 1.00 |
 
-All sixteen curated photos, including the three reported field scans and the
-higher-resolution samples, are recognised as their correct produce: the overripe
-banana photo that used to read as *tomato* is banana (0.83 confidence), the
-mouldy tomato basket that used to read as *apple* is tomato (0.99), the fresh
-tomato basket that used to read as *apple* is tomato (0.96) and the fresh apple
-crate is apple (1.00). The app shows the recognised produce on the Scan result
+All nineteen curated photos, including the field photos and the higher-resolution
+samples, are recognised as their correct produce: the overripe banana photo that
+used to read as *tomato* is banana (0.83 confidence), the mouldy tomato basket
+that used to read as *apple* is tomato (0.99), the fresh tomato basket that used
+to read as *apple* is tomato (0.98), the fresh apple crate is apple (1.00), and
+the new market photos are apple (fresh, 1.00), apple (spoiled, 1.00) and banana
+(deteriorating, 0.99). The app shows the recognised produce on the Scan result
 and keeps it on the batch record.
 
 ## Curated sanity photos (not held out)
@@ -103,30 +109,35 @@ is read through the exact serving path on its own:
 
 | Photo | True | Predicted | Confidence |
 |---|---|---|---|
-| `tomato_fresh.jpg` | fresh | fresh | 0.713 |
-| `apple_fresh.jpg` | fresh | fresh | 0.958 |
-| `apple_deteriorating.jpg` | deteriorating | deteriorating | 0.763 |
-| `apple_rotten.jpg` | severe | severe | 0.801 |
-| `apple_moldy.jpg` | severe | severe | 0.967 |
+| `tomato_fresh.jpg` | fresh | fresh | 0.700 |
+| `apple_fresh.jpg` | fresh | fresh | 0.963 |
+| `apple_deteriorating.jpg` | deteriorating | deteriorating | 0.794 |
+| `apple_rotten.jpg` | severe | severe | 0.737 |
+| `apple_moldy.jpg` | severe | severe | 0.950 |
 | `fresh_tomato.jpg` | fresh | fresh | 0.829 |
-| `fresh_apple.jpg` | fresh | fresh | 0.637 |
-| `fresh_banana.jpg` | fresh | fresh | 0.813 |
-| `fresh_strawberry.jpg` | fresh | fresh | 0.915 |
-| `fresh_avocado.jpg` | fresh | fresh | 0.793 |
-| `fresh.jpg` | fresh | fresh | 0.885 |
-| `deteriorating.jpg` | deteriorating | deteriorating | 0.670 |
-| `severe.jpg` | severe | severe | 0.791 |
-| `banana_overripe.jpg` | deteriorating | deteriorating | 0.670 |
-| `tomato_moldy.jpg` | severe | severe | 0.796 |
-| `apple_fresh_basket.jpg` | fresh | fresh | 0.941 |
+| `fresh_apple.jpg` | fresh | fresh | 0.643 |
+| `fresh_banana.jpg` | fresh | fresh | 0.809 |
+| `fresh_strawberry.jpg` | fresh | fresh | 0.894 |
+| `fresh_avocado.jpg` | fresh | fresh | 0.787 |
+| `fresh.jpg` | fresh | fresh | 0.883 |
+| `deteriorating.jpg` | deteriorating | deteriorating | 0.674 |
+| `severe.jpg` | severe | severe | 0.761 |
+| `banana_overripe.jpg` | deteriorating | deteriorating | 0.674 |
+| `tomato_moldy.jpg` | severe | severe | 0.768 |
+| `apple_fresh_basket.jpg` | fresh | fresh | 0.959 |
+| `apple_fresh_market.jpg` | fresh | fresh | 0.780 |
+| `apple_spoiled_market.jpg` | severe | severe | 0.697 |
+| `banana_deteriorating_market.jpg` | deteriorating | deteriorating | 0.961 |
 
-All sixteen curated photos are read as their true stage and produce through the
+All nineteen curated photos are read as their true stage and produce through the
 exact serving path. The bundled sample rows are the higher-resolution field
-photos now shown on Scan: the fresh tomato basket (`fresh.jpg`, 0.885), the
-overripe banana bunch (`deteriorating.jpg`, 0.670) and the mouldy tomato basket
-(`severe.jpg`, 0.791). The last three rows are the separate field scans. They are
-included in training with market-style augmentation, so they are sanity checks,
-not independent held-out evidence; the held-out numbers above are the evidence.
+photos now shown on Scan: the fresh tomato basket (`fresh.jpg`, 0.883), the
+overripe banana bunch (`deteriorating.jpg`, 0.674) and the mouldy tomato basket
+(`severe.jpg`, 0.761). The last six rows are the separate field photos, including
+the fresh apples, spoiled apples and deteriorating bananas added to fix the
+recording-day misreads. They are included in training with market-style
+augmentation, so they are sanity checks, not independent held-out evidence; the
+held-out numbers above are the evidence.
 
 ## Coverage vs accuracy
 
@@ -135,12 +146,12 @@ photos are read directly, and those are more accurate than the full set:
 
 | Threshold | Coverage | Accuracy on covered |
 |---|---|---|
-| 0.4 | 97.9% | 75.6% |
-| 0.5 | 86.8% | 79.0% |
-| **0.6** | **73.2%** | **85.2%** |
-| 0.7 | 59.8% | 87.6% |
-| 0.8 | 47.1% | 93.1% |
-| 0.9 | 30.3% | 97.2% |
+| 0.4 | 97.8% | 75.9% |
+| 0.5 | 86.9% | 79.6% |
+| **0.6** | **72.9%** | **84.2%** |
+| 0.7 | 59.7% | 88.2% |
+| 0.8 | 46.8% | 92.2% |
+| 0.9 | 28.4% | 96.0% |
 
 Below the threshold the app still selects the highest-probability stage, labels
 it a **best guess**, and shows its confidence. The vendor can override it before
@@ -152,7 +163,7 @@ the vendor has to classify produce.
 Temperature scaling is fitted on validation by negative log-likelihood and folded
 into the exported ONNX graph, so the probabilities are already calibrated where
 they are shown to the vendor and where the simulation consumes them. ECE falls
-from 0.153 to 0.046.
+from 0.152 to 0.008.
 
 The serving path and the training/evaluation pipeline both apply the same
 exposure normalization (a dark phone photo is brightened toward the training
@@ -218,24 +229,24 @@ either. Two things this table does not say:
 `ml/stress_test.py` re-runs the shipped ONNX model on the 712 held-out test rows
 after simulating the conditions a market phone photo suffers. It writes
 `ml/artifacts/stress_test.json`. The reference row is the serving path on
-undegraded rows (75.0%; the 0.3-point difference from the headline is resize
+undegraded rows (74.9%; the 0.2-point difference from the headline is resize
 rounding between the serving crop and the evaluation transform). This is **not**
 a substitute for photos taken in a live market; it is a lower bound on how the
 serving path behaves outside the datasets' comfortable conditions.
 
 | Condition | Accuracy | Below 0.6 confidence | Recall fresh / det. / severe |
 |---|---|---|---|
-| none (reference) | 75.0% | 26.5% | 0.86 / 0.48 / 0.77 |
-| dim light (0.35× brightness) | 73.9% | 24.9% | 0.86 / 0.44 / 0.76 |
-| overcast colour cast | 74.2% | 29.2% | 0.83 / 0.44 / 0.81 |
-| motion blur (σ = 3) | 62.5% | 31.3% | 0.70 / 0.40 / 0.66 |
-| heavy JPEG (q = 18) | 73.7% | 29.5% | 0.83 / 0.38 / 0.83 |
-| off-centre crop | 69.4% | 36.5% | 0.80 / 0.44 / 0.70 |
+| none (reference) | 74.9% | 27.1% | 0.86 / 0.50 / 0.75 |
+| dim light (0.35× brightness) | 74.0% | 26.1% | 0.87 / 0.46 / 0.74 |
+| overcast colour cast | 73.9% | 29.8% | 0.83 / 0.44 / 0.80 |
+| motion blur (σ = 3) | 62.5% | 32.3% | 0.71 / 0.40 / 0.65 |
+| heavy JPEG (q = 18) | 73.0% | 28.9% | 0.84 / 0.36 / 0.81 |
+| off-centre crop | 70.1% | 35.7% | 0.81 / 0.48 / 0.69 |
 
 Two honest readings:
 
 1. **Bad conditions hurt, and motion blur hurts most.** Exposure normalization
-   keeps dim-light photos close to the reference (73.9% vs 75.0%), but it cannot
+   keeps dim-light photos close to the reference (74.0% vs 74.9%), but it cannot
    recover detail that blur removed (62.5%).
 2. **The uncertainty gate changes the presentation, not the outcome.** Under
    blur and heavy JPEG, more photos fall below the confidence threshold and are
@@ -244,7 +255,7 @@ Two honest readings:
 
 ## Known limitations
 
-- The held-out accuracy is 74.7%, with deteriorating recall the weakest (48%).
+- The held-out accuracy is 75.1%, with deteriorating recall the weakest (51%).
   That is honest for a small multi-source dataset with noisy labels and a
   held-out split; the per-produce and per-class numbers above are the useful
   view, not one headline.
@@ -253,6 +264,6 @@ Two honest readings:
   handful of real phone photos, and the stress test is a proxy. A larger
   real-photo check at a market is still the right next step before a pilot.
 - The tomato test batch is severe-heavy (100 of 154), so tomato accuracy is
-  dominated by that class; fresh tomato recall is 76% and severe recall 64%.
+  dominated by that class; fresh tomato recall is 90% and severe recall 62%.
 - The five supported produce types are the claim. Other produce is outside the
   recogniser's vocabulary and must not be presented as supported.

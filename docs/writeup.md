@@ -135,10 +135,12 @@ Several source images labelled *rotten* visually show a clean apple or smooth
 avocado; that label noise made fresh phone photos read as severe. The stage head
 was therefore refitted on the manifest training rows plus augmented
 vendor-feedback and visually audited photos (the curated sanity table in
-`ml/artifacts/eval.json` lists each). On the 712-image held-out produce split the
-shipped model reaches **74.7% accuracy** (69.9% balanced; fresh recall 86.0%),
-with ECE 0.046 after validation temperature scaling; the separate produce
-recogniser reaches **97.6%** accuracy. These are modest numbers, and we say so:
+`ml/artifacts/eval.json` lists all 19). On the 712-image held-out produce split the
+shipped model reaches **75.1% accuracy** (70.7% balanced; fresh recall 86.7%),
+with ECE 0.008 after validation temperature scaling; the separate produce
+recogniser reaches **97.8%** accuracy. All 19 curated photos read their true
+condition and produce through the serving path, including fresh apples, spoiled
+apples and deteriorating bananas. These are modest numbers, and we say so:
 the confidence is shown, an abstention is labelled a best guess, and the vendor
 can override the condition before the engine is asked. A wrong reading stays on
 record beside the condition that was used, and safety gates never send produce

@@ -30,5 +30,5 @@
   ],
   "input_name": "photo",
   "output_name": "probs",
-  "temperature": 2.9364
+  "temperature": 3.0401
 }

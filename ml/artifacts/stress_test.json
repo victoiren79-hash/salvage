@@ -5,116 +5,116 @@
   "degradations": {
     "dim_light": {
       "n": 712,
-      "accuracy": 0.7388,
-      "accuracy_when_covered": 0.8243,
-      "coverage": 0.7514,
-      "asks_for_human_check_pct": 24.9,
+      "accuracy": 0.7402,
+      "accuracy_when_covered": 0.8308,
+      "coverage": 0.7388,
+      "asks_for_human_check_pct": 26.1,
       "per_class_recall": {
-        "fresh": 0.8634,
-        "deteriorating": 0.4354,
-        "severe": 0.7572
+        "fresh": 0.8727,
+        "deteriorating": 0.4558,
+        "severe": 0.7366
       },
       "per_produce_accuracy": {
-        "apple": 0.7207,
-        "avocado": 0.9759,
-        "banana": 0.7361,
+        "apple": 0.7252,
+        "avocado": 0.9639,
+        "banana": 0.7454,
         "strawberry": 0.8649,
-        "tomato": 0.6104
+        "tomato": 0.6039
       }
     },
     "overcast_cast": {
       "n": 712,
-      "accuracy": 0.7416,
-      "accuracy_when_covered": 0.8254,
-      "coverage": 0.7079,
-      "asks_for_human_check_pct": 29.2,
+      "accuracy": 0.7388,
+      "accuracy_when_covered": 0.828,
+      "coverage": 0.7022,
+      "asks_for_human_check_pct": 29.8,
       "per_class_recall": {
-        "fresh": 0.8292,
-        "deteriorating": 0.4422,
-        "severe": 0.8066
+        "fresh": 0.8323,
+        "deteriorating": 0.4354,
+        "severe": 0.7984
       },
       "per_produce_accuracy": {
-        "apple": 0.6982,
-        "avocado": 0.9518,
-        "banana": 0.7593,
+        "apple": 0.6937,
+        "avocado": 0.9398,
+        "banana": 0.75,
         "strawberry": 0.8649,
-        "tomato": 0.6364
+        "tomato": 0.6494
       }
     },
     "motion_blur": {
       "n": 712,
       "accuracy": 0.625,
-      "accuracy_when_covered": 0.7014,
-      "coverage": 0.6868,
-      "asks_for_human_check_pct": 31.3,
+      "accuracy_when_covered": 0.7178,
+      "coverage": 0.677,
+      "asks_for_human_check_pct": 32.3,
       "per_class_recall": {
-        "fresh": 0.6988,
+        "fresh": 0.7112,
         "deteriorating": 0.4014,
-        "severe": 0.6626
+        "severe": 0.6461
       },
       "per_produce_accuracy": {
-        "apple": 0.6171,
+        "apple": 0.6216,
         "avocado": 0.9398,
-        "banana": 0.6343,
+        "banana": 0.6204,
         "strawberry": 0.8649,
-        "tomato": 0.3961
+        "tomato": 0.4091
       }
     },
     "heavy_jpeg": {
       "n": 712,
-      "accuracy": 0.7374,
-      "accuracy_when_covered": 0.8267,
-      "coverage": 0.7051,
-      "asks_for_human_check_pct": 29.5,
+      "accuracy": 0.7303,
+      "accuracy_when_covered": 0.8261,
+      "coverage": 0.7107,
+      "asks_for_human_check_pct": 28.9,
       "per_class_recall": {
-        "fresh": 0.8323,
-        "deteriorating": 0.381,
-        "severe": 0.8272
+        "fresh": 0.8416,
+        "deteriorating": 0.3605,
+        "severe": 0.8066
       },
       "per_produce_accuracy": {
-        "apple": 0.7027,
+        "apple": 0.7117,
         "avocado": 0.9157,
-        "banana": 0.7593,
-        "strawberry": 0.8378,
-        "tomato": 0.6364
+        "banana": 0.7407,
+        "strawberry": 0.8108,
+        "tomato": 0.6234
       }
     },
     "off_centre_crop": {
       "n": 712,
-      "accuracy": 0.6938,
-      "accuracy_when_covered": 0.8186,
-      "coverage": 0.6348,
-      "asks_for_human_check_pct": 36.5,
+      "accuracy": 0.7008,
+      "accuracy_when_covered": 0.8057,
+      "coverage": 0.6433,
+      "asks_for_human_check_pct": 35.7,
       "per_class_recall": {
-        "fresh": 0.8043,
-        "deteriorating": 0.4422,
-        "severe": 0.6996
+        "fresh": 0.8106,
+        "deteriorating": 0.4762,
+        "severe": 0.6914
       },
       "per_produce_accuracy": {
-        "apple": 0.6802,
+        "apple": 0.6892,
         "avocado": 0.9036,
-        "banana": 0.713,
-        "strawberry": 0.7838,
-        "tomato": 0.5519
+        "banana": 0.7222,
+        "strawberry": 0.7568,
+        "tomato": 0.5649
       }
     },
     "none_reference": {
       "n": 712,
-      "accuracy": 0.75,
-      "accuracy_when_covered": 0.8489,
-      "coverage": 0.7346,
-      "asks_for_human_check_pct": 26.5,
+      "accuracy": 0.7486,
+      "accuracy_when_covered": 0.8401,
+      "coverage": 0.7289,
+      "asks_for_human_check_pct": 27.1,
       "per_class_recall": {
-        "fresh": 0.8602,
-        "deteriorating": 0.483,
-        "severe": 0.7654
+        "fresh": 0.8634,
+        "deteriorating": 0.4966,
+        "severe": 0.749
       },
       "per_produce_accuracy": {
-        "apple": 0.7297,
-        "avocado": 0.9639,
-        "banana": 0.7731,
+        "apple": 0.7207,
+        "avocado": 0.9759,
+        "banana": 0.7778,
         "strawberry": 0.8649,
-        "tomato": 0.6039
+        "tomato": 0.5974
       }
     }
   }
