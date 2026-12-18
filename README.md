@@ -1,18 +1,28 @@
 # Salvage
 
-**Turn tomorrow's waste into today's income.**
+**Turn Produce Waste Into Financial Recovery.**
 
 **Live app:** <https://salvage-sable.vercel.app> — no setup, no account, no local install needed.
 
 **Built for Arbiter Hacks V1 — Theme Track: Rethinking Waste** (submission deadline Dec 21, 2026, 07:00 GMT+2).
 
-Salvage is a mobile web app for small produce vendors. Photograph a batch of
-produce — **tomato, apple, banana, strawberry or avocado** — and the app
-recognises what it is, estimates how fresh it is, and shows the most profitable
-move before the produce loses value: **sell at full price, discount, sell to a
-processor or feed buyer, or compost**. The number on each option is an expected
-value under stated assumptions, not a guess, and every batch shows what waiting
-another day would cost in **RWF or USD**.
+At a produce stall, waste rarely starts as a bin full of rotten fruit. It starts as
+one crate softening while the vendor is busy selling the rest. They already know
+it is turning. What they don't know is **which crate to move first, whether to
+hold price or discount it, who will still buy it, and what waiting one more day
+will cost**. So the crate sits there. Full price on Monday becomes a discount on
+Wednesday and a loss on Thursday. The produce is not waste yet when the decision
+is missed — it becomes waste while the vendor waits.
+
+**Salvage is the solution to that moment.** It turns a phone photo of a batch —
+**tomato, apple, banana, strawberry or avocado** — into a clear recovery
+decision: the app recognises the produce, estimates its condition, and prices
+the best move before value disappears: **sell at full price, discount, sell to a
+processor or feed buyer, or compost**. Every option is an expected net value
+under stated assumptions, not a guess; severely spoiled produce is sent only to
+compost; and every batch shows what waiting another day would cost in **RWF or
+USD**. The product exists to answer one question a vendor can act on today:
+*how do I turn this produce into money before it becomes waste?*
 
 **At a glance**
 
@@ -34,11 +44,12 @@ another day would cost in **RWF or USD**.
 > **best guess**. The app opens straight into a working stall; there is no
 > sign-up.
 
-## Why the decision matters more than the label
+## Why a spoilage label does not save the crate
 
-Freshness detection is common. What a vendor needs is the *money decision*:
-which batch to act on first, what to do with it, and what waiting costs. Salvage
-computes, for each batch:
+A freshness label tells a vendor what they already suspect: this produce is
+turning. It does not tell them what to do before the margin is gone. Salvage is
+built around the decision that follows the label — which batch to act on first,
+what to do with it, and what waiting costs. For each batch it computes:
 
 - which option earns the most (retail at full price or a discount, processor,
   feed, compost), gated by food-safety and buyer rules;
@@ -274,13 +285,41 @@ frontend path described in [`docs/deploy.md`](docs/deploy.md). The single-projec
 Vercel demo is the path already published; no local configuration is needed to
 use it.
 
-## Arbiter Hacks V1
+## Why Salvage fits Arbiter Hacks V1 — Theme Track: Rethinking Waste
 
 Salvage was built for **Arbiter Hacks V1** in the **Theme Track: Rethinking
-Waste**. The track asks for a project whose primary purpose reduces, sorts or
-recycles waste, plus one paragraph stating the specific waste problem targeted
-and how success would be measured. That paragraph is in
-[`docs/theme-paragraph.md`](docs/theme-paragraph.md); the broader writeup is in
+Waste** because the product exists to stop edible produce from becoming waste —
+and to recover its financial value before it is lost.
+
+- **It targets the waste where it actually happens.** Post-harvest loss at a
+  vendor stall is not only rotten fruit. It is produce that loses money every
+  day nobody decides what to do with it. Salvage turns a photo and a confirmed
+  condition into a ranked recovery decision — sell at full price, discount, route
+  to a processor or feed buyer, or compost — instead of stopping at a freshness
+  score the vendor cannot act on.
+- **It makes recovery practical for a vendor with a phone.** No sign-up, no
+  setup, no spreadsheet: one photo, one confirmed condition, the best move, what
+  waiting costs, and the break-even point in RWF or USD. The live app is
+  deployed and working at [salvage-sable.vercel.app](https://salvage-sable.vercel.app).
+- **It refuses to trade safety for recovery.** Severely spoiled produce receives
+  **Compost only** — never discount, feed or processor advice — and an unsure
+  photo reading is labelled **Best guess** so the vendor stays in control.
+- **It measures success on the theme's terms.** The target metrics are kilograms
+  of produce recovered instead of binned, extra income per vendor against a
+  sell-and-bin baseline, the share of at-risk stock kept in the food chain, and
+  the photo check's accuracy and coverage. The prototype's current evidence is a
+  seeded simulation of an earlier design: **+22.5% income and 61.2% less produce
+  binned** than sell-and-bin across 1,000 simulated 14-day vendor-runs, labelled
+  *Simulated* in the app; it also shows the gain turning into a **6.1% loss** if
+  the processor pays 25% less. A field pilot would replace those assumptions with
+  measured sales and waste.
+- **It is reproducible and inspectable.** Real ONNX scans, a pure-Python decision
+  engine, committed evaluation artifacts, and scripts that regenerate the
+  simulation and models are all in this repository.
+
+The required Theme Track paragraph stating the waste problem targeted and how
+success would be measured is in
+[`docs/theme-paragraph.md`](docs/theme-paragraph.md). The broader narrative is in
 [`docs/writeup.md`](docs/writeup.md), and the live demo is
 [**salvage-sable.vercel.app**](https://salvage-sable.vercel.app).
 

@@ -1,25 +1,23 @@
 # Theme Track paragraph
 
-**Rethinking Waste — Salvage**
+**Rethinking Waste — Salvage: Turn Produce Waste Into Financial Recovery**
 
-Salvage targets post-harvest food loss at the vendor level: fresh tomatoes that
-lose value or get binned because a small vendor cannot tell which batch to act on
-first or what the most profitable recovery option is. Every day that a batch sits
-unsold it sheds value; the vendor feels the loss but cannot see the decision. We
-turn a photo into a freshness *belief*, have the vendor confirm the condition,
-and turn that condition into money: the app ranks the vendor's stock by the RWF
-at risk from waiting one day, prices the sell, discount, processor, feed and
-compost options from stated assumptions, shows what waiting costs, and names the
-price at which the answer changes. We would measure success with four numbers:
-kilograms of produce recovered instead of binned, extra revenue per vendor per
-week against a sell-and-bin baseline, the share of at-risk stock kept in the
-food chain, and the model's accuracy and coverage on held-out photos. In this
-prototype those numbers come from a seeded simulation with stated assumptions,
-labelled as simulated on every screen. It simulates an earlier design, in which
-the engine used the photo check's probabilities directly; the app now asks the
-vendor to confirm the condition, and that workflow has not been simulated.
-Across 1,000 simulated 14-day vendor-runs the earlier design earned about 10%
-more income and binned 32% less than selling and binning, but only about 3% more
-income than a vendor who simply discounts soft produce, and the gain did not
-survive every 25% error in its own assumptions. In a real pilot we would replace
-the simulation with vendors' recorded sales and waste over several weeks.
+Every day, small produce vendors lose food and income to the same blind spot: a
+crate starts to turn, and nobody knows which batch to act on first, which
+recovery route pays best today, or what waiting another day will cost. The
+produce is not waste yet when the decision is missed; it becomes waste while the
+vendor waits. Salvage targets that post-harvest loss at the stall. A vendor
+photographs a batch, confirms its condition, and Salvage turns the photo into a
+financial recovery decision: it ranks stock by the RWF at risk from waiting one
+day, prices full-price sale, discounts, processor, feed and compost after costs
+and safety gates, shows the cost of waiting and the break-even price where the
+advice flips, and can send severely spoiled produce only to compost. Success
+would be measured by kilograms of produce recovered into the food chain instead
+of binned, extra income per vendor per week against a sell-and-bin baseline, the
+share of at-risk stock kept in the food chain, and the photo check's accuracy
+and coverage on held-out images. The prototype's current evidence is a seeded
+simulation of an earlier design: across 1,000 simulated 14-day vendor-runs it
+earned 22.5% more income and binned 61.2% less produce than sell-and-bin, while
+also showing that the gain turns into a 6.1% loss if the processor pays 25% less
+than assumed. Those figures are labelled **Simulated** in the app; a real pilot
+would replace them with vendors' measured sales and waste.

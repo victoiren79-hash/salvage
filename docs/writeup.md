@@ -1,59 +1,81 @@
 # Salvage — writeup
 
-## The problem
+**Turn Produce Waste Into Financial Recovery.**
 
-A small produce vendor in Kigali buys a few crates at dawn and hopes to sell them
-before they soften. Every day the stock sits, value leaks: produce that sells
-at full price on Monday sells at a discount on Wednesday and is binned on
-Thursday. The loss is not only the rotten fruit. It is the **value that
-disappears while the vendor waits and does not know which batch needs attention
-or what the best move is.**
+## The problem: value disappears while the vendor waits
 
-Existing tools mostly stop at "is this fresh?". That label does not tell a vendor
-to discount *this* batch 20% now, sell *that* one to a processor, and compost the
-third. The decision is the hard part, and it is where we put the engineering.
+A small produce vendor buys crates at dawn and hopes to sell them before they
+soften. The produce does not fail all at once — one crate turns first. The vendor
+already knows that crate is turning. What they do not know is **which batch to
+act on first, whether to hold price or discount, who will still buy it, and what
+waiting another day will cost**.
+
+So the crate sits there while the vendor sells the rest. Produce that could
+have sold at full price on Monday is discounted on Wednesday and binned on
+Thursday. The loss is not only the rotten fruit at the bottom of the crate. It
+is the **income that leaks away while nobody knows the next move**, and the
+edible food that becomes waste because the decision arrived too late.
+
+Existing tools mostly stop at "is this fresh?". That label does not tell a
+vendor to discount *this* batch 20% now, sell *that* one to a processor, and
+compost the third. The decision is the hard part, and it is where Salvage puts
+the engineering. The product's purpose is in its tagline: **Turn Produce Waste
+Into Financial Recovery.**
+
+## The solution: a photo becomes a recovery decision
+
+Salvage is a mobile-first web app for small produce vendors. It opens straight
+into a working stall, with no sign-up and no preloaded demo stock. A vendor
+photographs a batch; Salvage recognises the produce, estimates its condition,
+and turns that reading into the most profitable recovery move before value is
+lost — **sell at full price, discount, route to a processor or feed buyer, or
+compost**.
+
+It is not another freshness score. It is the next sentence after the score:
+
+- **What should I do with this crate today?** The best move and its expected net
+  value, with the alternatives and the costs behind them.
+- **Which crate first?** Stock is sorted by the money at risk from waiting one
+  day, with the urgent total at the top.
+- **What does waiting cost?** Every recommendation shows the value at 0, 1 and 2
+  days and the break-even price where the advice flips.
+- **Is it safe to recover?** Severely spoiled produce gets **Compost only** — no
+  discount, no feed, no processor. Safety gates come before margin.
+
+There are three navigation tabs — **Scan**, **Stock** and **Impact** — plus a
+recommendation screen opened from a batch in Stock, and a **How SALVAGE works**
+page for the technical reader. The top-right switch shows every figure in RWF or
+USD; RWF is the unit of record and USD is a display conversion at the API's
+dated, published rate.
 
 ## What we built
 
-A mobile-first web app with three navigation tabs — **Scan**, **Stock** and
-**Impact** — plus a recommendation screen opened from a batch in Stock, and a
-**How SALVAGE works** page for the technical reader. There is no sign-up and no
-settings screen: the app opens a working stall on the first request. The stall
-starts empty with no sample stock. A batch is added from Scan by uploading a
-photo, by choosing one of three bundled sample photos that run through the same
-real photo check, or by hand if the check is unavailable. The photo check
-recognises tomato, apple, banana, strawberry and avocado, estimates the
-condition, and the vendor can override it. The top-right switch shows every
-figure in RWF or USD; RWF is the unit of record and USD is a display conversion
-at the API's dated, published rate.
-
-1. **Scan** — photograph a batch (or pick a sample photo, or enter the condition
-   by hand when the check is unavailable) and get the photo check's **reading**,
-   the recognised produce, a confidence ring and a one-line observation. The
-   model selects the condition: a confident reading uses its named stage, an
-   unsure one uses the most likely stage and labels it a **best guess**. The
-   vendor can override it before adding the crate; nothing is added
-   automatically, and the estimate and the used condition are kept side by side.
-2. **Stock** — one grouped list, a row per batch, sorted by **money at risk from
+1. **Scan** — photograph a batch (or pick one of three bundled sample photos
+   that run through the same real photo check, or enter the condition by hand if
+   the check is unavailable) and get the photo check's **reading**, the
+   recognised produce, a confidence ring and a one-line observation. The model
+   selects the condition: a confident reading uses its named stage, an unsure one
+   uses the most likely stage and labels it a **best guess**. The vendor can
+   override it before adding the crate; nothing is added automatically, and the
+   estimate and the used condition are kept side by side.
+2. **Recommendation** — the hero screen, opened from a batch in Stock. The
+   recommended move and its expected value are the largest numbers, followed by
+   a plain explanation, a **cost-of-waiting** strip, the alternative options
+   (with *why not?* on the gated ones), the **break-even** sentence, what-if
+   sliders and the assumptions used. One tap records the action and marks the
+   batch handled.
+3. **Stock** — one grouped list, a row per batch, sorted by **money at risk from
    waiting one day**, with its photograph, produce, best move and expected RWF.
    The header is the total at risk tomorrow, and **Clear stock** empties the
    stall and withdraws its actions from Impact.
-3. **Impact** — the stall's own record and nothing else: expected recovery,
-   actions recorded, waiting value protected, and the actions behind them. One
+4. **Impact** — the stall's own record and nothing else: expected recovery,
+   actions recorded, waiting value protected and the actions behind them. One
    line says these are engine estimates, not verified revenue.
-
-**How SALVAGE works** (`/method`) is where the simulation lives: the model's
-measured accuracy, the decision rule, and the benchmark of an earlier design
-(sell-and-bin against that design, sensitivity, misspecification). It is linked
-from Scan and Impact, never in the vendor's way. It says first that the
-simulation describes an earlier design, not the app's current workflow.
-
-The **Recommendation** screen is the route `/batch/:batchId`, opened from a batch
-in Stock. It is the hero screen: the recommended move and its expected value as
-the largest number, a plain explanation, a **cost-of-waiting** strip, the
-alternative options (with *why not?* on the gated ones), the **break-even**
-sentence, what-if sliders, and the assumptions used. One tap marks it handled,
-which records the action in the session ledger that Impact shows.
+5. **How SALVAGE works** (`/method`) — publishes the model's measured accuracy,
+   the decision rule and the benchmark of an earlier design (sell-and-bin
+   against that design, sensitivity, misspecification). It is linked from Scan
+   and Impact, never in the vendor's way, and says first that the simulation
+   describes an earlier design, not the app's current workflow.
 
 ## The decision engine (the core)
 
@@ -80,14 +102,14 @@ an option disappeared.
 Three things make the decision better than a label:
 
 - **The photo check classifies; the vendor can override.** In the app the engine
-  is given the stage the model selected after reading the photo — the named stage,
-  or the closest match when unsure — and the probability vector stays on the batch
-  for the record. The vendor can change the condition before adding the crate. In
-  the simulation, where there is no vendor, the classifier's full probability
-  vector is the belief and expected value is computed over it, so a confident
-  reading and an unsure one produce different money. So the simulation describes an
-  earlier design of the product, not the app's current workflow, and none of
-  its figures is a result for the app.
+  is given the stage the model selected after reading the photo — the named
+  stage, or the closest match when unsure — and the probability vector stays on
+  the batch for the record. The vendor can change the condition before adding
+  the crate. In the simulation, where there is no vendor, the classifier's full
+  probability vector is the belief and expected value is computed over it, so a
+  confident reading and an unsure one produce different money. The simulation
+  therefore describes an earlier design of the product, not the app's current
+  workflow, and none of its figures is a result for the app.
 - **Cost of waiting.** The engine reruns the whole decision with the belief aged
   by one and two days and reports the best value at each point. That is what the
   Stock list sorts by.
@@ -131,7 +153,7 @@ them. The simulation is designed to be argued with:
 
 - **Three arms** on the same stock, one vendor over 14 days per run:
   sell-and-bin, a rule-of-thumb vendor who discounts by feel, and the earlier
-  design. The arms do not share random draws, so the gap in any one run is part
+  design. The arms do not share random draws, so the gap in any one run is
   luck; read the averages.
 - **The classifier's real confusion matrix** drives the belief the engine is
   given, so the result already includes the model's mistakes. A separate
@@ -181,16 +203,15 @@ the decision's value comes from.
 
 A fourth result, from the same simulation, changed the design itself. Our first
 simulation run had the engine *underperform* a no-model baseline. The cause was
-the
-build plan's placeholder sell-through table: its discount boost was the same for
-every freshness stage, so the engine concluded that discounting always beats full
-price, even for fresh produce. That made freshness irrelevant to the decision and
-the model worthless. We changed the assumption to a **per-stage** discount
-response — a discount moves little extra volume on fresh produce, a lot on soft
-produce — and the engine's advice now matches the plan's own worked example
-(fresh: keep full price; soft: discount about 20%). We are reporting this because
-it is exactly the kind of thing a simulation is for: it punished a wrong
-assumption instead of hiding it.
+the build plan's placeholder sell-through table: its discount boost was the same
+for every freshness stage, so the engine concluded that discounting always beats
+full price, even for fresh produce. That made freshness irrelevant to the
+decision and the model worthless. We changed the assumption to a **per-stage**
+discount response — a discount moves little extra volume on fresh produce, a lot
+on soft produce — and the engine's advice now matches the plan's own worked
+example (fresh: keep full price; soft: discount about 20%). We are reporting
+this because it is exactly the kind of thing a simulation is for: it punished a
+wrong assumption instead of hiding it.
 
 ## Honesty
 
